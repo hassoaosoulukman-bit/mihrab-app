@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-app-theme="emerald">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#041f18" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>مِحْرَاب — التطبيق الإسلامي المتكامل</title>
+  <title>مِحْرَاب V2.0 — التطبيق الإسلامي المتكامل</title>
 
   <!-- خطوط الواجهة العربية والخط القرآني -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -24,9 +24,9 @@
     <div class="brand-area">
       <div class="brand-logo" aria-hidden="true">
         <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M24 4C15 10 10 18 10 29V42H38V29C38 18 33 10 24 4Z" stroke="#d4af37" stroke-width="2.5" fill="rgba(212,175,55,0.12)" />
-          <path d="M24 12C19 16 16 21 16 29V38H32V29C32 21 29 16 24 12Z" stroke="#f3d98b" stroke-width="1.5" />
-          <path d="M26.8 19.5A4.8 4.8 0 1 0 26.8 27.5A3.8 3.8 0 1 1 26.8 19.5Z" fill="#d4af37" />
+          <path d="M24 4C15 10 10 18 10 29V42H38V29C38 18 33 10 24 4Z" stroke="currentColor" stroke-width="2.5" fill="rgba(212,175,55,0.12)" />
+          <path d="M24 12C19 16 16 21 16 29V38H32V29C32 21 29 16 24 12Z" stroke="currentColor" stroke-width="1.5" opacity="0.8" />
+          <path d="M26.8 19.5A4.8 4.8 0 1 0 26.8 27.5A3.8 3.8 0 1 1 26.8 19.5Z" fill="currentColor" />
         </svg>
       </div>
       <div class="brand-text">
@@ -42,6 +42,10 @@
           <circle cx="12" cy="9.5" r="2.5" />
         </svg>
         <span id="headerLocationText">تحديد الموقع...</span>
+      </button>
+
+      <button id="btnOpenThemeModal" class="theme-header-btn" type="button" title="ثيمات وألوان التطبيق">
+        🎨
       </button>
 
       <button id="quickMomBtn" class="mom-header-btn" type="button" title="وضع الوالدة الذكي">
@@ -126,23 +130,23 @@
       <div class="quick-grid">
         <button class="quick-card" type="button" data-goto="quran">
           <div class="quick-icon">📖</div>
-          <div class="quick-label">المصحف العثماني</div>
-          <div class="quick-sub">خط حفص + تمرير تلقائي</div>
+          <div class="quick-label">المصحف الورقي</div>
+          <div class="quick-sub">40 قارئ + 4 خلفيات</div>
         </button>
         <button class="quick-card" type="button" data-goto="adhan">
           <div class="quick-icon">🕌</div>
           <div class="quick-label">استوديو الأذان</div>
-          <div class="quick-sub">تخصيص صوت كل صلاة</div>
+          <div class="quick-sub">18 مؤذناً + صوت مخصص</div>
         </button>
         <button class="quick-card" type="button" data-goto="mosques">
           <div class="quick-icon">📍</div>
           <div class="quick-label">أقرب مسجدين</div>
-          <div class="quick-sub">OpenStreetMap + GPS</div>
+          <div class="quick-sub">نطاق حتى 30 كم</div>
         </button>
         <button class="quick-card" type="button" data-goto="qibla">
           <div class="quick-icon">🧭</div>
-          <div class="quick-label">القبلة الناطقة</div>
-          <div class="quick-sub">بوصلة حية + تكبير</div>
+          <div class="quick-label">القبلة البانورامية</div>
+          <div class="quick-sub">أفق الكعبة + تكبير</div>
         </button>
       </div>
     </section>
@@ -151,25 +155,38 @@
     <section id="view-quran" class="tab-view" aria-label="القرآن الكريم">
       <!-- شريط التحكم العلوي للقرآن -->
       <div class="card quran-toolbar-card">
-        <div class="quran-selectors-row">
+        <!-- البحث الفوري عن السورة والقارئ -->
+        <div class="quran-search-row">
           <div class="select-group">
-            <label for="surahSelect">السورة</label>
-            <select id="surahSelect" class="luxury-select"></select>
+            <label for="surahSearchInput">بحث فوري عن السورة (بالاسم أو الرقم)</label>
+            <input id="surahSearchInput" class="luxury-input" type="search" placeholder="مثال: البقرة، يس، 18..." autocomplete="off" />
           </div>
           <div class="select-group">
-            <label for="reciterSelect">القارئ</label>
-            <select id="reciterSelect" class="luxury-select">
-              <option value="ar.alafasy">مشاري راشد العفاسي</option>
-              <option value="ar.husary">محمود خليل الحصري</option>
-              <option value="ar.abdulbasitmurattal">عبد الباسط عبد الصمد</option>
-              <option value="ar.minshawi">محمد صديق المنشاوي</option>
-            </select>
+            <label for="reciterSearchInput">بحث عن القارئ (40 قارئاً)</label>
+            <input id="reciterSearchInput" class="luxury-input" type="search" placeholder="مثال: العفاسي، الحصري، مجود..." autocomplete="off" />
           </div>
         </div>
 
+        <div class="quran-selectors-row">
+          <div class="select-group">
+            <label for="surahSelect">فهرس السور</label>
+            <select id="surahSelect" class="luxury-select"></select>
+          </div>
+          <div class="select-group">
+            <label for="reciterSelect">القارئ المختار</label>
+            <select id="reciterSelect" class="luxury-select"></select>
+          </div>
+        </div>
+
+        <!-- شريط الأدوات: وضع الوالدة + الوضع الليلي السريع + حجم الخط + التمرير -->
         <div class="quran-tools-row">
           <button id="btnToggleMomMode" class="mom-mode-toggle" type="button">
             <span>🌙 وضع الوالدة: مغلق</span>
+          </button>
+
+          <button id="btnQuickQuranNight" class="quick-night-btn" type="button" title="الوضع الليلي الداكن لراحة العين">
+            <span id="quickNightIcon">🌙</span>
+            <span>وضع ليلي</span>
           </button>
 
           <div class="font-size-controls">
@@ -181,6 +198,17 @@
             <input id="autoScrollToggle" type="checkbox" checked />
             <span>تمرير تلقائي</span>
           </label>
+        </div>
+
+        <!-- 4 خلفيات لورق المصحف -->
+        <div class="mushaf-bg-picker" role="group" aria-label="خلفية ورق المصحف">
+          <span class="mushaf-bg-label">ورق المصحف:</span>
+          <div class="mushaf-bg-options">
+            <button type="button" class="mushaf-bg-btn active" data-paper="cream" title="الورق الكريمي الدافئ">كريمي</button>
+            <button type="button" class="mushaf-bg-btn" data-paper="white" title="الأبيض الناصع">أبيض</button>
+            <button type="button" class="mushaf-bg-btn" data-paper="sage" title="الأخضر الهادئ">أخضر هادئ</button>
+            <button type="button" class="mushaf-bg-btn" data-paper="dark" title="الوضع الليلي الداكن">ليلي داكن</button>
+          </div>
         </div>
 
         <!-- شريط الاستكمال السريع داخل صفحة المصحف -->
@@ -195,20 +223,37 @@
         </div>
       </div>
 
-      <!-- ترويسة السورة والبسملة -->
-      <div id="surahHeaderCard" class="surah-header-banner">
-        <div class="surah-ornament">
-          <h2 id="activeSurahName" class="surah-banner-title">سُورَةُ ٱلْفَاتِحَةِ</h2>
-          <p id="activeSurahMeta" class="surah-banner-meta">مكية • 7 آيات</p>
+      <!-- صفحة المصحف الورقي المتصل -->
+      <div id="mushafPaper" class="mushaf-paper" data-paper="cream">
+        <!-- ترويسة السورة والبسملة داخل إطار إسلامي -->
+        <div id="surahHeaderCard" class="mushaf-surah-frame">
+          <div class="mushaf-surah-ornament">
+            <h2 id="activeSurahName" class="mushaf-surah-title">سُورَةُ ٱلْفَاتِحَةِ</h2>
+            <p id="activeSurahMeta" class="mushaf-surah-meta">مكية • ٧ آيات</p>
+          </div>
+          <div id="surahBasmala" class="mushaf-basmala uthmani-text">
+            بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
+          </div>
         </div>
-        <div id="surahBasmala" class="basmala-text uthmani-text">
-          بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
-        </div>
-      </div>
 
-      <!-- حاوية الآيات بالرسم العثماني -->
-      <div id="ayahsContainer" class="ayahs-container">
-        <div class="loading-state">جاري تحميل النص العثماني المعتمد...</div>
+        <!-- شريط رقم صفحة المصحف والتنقل بين الصفحات -->
+        <div id="mushafPageControls" class="mushaf-page-controls">
+          <button id="btnPrevMushafPage" class="mushaf-page-nav-btn" type="button">◀ الصفحة السابقة</button>
+          <span id="mushafPageLabel" class="mushaf-page-badge">صفحة ١ • الجزء ١</span>
+          <button id="btnNextMushafPage" class="mushaf-page-nav-btn" type="button">الصفحة التالية ▶</button>
+        </div>
+
+        <!-- حاوية الآيات المتصلة بجانب بعضها -->
+        <div id="ayahsContainer" class="mushaf-flow-container uthmani-text">
+          <div class="loading-state">جاري تحميل النص العثماني المعتمد...</div>
+        </div>
+
+        <!-- تذييل الصفحة -->
+        <div class="mushaf-page-footer-nav">
+          <button id="btnPrevMushafPageBottom" class="mushaf-page-nav-btn" type="button">◀ السابقة</button>
+          <span id="mushafPageBottomInfo" class="mushaf-page-bottom-info">المصحف العثماني — برواية حفص</span>
+          <button id="btnNextMushafPageBottom" class="mushaf-page-nav-btn" type="button">التالية ▶</button>
+        </div>
       </div>
 
       <!-- مشغل الصوت العائم المتزامن -->
@@ -262,7 +307,7 @@
       <div id="adhanHero" class="card adhan-hero-card">
         <div class="adhan-hero-top">
           <div>
-            <span class="badge-gold">استوديو الأذان الشامل</span>
+            <span class="badge-gold">استوديو الأذان الشامل (18 مؤذناً)</span>
             <h2 id="adhanLocationLabel" class="adhan-city-title">جاري تحديد الموقع...</h2>
             <p id="adhanDatesLabel" class="adhan-dates-sub">---</p>
           </div>
@@ -278,10 +323,10 @@
             <label for="calcMethodSelect">طريقة الحساب المعتمدة</label>
             <select id="calcMethodSelect" class="luxury-select">
               <option value="4">أم القرى — مكة المكرمة</option>
-              <option value="3">رابطة العالم الإسلامي</option>
+              <option value="3">رابطة العالم الإسلامي (أوروبا وألمانيا)</option>
               <option value="5">الهيئة المصرية العامة للمساحة</option>
+              <option value="13">رئاسة الشؤون الدينية التركية (Diyanet)</option>
               <option value="2">الجمعية الإسلامية لأمريكا الشمالية (ISNA)</option>
-              <option value="13">رئاسة الشؤون الدينية التركية</option>
             </select>
           </div>
 
@@ -307,10 +352,10 @@
       <div class="card mosques-header-card">
         <div class="mosques-top-row">
           <div>
-            <span class="badge-emerald">OpenStreetMap + GPS</span>
+            <span class="badge-emerald">OpenStreetMap • نطاق حتى 30 كم</span>
             <h2 class="card-title-gold">مكتشف أقرب مسجدين</h2>
             <p id="mosquesCoordsBadge" class="small-muted">
-              يعتمد على قاعدة بيانات OpenStreetMap المجانية لجلب أقرب مسجدين بدقة لموقعك.
+              يبحث بدقة في قاعدة بيانات OpenStreetMap حتى 30 كم لخدمة المدن والقرى الأوروبية.
             </p>
           </div>
           <button id="btnFindMosques" class="btn-royal-gold btn-sm" type="button">
@@ -328,15 +373,15 @@
       </div>
     </section>
 
-    <!-- ==================== 5. القبلة التفاعلية الناطقة ==================== -->
+    <!-- ==================== 5. القبلة التفاعلية الناطقة (الأفق البانورامي) ==================== -->
     <section id="view-qibla" class="tab-view" aria-label="القبلة التفاعلية الناطقة">
       <div class="card qibla-stats-card">
         <div class="qibla-stat">
-          <span class="small-muted">زاوية القبلة</span>
+          <span class="small-muted">زاوية القبلة الحقيقية</span>
           <strong id="qiblaTargetAngle" class="gold-text">--°</strong>
         </div>
         <div class="qibla-stat">
-          <span class="small-muted">اتجاه الهاتف</span>
+          <span class="small-muted">اتجاه الهاتف المطلق</span>
           <strong id="deviceHeadingAngle">--°</strong>
         </div>
         <div class="qibla-stat">
@@ -345,21 +390,70 @@
         </div>
       </div>
 
-      <!-- البوصلة الحية -->
+      <!-- تنبيه معايرة البوصلة المطلقة -->
+      <div id="qiblaCalibrationAlert" class="qibla-calibration-banner">
+        <span id="qiblaSensorModeText">🧭 مستشعر البوصلة المطلقة: جاري التحقق... حرّك الهاتف بشكل رقم 8 (∞) للمعايرة</span>
+        <button id="btnCalibrateHint" class="pill-action-btn" type="button">معايرة</button>
+      </div>
+
+      <!-- منصة الأفق البانورامي المتحركة للكعبة والحرم المكي -->
+      <div class="card qibla-panorama-card">
+        <div class="panorama-header-row">
+          <span class="badge-gold">أفق الحرم المكي البانورامي</span>
+          <span class="small-muted">وجّه الهاتف حتى تستقر الكعبة في المنتصف</span>
+        </div>
+
+        <div id="qiblaHorizonViewport" class="qibla-horizon-viewport">
+          <!-- الشريط البانورامي المتحرك أفقياً مع دوران الهاتف -->
+          <div id="qiblaHorizonStrip" class="qibla-horizon-strip">
+            <img
+              id="qiblaPanoramaImg"
+              class="qibla-panorama-img"
+              src="https://upload.wikimedia.org/wikipedia/commons/thumb/4/44/Masjid_al-Haram_panorama.JPG/1280px-Masjid_al-Haram_panorama.JPG"
+              alt="بانوراما المسجد الحرام والكعبة المشرفة"
+              loading="eager"
+            />
+            <!-- علامة الكعبة المركزة داخل البانوراما -->
+            <div class="panorama-kaaba-anchor">
+              <div id="qiblaAlignedCircle" class="kaaba-center-ring">
+                <div class="kaaba-focal-badge">
+                  <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="6" y="8" width="24" height="22" rx="2" fill="#111111" stroke="#d4af37" stroke-width="2" />
+                    <rect x="6" y="13" width="24" height="3.5" fill="#d4af37" />
+                    <rect x="20" y="19" width="4" height="7" fill="#d4af37" />
+                  </svg>
+                </div>
+              </div>
+              <span class="kaaba-anchor-label">الكعبة المشرفة</span>
+            </div>
+          </div>
+
+          <!-- مؤشر المنتصف الثابت -->
+          <div class="horizon-center-reticle" aria-hidden="true">
+            <div class="reticle-line"></div>
+          </div>
+        </div>
+
+        <!-- شريط التوجيه الأخضر المنعّم بفلتر Low-Pass -->
+        <div id="qiblaGuideTrack" class="qibla-guide-track">
+          <div class="qibla-guide-center-mark"></div>
+          <div id="qiblaGuideThumb" class="qibla-guide-thumb"></div>
+        </div>
+      </div>
+
+      <!-- البوصلة الدائرية الكلاسيكية المتزامنة -->
       <div class="card qibla-compass-card">
         <div id="qiblaGlowAura" class="qibla-glow-aura"></div>
         <div class="qibla-top-pointer" aria-hidden="true">▼</div>
 
         <div id="compassWrapper" class="compass-wrapper">
           <div id="compassDial" class="compass-dial">
-            <!-- علامات الاتجاهات -->
             <span class="dir-mark dir-n">ش</span>
             <span class="dir-mark dir-e">ق</span>
             <span class="dir-mark dir-s">ج</span>
             <span class="dir-mark dir-w">غ</span>
             <div class="compass-inner-ring"></div>
 
-            <!-- مؤشر الكعبة المتحرك مع قرص البوصلة نحو زاوية القبلة -->
             <div id="qiblaKaabaPointer" class="qibla-kaaba-pointer">
               <div class="kaaba-icon-box" title="اتجاه الكعبة المشرفة">
                 <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -378,7 +472,7 @@
         </div>
 
         <div id="qiblaStatusBadge" class="qibla-status-badge">
-          جاري قراءة مستشعر البوصلة... حرّك الهاتف بشكل رقم 8 للمعايرة
+          جاري قراءة مستشعر البوصلة المطلقة... حرّك الهاتف بشكل رقم 8 للمعايرة
         </div>
 
         <button id="btnEnableCompass" class="btn-outline-gold btn-sm hidden" type="button">
@@ -386,17 +480,14 @@
         </button>
       </div>
 
-      <!-- إعدادات التكبير الصوتي عند التطابق -->
+      <!-- إعدادات التكبير الصوتي عند التطابق (مفعلة دائماً) -->
       <div class="card takbir-studio-card">
         <div class="takbir-header-row">
           <div>
-            <h3 class="card-title-gold">التكبير التلقائي عند التطابق</h3>
-            <p class="small-muted">يُصدر صوت "الله أكبر" وتضيء الهالة عند محاذاة القبلة (±3°)</p>
+            <h3 class="card-title-gold">التكبير الناطق عند التطابق (مفعّل دائماً)</h3>
+            <p class="small-muted">يضيء الإطار الدائري الأخضر ويصدح صوت "الله أكبر" تلقائياً عند محاذاة القبلة</p>
           </div>
-          <label class="switch">
-            <input id="takbirSoundToggle" type="checkbox" checked />
-            <span class="slider"></span>
-          </label>
+          <span class="badge-emerald">مفعّل دائماً ✓</span>
         </div>
 
         <div class="takbir-controls-grid">
@@ -497,6 +588,46 @@
         <button id="btnConfirmPinAyah" class="btn-royal-gold" type="button">
           📌 تثبيت هذه الآية في الرئيسية
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة الثيمات اللونية الـ 6 -->
+  <div id="themeModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="themeModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="themeModalTitle" class="card-title-gold">ثيمات وألوان مِحْرَاب الفاخرة</h3>
+        <button id="btnCloseThemeModal" class="modal-close-btn" type="button" aria-label="إغلاق">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <p class="small-muted">اختر الثيم المريح لعينيك وسيتم حفظه تلقائياً:</p>
+        <div class="themes-grid">
+          <button type="button" class="theme-swatch-btn active" data-theme="emerald">
+            <span class="swatch-preview" style="background:linear-gradient(135deg,#05261e,#d4af37);"></span>
+            <span>الأخضر الزمردي الملكي</span>
+          </button>
+          <button type="button" class="theme-swatch-btn" data-theme="navy">
+            <span class="swatch-preview" style="background:linear-gradient(135deg,#091733,#e2c15a);"></span>
+            <span>الكحلي الليلي</span>
+          </button>
+          <button type="button" class="theme-swatch-btn" data-theme="brown">
+            <span class="swatch-preview" style="background:linear-gradient(135deg,#2a1a12,#e3b76e);"></span>
+            <span>البني التراثي الدافئ</span>
+          </button>
+          <button type="button" class="theme-swatch-btn" data-theme="purple">
+            <span class="swatch-preview" style="background:linear-gradient(135deg,#1e0f2e,#e7c672);"></span>
+            <span>البنفسجي الملكي</span>
+          </button>
+          <button type="button" class="theme-swatch-btn" data-theme="teal">
+            <span class="swatch-preview" style="background:linear-gradient(135deg,#092c34,#7fd8cc);"></span>
+            <span>الفيروزي الهادئ</span>
+          </button>
+          <button type="button" class="theme-swatch-btn" data-theme="amoled">
+            <span class="swatch-preview" style="background:linear-gradient(135deg,#000000,#d4af37);"></span>
+            <span>الأسود الفحمي AMOLED</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>
