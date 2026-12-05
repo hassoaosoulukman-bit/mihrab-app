@@ -1,0 +1,1338 @@
+/* =========================================================
+   مِحْرَاب V2.0 — المصحف الورقي، 40 قارئاً، البحث، والتزامن الصوتي
+   ========================================================= */
+
+(function () {
+  'use strict';
+
+  const App = window.MihrabApp;
+  const API_BASE = 'https://api.alquran.cloud/v1';
+
+  // بيانات السور الـ 114: [الاسم، عدد الآيات، النوع]
+  const SURAHS_META = [
+    ['الفاتحة', 7, 'مكية'],
+    ['البقرة', 286, 'مدنية'],
+    ['آل عمران', 200, 'مدنية'],
+    ['النساء', 176, 'مدنية'],
+    ['المائدة', 120, 'مدنية'],
+    ['الأنعام', 165, 'مكية'],
+    ['الأعراف', 206, 'مكية'],
+    ['الأنفال', 75, 'مدنية'],
+    ['التوبة', 129, 'مدنية'],
+    ['يونس', 109, 'مكية'],
+    ['هود', 123, 'مكية'],
+    ['يوسف', 111, 'مكية'],
+    ['الرعد', 43, 'مدنية'],
+    ['إبراهيم', 52, 'مكية'],
+    ['الحجر', 99, 'مكية'],
+    ['النحل', 128, 'مكية'],
+    ['الإسراء', 111, 'مكية'],
+    ['الكهف', 110, 'مكية'],
+    ['مريم', 98, 'مكية'],
+    ['طه', 135, 'مكية'],
+    ['الأنبياء', 112, 'مكية'],
+    ['الحج', 78, 'مدنية'],
+    ['المؤمنون', 118, 'مكية'],
+    ['النور', 64, 'مدنية'],
+    ['الفرقان', 77, 'مكية'],
+    ['الشعراء', 227, 'مكية'],
+    ['النمل', 93, 'مكية'],
+    ['القصص', 88, 'مكية'],
+    ['العنكبوت', 69, 'مكية'],
+    ['الروم', 60, 'مكية'],
+    ['لقمان', 34, 'مكية'],
+    ['السجدة', 30, 'مكية'],
+    ['الأحزاب', 73, 'مدنية'],
+    ['سبأ', 54, 'مكية'],
+    ['فاطر', 45, 'مكية'],
+    ['يس', 83, 'مكية'],
+    ['الصافات', 182, 'مكية'],
+    ['ص', 88, 'مكية'],
+    ['الزمر', 75, 'مكية'],
+    ['غافر', 85, 'مكية'],
+    ['فصلت', 54, 'مكية'],
+    ['الشورى', 53, 'مكية'],
+    ['الزخرف', 89, 'مكية'],
+    ['الدخان', 59, 'مكية'],
+    ['الجاثية', 37, 'مكية'],
+    ['الأحقاف', 35, 'مكية'],
+    ['محمد', 38, 'مدنية'],
+    ['الفتح', 29, 'مدنية'],
+    ['الحجرات', 18, 'مدنية'],
+    ['ق', 45, 'مكية'],
+    ['الذاريات', 60, 'مكية'],
+    ['الطور', 49, 'مكية'],
+    ['النجم', 62, 'مكية'],
+    ['القمر', 55, 'مكية'],
+    ['الرحمن', 78, 'مدنية'],
+    ['الواقعة', 96, 'مكية'],
+    ['الحديد', 29, 'مدنية'],
+    ['المجادلة', 22, 'مدنية'],
+    ['الحشر', 24, 'مدنية'],
+    ['الممتحنة', 13, 'مدنية'],
+    ['الصف', 14, 'مدنية'],
+    ['الجمعة', 11, 'مدنية'],
+    ['المنافقون', 11, 'مدنية'],
+    ['التغابن', 18, 'مدنية'],
+    ['الطلاق', 12, 'مدنية'],
+    ['التحريم', 12, 'مدنية'],
+    ['الملك', 30, 'مكية'],
+    ['القلم', 52, 'مكية'],
+    ['الحاقة', 52, 'مكية'],
+    ['المعارج', 44, 'مكية'],
+    ['نوح', 28, 'مكية'],
+    ['الجن', 28, 'مكية'],
+    ['المزمل', 20, 'مكية'],
+    ['المدثر', 56, 'مكية'],
+    ['القيامة', 40, 'مكية'],
+    ['الإنسان', 31, 'مدنية'],
+    ['المرسلات', 50, 'مكية'],
+    ['النبأ', 40, 'مكية'],
+    ['النازعات', 46, 'مكية'],
+    ['عبس', 42, 'مكية'],
+    ['التكوير', 29, 'مكية'],
+    ['الانفطار', 19, 'مكية'],
+    ['المطففين', 36, 'مكية'],
+    ['الانشقاق', 25, 'مكية'],
+    ['البروج', 22, 'مكية'],
+    ['الطارق', 17, 'مكية'],
+    ['الأعلى', 19, 'مكية'],
+    ['الغاشية', 26, 'مكية'],
+    ['الفجر', 30, 'مكية'],
+    ['البلد', 20, 'مكية'],
+    ['الشمس', 15, 'مكية'],
+    ['الليل', 21, 'مكية'],
+    ['الضحى', 11, 'مكية'],
+    ['الشرح', 8, 'مكية'],
+    ['التين', 8, 'مكية'],
+    ['العلق', 19, 'مكية'],
+    ['القدر', 5, 'مكية'],
+    ['البينة', 8, 'مدنية'],
+    ['الزلزلة', 8, 'مدنية'],
+    ['العاديات', 11, 'مكية'],
+    ['القارعة', 11, 'مكية'],
+    ['التكاثر', 8, 'مكية'],
+    ['العصر', 3, 'مكية'],
+    ['الهمزة', 9, 'مكية'],
+    ['الفيل', 5, 'مكية'],
+    ['قريش', 4, 'مكية'],
+    ['الماعون', 7, 'مكية'],
+    ['الكوثر', 3, 'مكية'],
+    ['الكافرون', 6, 'مكية'],
+    ['النصر', 3, 'مدنية'],
+    ['المسد', 5, 'مكية'],
+    ['الإخلاص', 4, 'مكية'],
+    ['الفلق', 5, 'مكية'],
+    ['الناس', 6, 'مكية']
+  ];
+
+  // مكتبة القراء الشاملة (40 قارئاً مشهوراً: مرتل ومجود)
+  const RECITERS_LIST = [
+    { id: 'ar.alafasy', name: 'مشاري راشد العفاسي (مرتل)', source: 'everyayah', folder: 'Alafasy_128kbps' },
+    { id: 'ar.husary', name: 'محمود خليل الحصري (مرتل)', source: 'everyayah', folder: 'Husary_128kbps' },
+    { id: 'ea.husary_mujawwad', name: 'محمود خليل الحصري (مجود)', source: 'everyayah', folder: 'Husary_128kbps_Mujawwad' },
+    { id: 'ar.abdulbasitmurattal', name: 'عبد الباسط عبد الصمد (مرتل)', source: 'everyayah', folder: 'Abdul_Basit_Murattal_192kbps' },
+    { id: 'ea.abdulbasit_mujawwad', name: 'عبد الباسط عبد الصمد (مجود)', source: 'everyayah', folder: 'AbdulSamad_64kbps_QuranExplorer.Com' },
+    { id: 'ar.minshawi', name: 'محمد صديق المنشاوي (مرتل)', source: 'everyayah', folder: 'Minshawy_Murattal_128kbps' },
+    { id: 'ar.minshawimujawwad', name: 'محمد صديق المنشاوي (مجود)', source: 'alquran', folder: '' },
+    { id: 'ar.mahermuaiqly', name: 'ماهر المعيقلي (مرتل)', source: 'alquran', folder: '' },
+    { id: 'ea.sudais', name: 'عبد الرحمن السديس (مرتل)', source: 'everyayah', folder: 'Abdurrahmaan_As-Sudais_192kbps' },
+    { id: 'ar.saoodshuraym', name: 'سعود الشريم (مرتل)', source: 'alquran', folder: '' },
+    { id: 'ea.dussary', name: 'ياسر الدوسري (مرتل)', source: 'everyayah', folder: 'Yasser_Ad-Dussary_128kbps' },
+    { id: 'ea.qatami', name: 'ناصر القطامي (مرتل)', source: 'everyayah', folder: 'Nasser_Alqatami_128kbps' },
+    { id: 'ea.ghamadi', name: 'سعد الغامدي (مرتل)', source: 'everyayah', folder: 'Ghamadi_40kbps' },
+    { id: 'ea.shatri', name: 'أبو بكر الشاطري (مرتل)', source: 'everyayah', folder: 'Abu_Bakr_Ash-Shaatree_128kbps' },
+    { id: 'ea.ajamy', name: 'أحمد بن علي العجمي (مرتل)', source: 'everyayah', folder: 'Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah.net' },
+    { id: 'ea.hudhaify', name: 'علي بن عبد الرحمن الحذيفي (مرتل)', source: 'everyayah', folder: 'Hudhaify_128kbps' },
+    { id: 'ea.juhaynee', name: 'عبد الله عواد الجهني (مرتل)', source: 'everyayah', folder: 'Abdullaah_3awwaad_Al-Juhaynee_128kbps' },
+    { id: 'ea.muhsin', name: 'عبد المحسن القاسم (مرتل)', source: 'everyayah', folder: 'Muhsin_Al_Qasim_192kbps' },
+    { id: 'ea.budair', name: 'صلاح البدير (مرتل)', source: 'everyayah', folder: 'Salah_Al_Budair_128kbps' },
+    { id: 'ea.ayyoub', name: 'محمد أيوب (مرتل)', source: 'everyayah', folder: 'Muhammad_Ayyoub_128kbps' },
+    { id: 'ea.alijaber', name: 'علي جابر (مرتل)', source: 'everyayah', folder: 'Ali_Jaber_64kbps' },
+    { id: 'ea.fares', name: 'فارس عباد (مرتل)', source: 'everyayah', folder: 'Fares_Abbad_64kbps' },
+    { id: 'ea.rifai', name: 'هاني الرفاعي (مرتل)', source: 'everyayah', folder: 'Hani_Rifai_192kbps' },
+    { id: 'ea.basfar', name: 'عبد الله بصفر (مرتل)', source: 'everyayah', folder: 'Abdullah_Basfar_192kbps' },
+    { id: 'ea.matroud', name: 'عبد الله المطرود (مرتل)', source: 'everyayah', folder: 'Abdullah_Matroud_128kbps' },
+    { id: 'ea.qahtani', name: 'خالد عبد الله القحطاني (مرتل)', source: 'everyayah', folder: 'Khaalid_Abdullaah_al-Qahtaanee_192kbps' },
+    { id: 'ea.jibreel', name: 'محمد جبريل (مرتل)', source: 'everyayah', folder: 'Muhammad_Jibreel_128kbps' },
+    { id: 'ea.tablaway', name: 'محمد محمود الطبلاوي (مجود)', source: 'everyayah', folder: 'Mohammad_al_Tablaway_128kbps' },
+    { id: 'ea.mustafa', name: 'مصطفى إسماعيل (مجود)', source: 'everyayah', folder: 'Mustafa_Ismail_48kbps' },
+    { id: 'ea.naina', name: 'أحمد نعينع (مجود)', source: 'everyayah', folder: 'Ahmed_Neana_128kbps' },
+    { id: 'ea.suesy', name: 'علي حجاج السويسي (مرتل)', source: 'everyayah', folder: 'Ali_Hajjaj_AlSuesy_128kbps' },
+    { id: 'ea.sowaid', name: 'أيمن رشدي سويد (معلم)', source: 'everyayah', folder: 'Ayman_Sowaid_64kbps' },
+    { id: 'ar.ibrahimakhbar', name: 'إبراهيم الأخضر (مرتل)', source: 'alquran', folder: '' },
+    { id: 'ea.abdulkareem', name: 'محمد عبد الكريم (مرتل)', source: 'everyayah', folder: 'Muhammad_AbdulKareem_128kbps' },
+    { id: 'ea.nabil', name: 'نبيل الرفاعي (مرتل)', source: 'everyayah', folder: 'Nabil_Rifa3i_48kbps' },
+    { id: 'ea.sahlyassin', name: 'سهل ياسين (مرتل)', source: 'everyayah', folder: 'Sahl_Yassin_128kbps' },
+    { id: 'ea.bukhatir', name: 'صلاح بو خاطر (مرتل)', source: 'everyayah', folder: 'Salaah_AbdulRahman_Bukhatir_128kbps' },
+    { id: 'ea.alaqimy', name: 'أكرم العلاقمي (مرتل)', source: 'everyayah', folder: 'Akram_AlAlaqimy_128kbps' },
+    { id: 'ea.alili', name: 'عزيز عليلي (مرتل)', source: 'everyayah', folder: 'Aziz_Alili_128kbps' },
+    { id: 'ea.parhizgar', name: 'شهريار برهيزغار (مرتل)', source: 'everyayah', folder: 'Parhizgar_48kbps' }
+  ];
+
+  // باقة مختارة من الآيات الكاملة المتجددة يومياً
+  const DAILY_AYAH_POOL = [
+    '2:152', '2:186', '2:255', '2:286', '3:8', '3:139', '3:159', '3:173',
+    '3:200', '5:2', '6:54', '7:56', '7:156', '8:46', '9:40', '9:51',
+    '10:57', '10:62', '11:88', '12:64', '12:87', '13:28', '14:7', '14:40',
+    '15:49', '16:97', '16:128', '17:9', '17:23', '17:80', '18:10', '18:46',
+    '20:25', '20:114', '21:87', '21:89', '23:118', '24:35', '25:63', '25:74',
+    '26:80', '27:19', '28:24', '29:69', '31:17', '33:41', '33:56', '35:2',
+    '39:10', '39:53', '40:60', '41:30', '42:19', '48:4', '49:13', '51:55',
+    '55:60', '57:4', '59:18', '65:2', '65:3', '67:2', '73:8', '93:5', '94:5'
+  ];
+
+  // ==================== الحالة الداخلية ====================
+  const uthmaniTextCache = new Map();
+  const alquranAudioCache = new Map();
+
+  let currentSurahNum = 1;
+  let currentReciterId = App.storage.get('mihrab_reciter', 'ar.alafasy');
+  if (!RECITERS_LIST.some((r) => r.id === currentReciterId)) {
+    currentReciterId = 'ar.alafasy';
+  }
+
+  let currentAyahs = []; // [{ idx, numberInSurah, text, audio, page, juz }]
+  let mushafPages = []; // [{ page, juz, ayahIndices: [] }]
+  let currentPageIndex = 0;
+
+  let activeAyahIndex = -1;
+  let momModeActive = Boolean(App.storage.get('mihrab_mom_mode', false));
+  let quranFontSize = Number(App.storage.get('mihrab_quran_font_size', 26));
+  let currentPaperStyle = App.storage.get('mihrab_mushaf_paper', 'cream');
+  let prevLightPaperStyle = App.storage.get('mihrab_prev_light_paper', 'cream');
+
+  let lastProgressSaveTime = 0;
+  let pendingSeekTime = 0;
+
+  const quranAudio = new Audio();
+  quranAudio.preload = 'auto';
+  const preloadAudio = new Audio();
+  preloadAudio.preload = 'auto';
+
+  const dailyAudio = new Audio();
+  dailyAudio.preload = 'none';
+  let currentDailyAudioUrl = '';
+
+  // ==================== أدوات مساعدة قرآنية ====================
+  function getReciterObj(id = currentReciterId) {
+    return RECITERS_LIST.find((r) => r.id === id) || RECITERS_LIST[0];
+  }
+
+  function buildEveryAyahUrl(folder, surahNum, ayahNumInSurah) {
+    const s = String(surahNum).padStart(3, '0');
+    const a = String(ayahNumInSurah).padStart(3, '0');
+    return `https://everyayah.com/data/${folder}/${s}${a}.mp3`;
+  }
+
+  function stripLeadingBasmala(surahNum, ayahNumInSurah, text) {
+    if (surahNum === 1 || surahNum === 9 || ayahNumInSurah !== 1) {
+      return text;
+    }
+    const clean = text.trim();
+    const basmalaPrefixRegex = /^بِسْمِ\s+ٱللَّهِ\s+ٱلرَّحْمَٰنِ\s+ٱلرَّحِيمِ\s*/u;
+    if (basmalaPrefixRegex.test(clean)) {
+      const stripped = clean.replace(basmalaPrefixRegex, '').trim();
+      return stripped.length > 0 ? stripped : clean;
+    }
+    const words = clean.split(/\s+/);
+    if (words.length > 4 && words[0].includes('بِسْمِ') && words[3].includes('ٱلرَّحِيمِ')) {
+      return words.slice(4).join(' ').trim();
+    }
+    return clean;
+  }
+
+  function getSavedResume() {
+    const saved = App.storage.get('mihrab_quran_resume', null);
+    if (saved && saved.surahNumber >= 1 && saved.surahNumber <= 114) {
+      return saved;
+    }
+    return {
+      surahNumber: 1,
+      surahName: 'الفاتحة',
+      ayahIndex: 0,
+      ayahNumberInSurah: 1,
+      second: 0,
+      reciter: currentReciterId,
+      updatedAt: Date.now()
+    };
+  }
+
+  function persistResumeState(forceToast = false) {
+    if (activeAyahIndex < 0 || !currentAyahs[activeAyahIndex]) return;
+
+    const ayahObj = currentAyahs[activeAyahIndex];
+    const meta = SURAHS_META[currentSurahNum - 1];
+    const currentSec = Number.isFinite(quranAudio.currentTime) ? quranAudio.currentTime : 0;
+
+    const payload = {
+      surahNumber: currentSurahNum,
+      surahName: meta[0],
+      ayahIndex: activeAyahIndex,
+      ayahNumberInSurah: ayahObj.numberInSurah,
+      second: Number(currentSec.toFixed(2)),
+      reciter: currentReciterId,
+      updatedAt: Date.now()
+    };
+
+    App.storage.set('mihrab_quran_resume', payload);
+    updateResumeBadges(payload);
+
+    if (forceToast) {
+      App.showToast(
+        `تم حفظ التوقف: سورة ${meta[0]} • آية ${ayahObj.numberInSurah} (${App.formatSeconds(currentSec)})`,
+        'success'
+      );
+    }
+  }
+
+  function updateResumeBadges(saved = getSavedResume()) {
+    const timeText = App.formatSeconds(saved.second || 0);
+    const summaryText = `سورة ${saved.surahName} • الآية ${App.toArabicDigits(saved.ayahNumberInSurah)} • الثانية ${timeText}`;
+
+    const homeSummary = document.getElementById('momResumeSummary');
+    if (homeSummary) {
+      homeSummary.textContent = `آخر موضع محفوظ: ${summaryText}`;
+    }
+
+    const quranBadge = document.getElementById('savedPositionBadge');
+    if (quranBadge) {
+      quranBadge.textContent = `الموضع المحفوظ: ${summaryText}`;
+    }
+  }
+
+  // ==================== جلب النص العثماني وبناء روابط القارئ ====================
+  async function fetchUthmaniSurahText(surahNum) {
+    if (uthmaniTextCache.has(surahNum)) {
+      return uthmaniTextCache.get(surahNum);
+    }
+
+    const localKey = `mihrab_uthmani_v2_${surahNum}`;
+    const cachedLocal = App.storage.get(localKey, null);
+
+    try {
+      const res = await fetch(`${API_BASE}/surah/${surahNum}/quran-uthmani`);
+      if (!res.ok) throw new Error('فشل جلب السورة');
+      const json = await res.json();
+      if (json.code !== 200 || !json.data || !Array.isArray(json.data.ayahs)) {
+        throw new Error('بيانات السورة غير صالحة');
+      }
+
+      const items = json.data.ayahs.map((item, idx) => ({
+        idx,
+        numberInSurah: item.numberInSurah,
+        text: stripLeadingBasmala(surahNum, item.numberInSurah, item.text),
+        page: item.page || 1,
+        juz: item.juz || 1
+      }));
+
+      uthmaniTextCache.set(surahNum, items);
+      try {
+        localStorage.setItem(localKey, JSON.stringify(items));
+      } catch (e) {
+        // تجاهل امتلاء التخزين المحلي
+      }
+      return items;
+    } catch (err) {
+      if (Array.isArray(cachedLocal) && cachedLocal.length > 0) {
+        uthmaniTextCache.set(surahNum, cachedLocal);
+        return cachedLocal;
+      }
+      throw err;
+    }
+  }
+
+  async function fetchAlQuranAudioList(surahNum, reciterId) {
+    const key = `${surahNum}_${reciterId}`;
+    if (alquranAudioCache.has(key)) {
+      return alquranAudioCache.get(key);
+    }
+    const res = await fetch(`${API_BASE}/surah/${surahNum}/${encodeURIComponent(reciterId)}`);
+    if (!res.ok) throw new Error('فشل جلب صوت القارئ');
+    const json = await res.json();
+    if (json.code !== 200 || !json.data || !Array.isArray(json.data.ayahs)) {
+      throw new Error('ملفات الصوت غير متوفرة');
+    }
+    const urls = json.data.ayahs.map(
+      (a) => a.audio || (a.audioSecondary && a.audioSecondary[0]) || ''
+    );
+    alquranAudioCache.set(key, urls);
+    return urls;
+  }
+
+  async function loadSurahDataWithReciter(surahNum, reciterId) {
+    const reciter = getReciterObj(reciterId);
+    const textItems = await fetchUthmaniSurahText(surahNum);
+
+    let audioUrls = [];
+    if (reciter.source === 'everyayah') {
+      audioUrls = textItems.map((item) =>
+        buildEveryAyahUrl(reciter.folder, surahNum, item.numberInSurah)
+      );
+    } else {
+      try {
+        audioUrls = await fetchAlQuranAudioList(surahNum, reciter.id);
+      } catch (e) {
+        // احتياط في حال تعذر خادم الصوت الثانوي
+        audioUrls = textItems.map((item) =>
+          buildEveryAyahUrl('Alafasy_128kbps', surahNum, item.numberInSurah)
+        );
+      }
+    }
+
+    return textItems.map((item, i) => ({
+      ...item,
+      audio: audioUrls[i] || ''
+    }));
+  }
+
+  // ==================== تقسيم السورة لصفحات المصحف وعرضها المتصل ====================
+  function buildMushafPages(ayahs) {
+    const pagesMap = new Map();
+    ayahs.forEach((ayah) => {
+      const pNum = ayah.page || 1;
+      if (!pagesMap.has(pNum)) {
+        pagesMap.set(pNum, { page: pNum, juz: ayah.juz || 1, ayahIndices: [] });
+      }
+      pagesMap.get(pNum).ayahIndices.push(ayah.idx);
+    });
+    return Array.from(pagesMap.values());
+  }
+
+  function findPageIndexForAyah(ayahIdx) {
+    for (let i = 0; i < mushafPages.length; i++) {
+      if (mushafPages[i].ayahIndices.includes(ayahIdx)) {
+        return i;
+      }
+    }
+    return 0;
+  }
+
+  function renderMushafPage(pageIdx, scrollToTop = false) {
+    if (!mushafPages.length) return;
+    currentPageIndex = Math.max(0, Math.min(pageIdx, mushafPages.length - 1));
+    const pageObj = mushafPages[currentPageIndex];
+
+    // إظهار ترويسة السورة والبسملة في الصفحة الأولى من السورة فقط لمحاكاة المصحف الورقي
+    const headerCard = document.getElementById('surahHeaderCard');
+    const basmalaEl = document.getElementById('surahBasmala');
+    const meta = SURAHS_META[currentSurahNum - 1];
+
+    const titleEl = document.getElementById('activeSurahName');
+    const metaEl = document.getElementById('activeSurahMeta');
+    if (titleEl) titleEl.textContent = `سورة ${meta[0]}`;
+    if (metaEl) metaEl.textContent = `${meta[2]} • ${App.toArabicDigits(meta[1])} آيات`;
+
+    if (headerCard) {
+      headerCard.classList.toggle('hidden', currentPageIndex !== 0);
+    }
+    if (basmalaEl) {
+      basmalaEl.classList.toggle('hidden', currentPageIndex !== 0 || currentSurahNum === 1 || currentSurahNum === 9);
+    }
+
+    // تحديث شريط رقم الصفحة وأزرار التقليب
+    const pageBadge = document.getElementById('mushafPageLabel');
+    if (pageBadge) {
+      pageBadge.textContent = `صفحة ${App.toArabicDigits(pageObj.page)} • الجزء ${App.toArabicDigits(pageObj.juz)}`;
+    }
+    const bottomInfo = document.getElementById('mushafPageBottomInfo');
+    if (bottomInfo) {
+      bottomInfo.textContent = `سورة ${meta[0]} — صفحة ${App.toArabicDigits(pageObj.page)} من المصحف`;
+    }
+
+    const disablePrev = currentPageIndex <= 0;
+    const disableNext = currentPageIndex >= mushafPages.length - 1;
+    ['btnPrevMushafPage', 'btnPrevMushafPageBottom'].forEach((id) => {
+      const btn = document.getElementById(id);
+      if (btn) btn.disabled = disablePrev;
+    });
+    ['btnNextMushafPage', 'btnNextMushafPageBottom'].forEach((id) => {
+      const btn = document.getElementById(id);
+      if (btn) btn.disabled = disableNext;
+    });
+
+    // رسم الآيات المترابطة بجانب بعضها داخل صفحة المصحف
+    const container = document.getElementById('ayahsContainer');
+    if (!container) return;
+
+    const saved = getSavedResume();
+    container.innerHTML = '';
+
+    const frag = document.createDocumentFragment();
+    pageObj.ayahIndices.forEach((ayahIdx) => {
+      const ayah = currentAyahs[ayahIdx];
+      const span = document.createElement('span');
+      span.className = 'mushaf-ayah';
+      span.id = `ayah-card-${ayahIdx}`;
+      span.dataset.index = String(ayahIdx);
+
+      if (saved.surahNumber === currentSurahNum && saved.ayahIndex === ayahIdx) {
+        span.classList.add('saved-ayah');
+      }
+      if (activeAyahIndex === ayahIdx) {
+        span.classList.add('active-ayah');
+      }
+
+      span.innerHTML = `${ayah.text}<span class="mushaf-ayah-num">﴿${App.toArabicDigits(ayah.numberInSurah)}﴾</span> `;
+
+      span.addEventListener('click', () => {
+        playAyahAtIndex(ayahIdx, 0, false);
+      });
+
+      frag.appendChild(span);
+    });
+
+    container.appendChild(frag);
+
+    if (scrollToTop) {
+      const paper = document.getElementById('mushafPaper');
+      if (paper) paper.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  async function loadSurah(surahNum, options = {}) {
+    const {
+      targetAyahIndex = 0,
+      targetSecond = 0,
+      autoPlay = false,
+      scrollToTarget = true
+    } = options;
+
+    currentSurahNum = Number(surahNum);
+    const surahSelect = document.getElementById('surahSelect');
+    if (surahSelect) {
+      const exists = Array.from(surahSelect.options).some((o) => Number(o.value) === currentSurahNum);
+      if (!exists) {
+        renderSurahDropdown('');
+      }
+      surahSelect.value = String(currentSurahNum);
+    }
+
+    const container = document.getElementById('ayahsContainer');
+    if (container) {
+      container.innerHTML = '<div class="loading-state">جاري تحميل الصفحة العثمانية المعتمدة...</div>';
+    }
+
+    try {
+      currentAyahs = await loadSurahDataWithReciter(currentSurahNum, currentReciterId);
+      mushafPages = buildMushafPages(currentAyahs);
+
+      const safeIndex = Math.max(0, Math.min(targetAyahIndex, currentAyahs.length - 1));
+      activeAyahIndex = safeIndex;
+
+      const targetPageIdx = findPageIndexForAyah(safeIndex);
+      renderMushafPage(targetPageIdx, false);
+      prepareAyahAudio(safeIndex, targetSecond);
+
+      if (scrollToTarget) {
+        setTimeout(() => scrollToAyahIndex(safeIndex, 'center'), 130);
+      }
+
+      if (autoPlay) {
+        await playAyahAtIndex(safeIndex, targetSecond, false);
+      }
+    } catch (err) {
+      if (container) {
+        container.innerHTML = '<div class="loading-state">تعذر تحميل السورة، تحقق من اتصال الإنترنت ثم أعد المحاولة.</div>';
+      }
+      App.showToast('تعذر جلب السورة من الخادم', 'warn');
+    }
+  }
+
+  // ==================== محرك الصوت المتزامن (التمرير والتقليب عند onended حصراً) ====================
+  function updatePlayerIcons(isPlaying) {
+    const playIcon = document.getElementById('quranPlayIcon');
+    const pauseIcon = document.getElementById('quranPauseIcon');
+    if (playIcon && pauseIcon) {
+      playIcon.classList.toggle('hidden', isPlaying);
+      pauseIcon.classList.toggle('hidden', !isPlaying);
+    }
+  }
+
+  function highlightActiveAyahOnPage(index, shouldScroll = false) {
+    document.querySelectorAll('#ayahsContainer .mushaf-ayah.active-ayah').forEach((el) => {
+      el.classList.remove('active-ayah');
+    });
+
+    const targetEl = document.getElementById(`ayah-card-${index}`);
+    if (targetEl) {
+      targetEl.classList.add('active-ayah');
+      const autoScroll = document.getElementById('autoScrollToggle');
+      if (shouldScroll && (!autoScroll || autoScroll.checked)) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+  }
+
+  function scrollToAyahIndex(index, blockPos = 'center') {
+    const targetPageIdx = findPageIndexForAyah(index);
+    if (targetPageIdx !== currentPageIndex) {
+      renderMushafPage(targetPageIdx, false);
+    }
+    const el = document.getElementById(`ayah-card-${index}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: blockPos });
+    }
+  }
+
+  function prepareAyahAudio(index, startSecond = 0) {
+    if (!currentAyahs[index]) return;
+    activeAyahIndex = index;
+    const ayah = currentAyahs[index];
+
+    const nowLabel = document.getElementById('playerNowPlaying');
+    if (nowLabel) {
+      nowLabel.textContent = `سورة ${SURAHS_META[currentSurahNum - 1][0]} • الآية ${App.toArabicDigits(ayah.numberInSurah)}`;
+    }
+
+    pendingSeekTime = Number(startSecond) || 0;
+
+    if (ayah.audio && quranAudio.src !== ayah.audio) {
+      quranAudio.src = ayah.audio;
+    } else if (pendingSeekTime > 0 && quranAudio.readyState >= 1) {
+      quranAudio.currentTime = Math.min(pendingSeekTime, quranAudio.duration || pendingSeekTime);
+      pendingSeekTime = 0;
+    }
+
+    const nextAyah = currentAyahs[index + 1];
+    if (nextAyah && nextAyah.audio) {
+      preloadAudio.src = nextAyah.audio;
+    }
+
+    highlightActiveAyahOnPage(index, false);
+  }
+
+  async function playAyahAtIndex(index, startSecond = 0, allowAutoScrollNow = false) {
+    if (!currentAyahs[index]) return;
+
+    stopDailyAudio();
+    if (window.MihrabIbadah && typeof window.MihrabIbadah.stopAdhanPreview === 'function') {
+      window.MihrabIbadah.stopAdhanPreview();
+    }
+
+    const ayah = currentAyahs[index];
+    if (!ayah.audio) {
+      App.showToast('لا يتوفر ملف صوتي لهذه الآية حالياً', 'warn');
+      return;
+    }
+
+    activeAyahIndex = index;
+    pendingSeekTime = Number(startSecond) || 0;
+
+    // التأكد من أن الصفحة المعروضة هي صفحة الآية المطلوبة
+    const targetPageIdx = findPageIndexForAyah(index);
+    if (targetPageIdx !== currentPageIndex) {
+      renderMushafPage(targetPageIdx, true);
+    }
+
+    const nowLabel = document.getElementById('playerNowPlaying');
+    if (nowLabel) {
+      nowLabel.textContent = `سورة ${SURAHS_META[currentSurahNum - 1][0]} • الآية ${App.toArabicDigits(ayah.numberInSurah)}`;
+    }
+
+    highlightActiveAyahOnPage(index, allowAutoScrollNow);
+
+    if (quranAudio.src !== ayah.audio) {
+      quranAudio.src = ayah.audio;
+    }
+
+    try {
+      await quranAudio.play();
+      if (pendingSeekTime > 0 && quranAudio.readyState >= 1) {
+        quranAudio.currentTime = Math.min(pendingSeekTime, quranAudio.duration || pendingSeekTime);
+        pendingSeekTime = 0;
+      }
+      updatePlayerIcons(true);
+      persistResumeState(false);
+    } catch (err) {
+      updatePlayerIcons(false);
+      App.showToast('اضغط على زر التشغيل لبدء الصوت', 'warn');
+    }
+
+    const nextAyah = currentAyahs[index + 1];
+    if (nextAyah && nextAyah.audio) {
+      preloadAudio.src = nextAyah.audio;
+    }
+  }
+
+  function setupQuranAudioEvents() {
+    quranAudio.addEventListener('loadedmetadata', () => {
+      const durEl = document.getElementById('playerDuration');
+      if (durEl) durEl.textContent = App.formatSeconds(quranAudio.duration);
+
+      if (pendingSeekTime > 0 && Number.isFinite(quranAudio.duration)) {
+        quranAudio.currentTime = Math.min(pendingSeekTime, Math.max(0, quranAudio.duration - 0.3));
+        pendingSeekTime = 0;
+      }
+    });
+
+    quranAudio.addEventListener('timeupdate', () => {
+      const curEl = document.getElementById('playerCurrentTime');
+      const durEl = document.getElementById('playerDuration');
+      const seekBar = document.getElementById('playerSeekBar');
+
+      const cur = quranAudio.currentTime || 0;
+      const dur = quranAudio.duration || 0;
+
+      if (curEl) curEl.textContent = App.formatSeconds(cur);
+      if (durEl && dur > 0) durEl.textContent = App.formatSeconds(dur);
+      if (seekBar && dur > 0) {
+        seekBar.value = String((cur / dur) * 100);
+      }
+
+      // حفظ الموضع بالثانية فقط دون تحريك الصفحة أو تقليبها أثناء القراءة
+      const now = Date.now();
+      if (now - lastProgressSaveTime >= 1000) {
+        lastProgressSaveTime = now;
+        persistResumeState(false);
+      }
+    });
+
+    quranAudio.addEventListener('pause', () => {
+      updatePlayerIcons(false);
+      persistResumeState(false);
+    });
+
+    quranAudio.addEventListener('play', () => {
+      updatePlayerIcons(true);
+    });
+
+    // النقطة 8: ربط التمرير التلقائي وانتقال الصفحات حصراً بحدث انتهاء صوت القارئ (onended)
+    quranAudio.onended = () => {
+      const nextIdx = activeAyahIndex + 1;
+
+      if (nextIdx < currentAyahs.length) {
+        const nextPageIdx = findPageIndexForAyah(nextIdx);
+        const pageChanged = nextPageIdx !== currentPageIndex;
+
+        if (pageChanged) {
+          // الانتقال للصفحة التالية فقط بعد انتهاء آخر حرف في الصفحة الحالية تماماً
+          renderMushafPage(nextPageIdx, true);
+        }
+
+        const autoScroll = document.getElementById('autoScrollToggle');
+        const shouldScroll = !autoScroll || autoScroll.checked;
+        playAyahAtIndex(nextIdx, 0, shouldScroll);
+      } else if (currentSurahNum < 114) {
+        loadSurah(currentSurahNum + 1, {
+          targetAyahIndex: 0,
+          targetSecond: 0,
+          autoPlay: true,
+          scrollToTarget: true
+        });
+      } else {
+        updatePlayerIcons(false);
+        persistResumeState(false);
+        App.showToast('تم ختم القرآن الكريم بحمد الله', 'success');
+      }
+    };
+
+    const seekBar = document.getElementById('playerSeekBar');
+    if (seekBar) {
+      seekBar.addEventListener('input', () => {
+        if (quranAudio.duration > 0) {
+          quranAudio.currentTime = (Number(seekBar.value) / 100) * quranAudio.duration;
+          persistResumeState(false);
+        }
+      });
+    }
+  }
+
+  // ==================== خلفيات ورق المصحف الـ 4 والزر الليلي السريع ====================
+  function applyMushafPaperStyle(paperStyle, savePrevLight = true) {
+    const valid = ['cream', 'white', 'sage', 'dark'].includes(paperStyle) ? paperStyle : 'cream';
+    currentPaperStyle = valid;
+    App.storage.set('mihrab_mushaf_paper', valid);
+
+    if (savePrevLight && valid !== 'dark') {
+      prevLightPaperStyle = valid;
+      App.storage.set('mihrab_prev_light_paper', valid);
+    }
+
+    const paperEl = document.getElementById('mushafPaper');
+    if (paperEl) {
+      paperEl.setAttribute('data-paper', valid);
+    }
+
+    document.querySelectorAll('.mushaf-bg-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.paper === valid);
+    });
+
+    const nightBtn = document.getElementById('btnQuickQuranNight');
+    const nightIcon = document.getElementById('quickNightIcon');
+    const isDark = valid === 'dark';
+    if (nightBtn) nightBtn.classList.toggle('active', isDark);
+    if (nightIcon) nightIcon.textContent = isDark ? '☀️' : '🌙';
+  }
+
+  // ==================== وضع الوالدة الذكي والتحكم بالحجم ====================
+  function applyMomModeUI() {
+    document.body.classList.toggle('mom-mode-active', momModeActive);
+    const btn = document.getElementById('btnToggleMomMode');
+    if (btn) {
+      btn.classList.toggle('active', momModeActive);
+      btn.innerHTML = momModeActive
+        ? '<span>🌙 وضع الوالدة: مفعّل</span>'
+        : '<span>🌙 وضع الوالدة: مغلق</span>';
+    }
+  }
+
+  function applyQuranFontSize() {
+    document.documentElement.style.setProperty('--quran-font-size', `${quranFontSize}px`);
+    App.storage.set('mihrab_quran_font_size', quranFontSize);
+  }
+
+  async function resumeSavedPosition(enableMomMode = false) {
+    if (enableMomMode) {
+      momModeActive = true;
+      App.storage.set('mihrab_mom_mode', true);
+      applyMomModeUI();
+    }
+
+    const saved = getSavedResume();
+    if (saved.reciter && RECITERS_LIST.some((r) => r.id === saved.reciter) && saved.reciter !== currentReciterId) {
+      currentReciterId = saved.reciter;
+      App.storage.set('mihrab_reciter', currentReciterId);
+      renderRecitersDropdown('');
+    }
+
+    App.switchTab('quran');
+
+    if (currentSurahNum === saved.surahNumber && currentAyahs.length > 0) {
+      await playAyahAtIndex(saved.ayahIndex, saved.second || 0, true);
+    } else {
+      await loadSurah(saved.surahNumber, {
+        targetAyahIndex: saved.ayahIndex,
+        targetSecond: saved.second || 0,
+        autoPlay: true,
+        scrollToTarget: true
+      });
+    }
+  }
+
+  // ==================== البحث الفوري في السور والقراء ====================
+  function renderSurahDropdown(query = '') {
+    const mainSelect = document.getElementById('surahSelect');
+    if (!mainSelect) return;
+
+    const normQuery = App.normalizeArabic(query);
+    const matches = SURAHS_META.map((s, idx) => ({
+      num: idx + 1,
+      name: s[0],
+      count: s[1]
+    })).filter((item) => {
+      if (!normQuery) return true;
+      return (
+        String(item.num) === normQuery ||
+        App.normalizeArabic(item.name).includes(normQuery)
+      );
+    });
+
+    if (matches.length === 0) {
+      mainSelect.innerHTML = '<option value="">لا توجد سورة مطابقة</option>';
+      return matches;
+    }
+
+    mainSelect.innerHTML = matches
+      .map(
+        (m) =>
+          `<option value="${m.num}">${App.toArabicDigits(m.num)}. سورة ${m.name} (${App.toArabicDigits(m.count)})</option>`
+      )
+      .join('');
+
+    if (matches.some((m) => m.num === currentSurahNum)) {
+      mainSelect.value = String(currentSurahNum);
+    }
+    return matches;
+  }
+
+  function renderRecitersDropdown(query = '') {
+    const sel = document.getElementById('reciterSelect');
+    if (!sel) return;
+
+    const normQuery = App.normalizeArabic(query);
+    const matches = RECITERS_LIST.filter((r) => {
+      if (!normQuery) return true;
+      return App.normalizeArabic(r.name).includes(normQuery);
+    });
+
+    if (matches.length === 0) {
+      sel.innerHTML = '<option value="">لا يوجد قارئ مطابق</option>';
+      return;
+    }
+
+    sel.innerHTML = matches
+      .map((r) => `<option value="${r.id}">${r.name}</option>`)
+      .join('');
+
+    if (matches.some((r) => r.id === currentReciterId)) {
+      sel.value = currentReciterId;
+    }
+  }
+
+  function populateModalSurahDropdown() {
+    const modalSurahSelect = document.getElementById('modalPinSurahSelect');
+    if (!modalSurahSelect) return;
+    modalSurahSelect.innerHTML = SURAHS_META.map(
+      (s, idx) =>
+        `<option value="${idx + 1}">${App.toArabicDigits(idx + 1)}. سورة ${s[0]} (${App.toArabicDigits(s[1])})</option>`
+    ).join('');
+  }
+
+  // ==================== بطاقة آية اليوم ====================
+  function getTodayDailyAyahKey() {
+    const now = new Date();
+    const daySeed =
+      now.getFullYear() * 10000 +
+      (now.getMonth() + 1) * 100 +
+      now.getDate();
+    return DAILY_AYAH_POOL[daySeed % DAILY_AYAH_POOL.length];
+  }
+
+  function stopDailyAudio() {
+    if (!dailyAudio.paused) {
+      dailyAudio.pause();
+    }
+    const listenBtn = document.getElementById('btnListenDailyAyah');
+    if (listenBtn) {
+      listenBtn.innerHTML = `
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+        <span>استماع للآية</span>
+      `;
+    }
+  }
+
+  async function loadDailyAyahCard() {
+    const mode = App.storage.get('mihrab_daily_mode', 'daily');
+    const pinnedRef = App.storage.get('mihrab_pinned_ayah', '2:255');
+    const targetRef = mode === 'pinned' ? pinnedRef : getTodayDailyAyahKey();
+
+    const titleEl = document.getElementById('dailyAyahCardTitle');
+    const toggleBtn = document.getElementById('btnToggleAyahMode');
+    const modeLabel = document.getElementById('dailyAyahModeLabel');
+    const textEl = document.getElementById('dailyAyahText');
+    const metaEl = document.getElementById('dailyAyahMeta');
+
+    if (mode === 'pinned') {
+      if (titleEl) titleEl.textContent = 'الآية المثبتة';
+      if (modeLabel) modeLabel.textContent = 'آية مثبتة';
+      if (toggleBtn) toggleBtn.classList.add('pinned');
+    } else {
+      if (titleEl) titleEl.textContent = 'آية اليوم';
+      if (modeLabel) modeLabel.textContent = 'تتجدد يومياً';
+      if (toggleBtn) toggleBtn.classList.remove('pinned');
+    }
+
+    try {
+      const url = `${API_BASE}/ayah/${targetRef}/quran-uthmani`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('فشل جلب آية اليوم');
+      const json = await res.json();
+      if (json.code !== 200 || !json.data) throw new Error('استجابة غير صالحة');
+
+      const uthmani = json.data;
+      const surahNum = uthmani.surah.number;
+      const surahName = SURAHS_META[surahNum - 1][0];
+      const cleanText = stripLeadingBasmala(surahNum, uthmani.numberInSurah, uthmani.text);
+
+      if (textEl) textEl.textContent = cleanText;
+      if (metaEl) {
+        metaEl.textContent = `سورة ${surahName} • الآية ${App.toArabicDigits(uthmani.numberInSurah)}`;
+      }
+
+      const reciter = getReciterObj(currentReciterId);
+      if (reciter.source === 'everyayah') {
+        currentDailyAudioUrl = buildEveryAyahUrl(reciter.folder, surahNum, uthmani.numberInSurah);
+      } else {
+        currentDailyAudioUrl = buildEveryAyahUrl('Alafasy_128kbps', surahNum, uthmani.numberInSurah);
+      }
+
+      App.storage.set('mihrab_cached_daily_ayah', {
+        ref: targetRef,
+        text: cleanText,
+        meta: `سورة ${surahName} • الآية ${App.toArabicDigits(uthmani.numberInSurah)}`,
+        audio: currentDailyAudioUrl
+      });
+    } catch (e) {
+      const cached = App.storage.get('mihrab_cached_daily_ayah', null);
+      if (cached) {
+        if (textEl) textEl.textContent = cached.text;
+        if (metaEl) metaEl.textContent = cached.meta;
+        currentDailyAudioUrl = cached.audio || '';
+      } else if (textEl) {
+        textEl.textContent = 'ٱللَّهُ لَآ إِلَٰهَ إِلَّا هُوَ ٱلْحَىُّ ٱلْقَيُّومُ';
+        if (metaEl) metaEl.textContent = 'سورة البقرة • الآية ٢٥٥';
+      }
+    }
+  }
+
+  // ==================== نافذة اختيار وتثبيت آية ====================
+  function populateModalAyahNumbers(surahNum) {
+    const ayahSelect = document.getElementById('modalPinAyahSelect');
+    if (!ayahSelect) return;
+    const count = SURAHS_META[surahNum - 1][1];
+    let html = '';
+    for (let i = 1; i <= count; i++) {
+      html += `<option value="${i}">الآية ${App.toArabicDigits(i)}</option>`;
+    }
+    ayahSelect.innerHTML = html;
+  }
+
+  async function updatePinModalPreview() {
+    const surahSelect = document.getElementById('modalPinSurahSelect');
+    const ayahSelect = document.getElementById('modalPinAyahSelect');
+    const previewEl = document.getElementById('modalPinPreview');
+    if (!surahSelect || !ayahSelect || !previewEl) return;
+
+    const surahNum = Number(surahSelect.value);
+    const ayahNum = Number(ayahSelect.value);
+    previewEl.textContent = 'جاري جلب الآية بالرسم العثماني...';
+
+    try {
+      const res = await fetch(`${API_BASE}/ayah/${surahNum}:${ayahNum}/quran-uthmani`);
+      const json = await res.json();
+      if (json.code === 200 && json.data) {
+        previewEl.textContent = stripLeadingBasmala(surahNum, ayahNum, json.data.text);
+      } else {
+        previewEl.textContent = 'تعذر عرض المعاينة';
+      }
+    } catch (e) {
+      previewEl.textContent = 'تحقق من الاتصال بالإنترنت للمعاينة';
+    }
+  }
+
+  function openPinModal() {
+    const modal = document.getElementById('pinAyahModal');
+    const surahSelect = document.getElementById('modalPinSurahSelect');
+    const ayahSelect = document.getElementById('modalPinAyahSelect');
+    if (!modal || !surahSelect || !ayahSelect) return;
+
+    const pinnedRef = App.storage.get('mihrab_pinned_ayah', '2:255');
+    const [sStr, aStr] = String(pinnedRef).split(':');
+    const sNum = Number(sStr) || 2;
+    const aNum = Number(aStr) || 255;
+
+    surahSelect.value = String(sNum);
+    populateModalAyahNumbers(sNum);
+    ayahSelect.value = String(aNum);
+
+    modal.classList.remove('hidden');
+    updatePinModalPreview();
+  }
+
+  function closePinModal() {
+    const modal = document.getElementById('pinAyahModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  // ==================== ربط الأحداث والتهيئة ====================
+  function bindEvents() {
+    // البحث الفوري عن السور
+    const surahSearch = document.getElementById('surahSearchInput');
+    if (surahSearch) {
+      surahSearch.addEventListener('input', () => {
+        const matches = renderSurahDropdown(surahSearch.value);
+        if (matches && matches.length === 1 && matches[0].num !== currentSurahNum) {
+          loadSurah(matches[0].num, {
+            targetAyahIndex: 0,
+            targetSecond: 0,
+            autoPlay: false,
+            scrollToTarget: true
+          });
+        }
+      });
+    }
+
+    const surahSelect = document.getElementById('surahSelect');
+    if (surahSelect) {
+      surahSelect.addEventListener('change', () => {
+        const val = Number(surahSelect.value);
+        if (val >= 1 && val <= 114) {
+          loadSurah(val, {
+            targetAyahIndex: 0,
+            targetSecond: 0,
+            autoPlay: false,
+            scrollToTarget: true
+          });
+        }
+      });
+    }
+
+    // البحث السريع عن القراء
+    const reciterSearch = document.getElementById('reciterSearchInput');
+    if (reciterSearch) {
+      reciterSearch.addEventListener('input', () => {
+        renderRecitersDropdown(reciterSearch.value);
+      });
+    }
+
+    const reciterSelect = document.getElementById('reciterSelect');
+    if (reciterSelect) {
+      reciterSelect.addEventListener('change', async () => {
+        const newId = reciterSelect.value;
+        if (!newId) return;
+        currentReciterId = newId;
+        App.storage.set('mihrab_reciter', currentReciterId);
+
+        const reciterObj = getReciterObj(currentReciterId);
+        App.showToast(`تم اختيار القارئ: ${reciterObj.name}`, 'success');
+
+        const wasPlaying = !quranAudio.paused;
+        const keepIndex = Math.max(0, activeAyahIndex);
+        const keepSec = quranAudio.currentTime || 0;
+        await loadSurah(currentSurahNum, {
+          targetAyahIndex: keepIndex,
+          targetSecond: keepSec,
+          autoPlay: wasPlaying,
+          scrollToTarget: false
+        });
+        loadDailyAyahCard();
+      });
+    }
+
+    // أزرار تقليب صفحات المصحف (أعلى وأسفل الصفحة)
+    ['btnPrevMushafPage', 'btnPrevMushafPageBottom'].forEach((id) => {
+      const btn = document.getElementById(id);
+      if (btn) {
+        btn.addEventListener('click', () => {
+          if (currentPageIndex > 0) {
+            renderMushafPage(currentPageIndex - 1, true);
+          }
+        });
+      }
+    });
+
+    ['btnNextMushafPage', 'btnNextMushafPageBottom'].forEach((id) => {
+      const btn = document.getElementById(id);
+      if (btn) {
+        btn.addEventListener('click', () => {
+          if (currentPageIndex + 1 < mushafPages.length) {
+            renderMushafPage(currentPageIndex + 1, true);
+          }
+        });
+      }
+    });
+
+    // خلفيات ورق المصحف الـ 4
+    document.querySelectorAll('.mushaf-bg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyMushafPaperStyle(btn.dataset.paper, true);
+      });
+    });
+
+    // النقطة 11: الزر السريع للوضع الليلي الداكن لراحة العين
+    const btnQuickNight = document.getElementById('btnQuickQuranNight');
+    if (btnQuickNight) {
+      btnQuickNight.addEventListener('click', () => {
+        if (currentPaperStyle === 'dark') {
+          applyMushafPaperStyle(prevLightPaperStyle || 'cream', true);
+          App.showToast('تمت العودة لخلفية المصحف النهارية', 'info');
+        } else {
+          applyMushafPaperStyle('dark', false);
+          App.showToast('تم تفعيل الوضع الليلي الداكن للقراءة', 'success');
+        }
+      });
+    }
+
+    const btnPlayPause = document.getElementById('btnPlayPauseQuran');
+    if (btnPlayPause) {
+      btnPlayPause.addEventListener('click', () => {
+        if (currentAyahs.length === 0) return;
+        if (quranAudio.paused) {
+          const idx = activeAyahIndex >= 0 ? activeAyahIndex : 0;
+          playAyahAtIndex(idx, quranAudio.currentTime || pendingSeekTime || 0, false);
+        } else {
+          quranAudio.pause();
+        }
+      });
+    }
+
+    const btnPrev = document.getElementById('btnPrevAyah');
+    if (btnPrev) {
+      btnPrev.addEventListener('click', () => {
+        if (activeAyahIndex > 0) {
+          playAyahAtIndex(activeAyahIndex - 1, 0, true);
+        }
+      });
+    }
+
+    const btnNext = document.getElementById('btnNextAyah');
+    if (btnNext) {
+      btnNext.addEventListener('click', () => {
+        if (activeAyahIndex + 1 < currentAyahs.length) {
+          playAyahAtIndex(activeAyahIndex + 1, 0, true);
+        }
+      });
+    }
+
+    const btnSave = document.getElementById('btnSaveExactMoment');
+    if (btnSave) {
+      btnSave.addEventListener('click', () => persistResumeState(true));
+    }
+
+    const btnScrollCur = document.getElementById('btnScrollToCurrent');
+    if (btnScrollCur) {
+      btnScrollCur.addEventListener('click', () => {
+        if (activeAyahIndex >= 0) scrollToAyahIndex(activeAyahIndex, 'center');
+      });
+    }
+
+    const btnMomToggle = document.getElementById('btnToggleMomMode');
+    if (btnMomToggle) {
+      btnMomToggle.addEventListener('click', () => {
+        momModeActive = !momModeActive;
+        App.storage.set('mihrab_mom_mode', momModeActive);
+        applyMomModeUI();
+        if (momModeActive) {
+          App.showToast('تم تفعيل وضع الوالدة (خط كبير وتباين عالٍ)', 'success');
+          if (activeAyahIndex >= 0) scrollToAyahIndex(activeAyahIndex, 'center');
+        }
+      });
+    }
+
+    const btnPlus = document.getElementById('btnFontPlus');
+    if (btnPlus) {
+      btnPlus.addEventListener('click', () => {
+        quranFontSize = Math.min(44, quranFontSize + 2);
+        applyQuranFontSize();
+      });
+    }
+
+    const btnMinus = document.getElementById('btnFontMinus');
+    if (btnMinus) {
+      btnMinus.addEventListener('click', () => {
+        quranFontSize = Math.max(18, quranFontSize - 2);
+        applyQuranFontSize();
+      });
+    }
+
+    const btnHomeMomResume = document.getElementById('btnHomeMomResume');
+    if (btnHomeMomResume) {
+      btnHomeMomResume.addEventListener('click', () => resumeSavedPosition(true));
+    }
+
+    const btnResumeSaved = document.getElementById('btnResumeSavedAyah');
+    if (btnResumeSaved) {
+      btnResumeSaved.addEventListener('click', () => resumeSavedPosition(false));
+    }
+
+    const btnToggleMode = document.getElementById('btnToggleAyahMode');
+    if (btnToggleMode) {
+      btnToggleMode.addEventListener('click', () => {
+        const currentMode = App.storage.get('mihrab_daily_mode', 'daily');
+        if (currentMode === 'daily') {
+          if (!App.storage.get('mihrab_pinned_ayah', null)) {
+            openPinModal();
+            return;
+          }
+          App.storage.set('mihrab_daily_mode', 'pinned');
+          loadDailyAyahCard();
+          App.showToast('تم التحويل إلى الآية المثبتة', 'success');
+        } else {
+          App.storage.set('mihrab_daily_mode', 'daily');
+          loadDailyAyahCard();
+          App.showToast('تم التحويل إلى آية اليوم المتجددة', 'success');
+        }
+      });
+    }
+
+    const btnOpenPin = document.getElementById('btnOpenPinAyahModal');
+    if (btnOpenPin) btnOpenPin.addEventListener('click', openPinModal);
+
+    const btnClosePin = document.getElementById('btnClosePinModal');
+    if (btnClosePin) btnClosePin.addEventListener('click', closePinModal);
+
+    const modalSurah = document.getElementById('modalPinSurahSelect');
+    const modalAyah = document.getElementById('modalPinAyahSelect');
+    if (modalSurah) {
+      modalSurah.addEventListener('change', () => {
+        populateModalAyahNumbers(Number(modalSurah.value));
+        updatePinModalPreview();
+      });
+    }
+    if (modalAyah) {
+      modalAyah.addEventListener('change', updatePinModalPreview);
+    }
+
+    const btnConfirmPin = document.getElementById('btnConfirmPinAyah');
+    if (btnConfirmPin) {
+      btnConfirmPin.addEventListener('click', () => {
+        const sNum = modalSurah ? modalSurah.value : '2';
+        const aNum = modalAyah ? modalAyah.value : '255';
+        App.storage.set('mihrab_pinned_ayah', `${sNum}:${aNum}`);
+        App.storage.set('mihrab_daily_mode', 'pinned');
+        closePinModal();
+        loadDailyAyahCard();
+        App.showToast('تم تثبيت الآية بنجاح في الواجهة الرئيسية', 'success');
+      });
+    }
+
+    const btnListenDaily = document.getElementById('btnListenDailyAyah');
+    if (btnListenDaily) {
+      btnListenDaily.addEventListener('click', async () => {
+        if (!currentDailyAudioUrl) {
+          App.showToast('جاري تجهيز الصوت، حاول بعد لحظة', 'warn');
+          return;
+        }
+        if (!dailyAudio.paused) {
+          stopDailyAudio();
+          return;
+        }
+        if (!quranAudio.paused) quranAudio.pause();
+        if (window.MihrabIbadah && typeof window.MihrabIbadah.stopAdhanPreview === 'function') {
+          window.MihrabIbadah.stopAdhanPreview();
+        }
+        dailyAudio.src = currentDailyAudioUrl;
+        try {
+          await dailyAudio.play();
+          btnListenDaily.innerHTML = '<span>⏸ إيقاف التلاوة</span>';
+        } catch (e) {
+          App.showToast('تعذر تشغيل صوت الآية', 'warn');
+        }
+      });
+    }
+
+    dailyAudio.addEventListener('ended', stopDailyAudio);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        persistResumeState(false);
+      }
+    });
+    window.addEventListener('pagehide', () => persistResumeState(false));
+  }
+
+  function initQuranModule() {
+    renderSurahDropdown('');
+    renderRecitersDropdown('');
+    populateModalSurahDropdown();
+
+    applyQuranFontSize();
+    applyMomModeUI();
+    applyMushafPaperStyle(currentPaperStyle, currentPaperStyle !== 'dark');
+    setupQuranAudioEvents();
+    bindEvents();
+
+    const saved = getSavedResume();
+    updateResumeBadges(saved);
+
+    loadSurah(saved.surahNumber, {
+      targetAyahIndex: saved.ayahIndex || 0,
+      targetSecond: saved.second || 0,
+      autoPlay: false,
+      scrollToTarget: false
+    });
+
+    loadDailyAyahCard();
+  }
+
+  window.MihrabQuran = {
+    activateMomModeAndResume: () => resumeSavedPosition(true),
+    stopAllQuranAudio: () => {
+      if (!quranAudio.paused) quranAudio.pause();
+      stopDailyAudio();
+    }
+  };
+
+  document.addEventListener('DOMContentLoaded', initQuranModule);
+})();
