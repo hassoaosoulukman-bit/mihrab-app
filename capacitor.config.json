@@ -1,0 +1,9 @@
+{
+  "appId": "com.mihrab.islamic",
+  "appName": "مِحْرَاب",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": true
+  }
+}
