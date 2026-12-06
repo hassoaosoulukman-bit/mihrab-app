@@ -1,0 +1,744 @@
+/* =========================================================
+   مِحْرَاب V5.0 — المحرك الأساسي وإصلاح زر الرجوع خطوة للخلف
+   ========================================================= */
+
+(function () {
+  'use strict';
+
+  const DB_NAME = 'MihrabAudioDB';
+  const DB_VERSION = 1;
+  const STORE_NAME = 'audioFiles';
+
+  const DIRECT_APK_URL =
+    'https://github.com/hassoaosoulukman-bit/mihrab-app/releases/latest/download/Mihrab.apk';
+
+  const APP_THEMES = {
+    emerald: { label: 'الأخضر الزمردي الملكي', metaColor: '#031913' },
+    navy: { label: 'الكحلي الليلي', metaColor: '#060f22' },
+    brown: { label: 'البني التراثي الدافئ', metaColor: '#180f0a' },
+    purple: { label: 'البنفسجي الملكي', metaColor: '#140921' },
+    teal: { label: 'الفيروزي الهادئ', metaColor: '#041d22' },
+    amoled: { label: 'الأسود الفحمي AMOLED', metaColor: '#000000' }
+  };
+
+  const storage = {
+    get(key, fallback = null) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw !== null ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    },
+    set(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {
+        console.warn('تعذر الحفظ في localStorage:', e);
+      }
+    }
+  };
+
+  // ==================== مشاركة التطبيق برابط التحميل المباشر للـ APK ====================
+  async function shareMihrabApp() {
+    const shareTitle = 'تطبيق مِحْرَاب الإسلامي المتكامل';
+    const shareText =
+      'أهديكم تطبيق (مِحْرَاب) للقرآن الكريم برواية حفص والتفسير المختصر ومواقيت الصلاة وأقرب مسجدين وبوصلة القبلة البانورامية 360°.\nحمّل التطبيق مباشرة للأندرويد من الرابط التالي:';
+
+    try {
+      const capShare = window.Capacitor?.Plugins?.Share;
+      if (capShare && typeof capShare.share === 'function') {
+        await capShare.share({
+          title: shareTitle,
+          text: shareText,
+          url: DIRECT_APK_URL,
+          dialogTitle: 'مشاركة تطبيق مِحْرَاب'
+        });
+        return;
+      }
+
+      if (navigator.share) {
+        await navigator.share({
+          title: shareTitle,
+          text: shareText,
+          url: DIRECT_APK_URL
+        });
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+
+    const fullCopyText = `${shareTitle}\n${shareText}\n${DIRECT_APK_URL}`;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(fullCopyText);
+        showToast('تم نسخ رسالة المشاركة ورابط تحميل APK المباشر بنجاح', 'success');
+        return;
+      }
+    } catch (e) {
+      // الانتقال للطريقة الاحتياطية
+    }
+
+    const ta = document.createElement('textarea');
+    ta.value = fullCopyText;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      showToast('تم نسخ رابط تحميل تطبيق مِحْرَاب بنجاح', 'success');
+    } catch (e) {
+      showToast(`رابط التحميل: ${DIRECT_APK_URL}`, 'info');
+    }
+    ta.remove();
+  }
+
+  // ==================== إدارة الثيمات اللونية الـ 6 ====================
+  function applyAppTheme(themeKey, showFeedback = false) {
+    const validKey = APP_THEMES[themeKey] ? themeKey : 'emerald';
+    document.documentElement.setAttribute('data-app-theme', validKey);
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', APP_THEMES[validKey].metaColor);
+    }
+
+    document.querySelectorAll('.theme-swatch-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.theme === validKey);
+    });
+
+    storage.set('mihrab_app_theme', validKey);
+
+    if (showFeedback) {
+      showToast(`تم تفعيل ثيم: ${APP_THEMES[validKey].label}`, 'success');
+    }
+  }
+
+  function initThemeModal() {
+    const savedTheme = storage.get('mihrab_app_theme', 'emerald');
+    applyAppTheme(savedTheme, false);
+
+    const openBtn = document.getElementById('btnOpenThemeModal');
+    const closeBtn = document.getElementById('btnCloseThemeModal');
+    const modal = document.getElementById('themeModal');
+
+    if (openBtn && modal) {
+      openBtn.addEventListener('click', () => {
+        modal.classList.remove('hidden');
+      });
+    }
+
+    if (closeBtn && modal) {
+      closeBtn.addEventListener('click', () => {
+        modal.classList.add('hidden');
+      });
+    }
+
+    if (modal) {
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) modal.classList.add('hidden');
+      });
+    }
+
+    document.querySelectorAll('.theme-swatch-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyAppTheme(btn.dataset.theme, true);
+        if (modal) modal.classList.add('hidden');
+      });
+    });
+  }
+
+  // ==================== قاعدة بيانات الملفات (صوت + صور) IndexedDB ====================
+  const objectUrlCache = new Map();
+
+  function openAudioDB() {
+    return new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) {
+        reject(new Error('المتصفح لا يدعم IndexedDB'));
+        return;
+      }
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = (event) => {
+        const db = event.target.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  const audioDB = {
+    async saveAudioFile(id, file) {
+      const arrayBuffer = await file.arrayBuffer();
+      const mimeType = file.type || 'application/octet-stream';
+      const db = await openAudioDB();
+
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        const record = {
+          id,
+          name: file.name || 'ملف مخصص',
+          type: mimeType,
+          buffer: arrayBuffer,
+          updatedAt: Date.now()
+        };
+        const req = store.put(record);
+        req.onsuccess = () => {
+          if (objectUrlCache.has(id)) {
+            URL.revokeObjectURL(objectUrlCache.get(id));
+            objectUrlCache.delete(id);
+          }
+          resolve({ id, name: record.name, type: record.type });
+        };
+        req.onerror = () => reject(req.error);
+      });
+    },
+
+    async getAudioRecord(id) {
+      const db = await openAudioDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    },
+
+    async getAudioUrl(id) {
+      const record = await this.getAudioRecord(id);
+      if (!record || !record.buffer) return null;
+
+      if (objectUrlCache.has(id)) {
+        return { url: objectUrlCache.get(id), name: record.name };
+      }
+
+      const blob = new Blob([record.buffer], { type: record.type || 'audio/mpeg' });
+      const url = URL.createObjectURL(blob);
+      objectUrlCache.set(id, url);
+      return { url, name: record.name };
+    },
+
+    async getAudioMeta(id) {
+      const record = await this.getAudioRecord(id);
+      if (!record) return null;
+      return { name: record.name, updatedAt: record.updatedAt };
+    },
+
+    async deleteAudioFile(id) {
+      const db = await openAudioDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.delete(id);
+        req.onsuccess = () => {
+          if (objectUrlCache.has(id)) {
+            URL.revokeObjectURL(objectUrlCache.get(id));
+            objectUrlCache.delete(id);
+          }
+          resolve(true);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    }
+  };
+
+  // ==================== أدوات مساعدة عامة ====================
+  function toArabicDigits(input) {
+    const map = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+    return String(input).replace(/\d/g, (d) => map[Number(d)]);
+  }
+
+  function normalizeArabic(text) {
+    if (!text) return '';
+    const arNums = { '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9' };
+    return String(text)
+      .replace(/[٠-٩]/g, (d) => arNums[d])
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+      .replace(/[أإآٱ]/g, 'ا')
+      .replace(/ى/g, 'ي')
+      .replace(/ة/g, 'ه')
+      .toLowerCase()
+      .trim();
+  }
+
+  function formatSeconds(sec) {
+    if (!Number.isFinite(sec) || sec < 0) return '00:00';
+    const total = Math.floor(sec);
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function deg2rad(deg) {
+    return (deg * Math.PI) / 180;
+  }
+
+  function rad2deg(rad) {
+    return (rad * 180) / Math.PI;
+  }
+
+  function haversineDistanceKm(lat1, lon1, lat2, lon2) {
+    const R = 6371;
+    const dLat = deg2rad(lat2 - lat1);
+    const dLon = deg2rad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(deg2rad(lat1)) * Math.cos(deg2rad(lat2)) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+  }
+
+  function bearingDegrees(lat1, lon1, lat2, lon2) {
+    const phi1 = deg2rad(lat1);
+    const phi2 = deg2rad(lat2);
+    const dLambda = deg2rad(lon2 - lon1);
+    const y = Math.sin(dLambda) * Math.cos(phi2);
+    const x =
+      Math.cos(phi1) * Math.sin(phi2) -
+      Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
+    return (rad2deg(Math.atan2(y, x)) + 360) % 360;
+  }
+
+  function bearingToArabicDirection(deg) {
+    const dirs = [
+      'الشمال',
+      'الشمال الشرقي',
+      'الشرق',
+      'الجنوب الشرقي',
+      'الجنوب',
+      'الجنوب الغربي',
+      'الغرب',
+      'الشمال الغربي'
+    ];
+    const index = Math.round(((deg % 360) / 45)) % 8;
+    return dirs[index];
+  }
+
+  // ==================== الإشعارات المنبثقة (Toast) ====================
+  function showToast(message, type = 'info') {
+    const container = document.getElementById('toastContainer');
+    if (!container) return;
+
+    const el = document.createElement('div');
+    el.className = `toast-msg ${type}`;
+    el.textContent = message;
+    container.appendChild(el);
+
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transition = 'opacity 0.25s ease';
+      setTimeout(() => el.remove(), 260);
+    }, 2800);
+  }
+
+  // ==================== التاريخ الهجري بالعربي والميلادي بالإنجليزي كاملين ====================
+  function updateHeaderDates() {
+    const hijriEl = document.getElementById('hijriDateHeader');
+    const gregEl = document.getElementById('gregorianDateHeader');
+    const now = new Date();
+
+    if (hijriEl) {
+      try {
+        const hijriText = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric'
+        }).format(now);
+        hijriEl.textContent = hijriText.includes('هـ') ? hijriText : `${hijriText} هـ`;
+      } catch (e) {
+        hijriEl.textContent = now.toLocaleDateString('ar-SA', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric'
+        });
+      }
+    }
+
+    if (gregEl) {
+      try {
+        const gregText = new Intl.DateTimeFormat('en-US', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric'
+        }).format(now);
+        gregEl.textContent = gregText;
+      } catch (e) {
+        gregEl.textContent = now.toDateString();
+      }
+    }
+  }
+
+  // ==================== إدارة التنقل وسجل التبويبات ====================
+  let currentTab = 'home';
+  const tabHistory = ['home'];
+
+  function switchTab(tabName, options = {}) {
+    const { skipHistoryPush = false } = options;
+    const targetView = document.getElementById(`view-${tabName}`);
+    if (!targetView) return;
+
+    currentTab = tabName;
+
+    if (!skipHistoryPush) {
+      if (tabName === 'home') {
+        tabHistory.length = 0;
+        tabHistory.push('home');
+      } else if (tabHistory[tabHistory.length - 1] !== tabName) {
+        tabHistory.push(tabName);
+      }
+    }
+
+    document.querySelectorAll('.tab-view').forEach((view) => {
+      view.classList.toggle('active', view.id === `view-${tabName}`);
+    });
+
+    document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tabName);
+    });
+
+    ensureHistoryGuardState();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.dispatchEvent(new CustomEvent('mihrab:tabchange', { detail: { tab: tabName } }));
+  }
+
+  // ==================== إصلاح زر الرجوع في أندرويد (خطوة واحدة للخلف دون الخروج أبداً) ====================
+  let lastBackEventAt = 0;
+  let lastHomeToastAt = 0;
+  let capacitorBackBound = false;
+
+  function ensureHistoryGuardState() {
+    try {
+      if (!history.state || !history.state.mihrabGuard) {
+        history.replaceState({ mihrabGuard: 1 }, '');
+        history.pushState({ mihrabGuard: 2 }, '');
+      } else if (history.state.mihrabGuard === 1) {
+        history.pushState({ mihrabGuard: 2 }, '');
+      }
+    } catch (e) {
+      // تجاهل
+    }
+  }
+
+  function stepBackOneLevelWithoutExit() {
+    const now = Date.now();
+    if (now - lastBackEventAt < 200) {
+      return;
+    }
+    lastBackEventAt = now;
+
+    // 1. إغلاق نافذة الثيمات/الإعدادات أو نافذة تثبيت آية إن كانت مفتوحة
+    const themeModal = document.getElementById('themeModal');
+    if (themeModal && !themeModal.classList.contains('hidden')) {
+      themeModal.classList.add('hidden');
+      return;
+    }
+    const pinModal = document.getElementById('pinAyahModal');
+    if (pinModal && !pinModal.classList.contains('hidden')) {
+      pinModal.classList.add('hidden');
+      return;
+    }
+
+    // 2. إذا كانت بطاقة التفسير مفتوحة -> إغلاقها فقط
+    const tafsirSheet = document.getElementById('tafsirBottomSheet');
+    if (tafsirSheet && !tafsirSheet.classList.contains('hidden')) {
+      const closeBtn = document.getElementById('btnCloseTafsirSheet');
+      if (closeBtn) closeBtn.click();
+      return;
+    }
+
+    // 3. إذا كان وضع ملء الشاشة بالعرض مفعلاً -> إغلاقه والعودة للوضع العادي
+    if (document.body.classList.contains('quran-landscape-active')) {
+      const exitLandscapeBtn = document.getElementById('btnExitLandscape');
+      if (exitLandscapeBtn) exitLandscapeBtn.click();
+      return;
+    }
+
+    // 4. إذا كان المستخدم داخل سورة -> الرجوع خطوة واحدة إلى فهرس السور
+    if (document.body.classList.contains('reading-surah-active')) {
+      const backToIndexBtn = document.getElementById('btnBackToSurahIndex');
+      if (backToIndexBtn) backToIndexBtn.click();
+      return;
+    }
+
+    // 5. إغلاق نتائج بحث القراء إن كانت مفتوحة في شاشة القرآن
+    const reciterResults = document.getElementById('reciterSearchResults');
+    if (reciterResults && !reciterResults.classList.contains('hidden')) {
+      reciterResults.classList.add('hidden');
+      return;
+    }
+
+    // 6. إذا كان في أي تبويب آخر -> الرجوع خطوة واحدة للتبويب السابق أو للرئيسية
+    if (currentTab !== 'home') {
+      if (tabHistory.length > 1) {
+        tabHistory.pop();
+        const previousTab = tabHistory[tabHistory.length - 1] || 'home';
+        switchTab(previousTab, { skipHistoryPush: true });
+      } else {
+        switchTab('home', { skipHistoryPush: true });
+      }
+      return;
+    }
+
+    // 7. في الواجهة الرئيسية: البقاء داخل التطبيق وعدم الخروج منه إطلاقاً
+    if (now - lastHomeToastAt > 2500) {
+      lastHomeToastAt = now;
+      showToast('أنت في الشاشة الرئيسية لتطبيق مِحْرَاب', 'info');
+    }
+  }
+
+  function bindCapacitorBackListenerIfReady() {
+    if (capacitorBackBound) return true;
+    const capApp = window.Capacitor?.Plugins?.App;
+    if (capApp && typeof capApp.addListener === 'function') {
+      capacitorBackBound = true;
+      capApp.addListener('backButton', () => {
+        stepBackOneLevelWithoutExit();
+        ensureHistoryGuardState();
+      });
+      return true;
+    }
+    return false;
+  }
+
+  function initHardwareBackButton() {
+    ensureHistoryGuardState();
+
+    // تجديد حارس السجل عند أول تفاعل للمستخدم لتجاوز قيود أندرويد WebView
+    ['pointerdown', 'touchstart', 'click'].forEach((ev) => {
+      window.addEventListener(ev, ensureHistoryGuardState, { once: true, passive: true });
+    });
+
+    // 1. حدث popstate للمتصفح و WebView
+    window.addEventListener('popstate', () => {
+      stepBackOneLevelWithoutExit();
+      ensureHistoryGuardState();
+    });
+
+    // 2. حدث backbutton القياسي لـ Cordova / WebView
+    document.addEventListener(
+      'backbutton',
+      (e) => {
+        if (e && typeof e.preventDefault === 'function') {
+          e.preventDefault();
+        }
+        stepBackOneLevelWithoutExit();
+        ensureHistoryGuardState();
+      },
+      false
+    );
+
+    // 3. ربط @capacitor/app backButton مع إعادة المحاولة إن تأخر تهيئة الجسر
+    if (!bindCapacitorBackListenerIfReady()) {
+      document.addEventListener('deviceready', bindCapacitorBackListenerIfReady, false);
+      setTimeout(bindCapacitorBackListenerIfReady, 400);
+      setTimeout(bindCapacitorBackListenerIfReady, 1500);
+    }
+  }
+
+  // ==================== محرك GPS والموقع الجغرافي ====================
+  const locationState = {
+    lat: 21.4225,
+    lon: 39.8262,
+    city: 'مكة المكرمة (افتراضي)',
+    isAccurate: false
+  };
+
+  async function reverseGeocode(lat, lon) {
+    try {
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&accept-language=ar`;
+      const res = await fetch(url, {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'MihrabIslamicApp/5.0 (com.mihrab.islamic)'
+        }
+      });
+      if (!res.ok) throw new Error('فشل جلب اسم المدينة');
+      const data = await res.json();
+      const addr = data.address || {};
+      const place =
+        addr.city ||
+        addr.town ||
+        addr.village ||
+        addr.suburb ||
+        addr.state ||
+        addr.country;
+      return place || `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
+    } catch (e) {
+      return `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
+    }
+  }
+
+  async function getCoordinatesNativeOrWeb() {
+    const capGeo = window.Capacitor?.Plugins?.Geolocation;
+    if (capGeo) {
+      try {
+        await capGeo.requestPermissions();
+      } catch (e) {
+        // تجاهل إذا كانت الصلاحية ممنوحة مسبقاً
+      }
+      const pos = await capGeo.getCurrentPosition({
+        enableHighAccuracy: true,
+        timeout: 15000
+      });
+      return {
+        lat: pos.coords.latitude,
+        lon: pos.coords.longitude
+      };
+    }
+
+    if (!('geolocation' in navigator)) {
+      throw new Error('المتصفح لا يدعم تحديد الموقع GPS');
+    }
+
+    return new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          resolve({
+            lat: pos.coords.latitude,
+            lon: pos.coords.longitude
+          });
+        },
+        (err) => reject(err),
+        {
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: 60000
+        }
+      );
+    });
+  }
+
+  function updateLocationUI() {
+    const headerLoc = document.getElementById('headerLocationText');
+    if (headerLoc) {
+      headerLoc.textContent = locationState.city;
+    }
+  }
+
+  async function refreshLocation(showFeedback = false) {
+    const headerLoc = document.getElementById('headerLocationText');
+    if (headerLoc) headerLoc.textContent = 'جاري التحديد...';
+
+    try {
+      const coords = await getCoordinatesNativeOrWeb();
+      locationState.lat = coords.lat;
+      locationState.lon = coords.lon;
+      locationState.isAccurate = true;
+      locationState.city = await reverseGeocode(coords.lat, coords.lon);
+
+      storage.set('mihrab_last_coords', {
+        lat: locationState.lat,
+        lon: locationState.lon,
+        city: locationState.city,
+        updatedAt: Date.now()
+      });
+
+      updateLocationUI();
+      window.dispatchEvent(new CustomEvent('mihrab:locationupdated', { detail: { ...locationState } }));
+
+      if (showFeedback) {
+        showToast(`تم تحديث الموقع: ${locationState.city}`, 'success');
+      }
+    } catch (err) {
+      const cached = storage.get('mihrab_last_coords');
+      if (cached && Number.isFinite(cached.lat) && Number.isFinite(cached.lon)) {
+        locationState.lat = cached.lat;
+        locationState.lon = cached.lon;
+        locationState.city = cached.city || 'آخر موقع محفوظ';
+        locationState.isAccurate = true;
+      } else {
+        locationState.city = 'مكة المكرمة (افتراضي)';
+      }
+
+      updateLocationUI();
+      window.dispatchEvent(new CustomEvent('mihrab:locationupdated', { detail: { ...locationState } }));
+
+      if (showFeedback) {
+        showToast('تعذر الوصول إلى GPS، تأكد من تفعيل الموقع والصلاحيات', 'warn');
+      }
+    }
+  }
+
+  // ==================== التهيئة الأولية ====================
+  function initAppShell() {
+    initThemeModal();
+    updateHeaderDates();
+    initHardwareBackButton();
+
+    const cached = storage.get('mihrab_last_coords');
+    if (cached && Number.isFinite(cached.lat) && Number.isFinite(cached.lon)) {
+      locationState.lat = cached.lat;
+      locationState.lon = cached.lon;
+      locationState.city = cached.city || 'موقع محفوظ';
+      locationState.isAccurate = true;
+    }
+    updateLocationUI();
+
+    document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        switchTab(btn.dataset.tab);
+      });
+    });
+
+    document.querySelectorAll('.quick-card[data-goto]').forEach((card) => {
+      card.addEventListener('click', () => {
+        switchTab(card.dataset.goto);
+      });
+    });
+
+    const gpsBtn = document.getElementById('gpsRefreshBtn');
+    if (gpsBtn) {
+      gpsBtn.addEventListener('click', () => refreshLocation(true));
+    }
+
+    const quickMomBtn = document.getElementById('quickMomBtn');
+    if (quickMomBtn) {
+      quickMomBtn.addEventListener('click', () => {
+        switchTab('quran');
+        if (window.MihrabQuran && typeof window.MihrabQuran.activateMomModeAndResume === 'function') {
+          window.MihrabQuran.activateMomModeAndResume();
+        }
+      });
+    }
+
+    ['btnShareAppHeader', 'btnShareAppHome', 'btnShareAppSettings'].forEach((id) => {
+      const btn = document.getElementById(id);
+      if (btn) {
+        btn.addEventListener('click', shareMihrabApp);
+      }
+    });
+
+    refreshLocation(false);
+  }
+
+  window.MihrabApp = {
+    storage,
+    audioDB,
+    fileDB: audioDB,
+    locationState,
+    switchTab,
+    getCurrentTab: () => currentTab,
+    refreshLocation,
+    applyAppTheme,
+    shareMihrabApp,
+    showToast,
+    toArabicDigits,
+    normalizeArabic,
+    formatSeconds,
+    haversineDistanceKm,
+    bearingDegrees,
+    bearingToArabicDirection
+  };
+
+  document.addEventListener('DOMContentLoaded', initAppShell);
+})();
