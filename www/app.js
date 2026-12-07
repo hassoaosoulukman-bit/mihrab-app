@@ -572,7 +572,20 @@
     return false;
   }
 
+  let hardwareBackInitialized = false;
+  let capacitorBindAttempts = 0;
+  let capacitorBindWarned = false;
+
+  function bindCapacitorWithDiagnostics() {
+    capacitorBindAttempts += 1;
+    const ok = bindCapacitorBackListenerIfReady();
+    window.__mihrabBackStatus = { capacitorBound: !!capacitorBackBound, attempts: capacitorBindAttempts };
+    return ok;
+  }
+
   function initHardwareBackButton() {
+    if (hardwareBackInitialized) return;
+    hardwareBackInitialized = true;
     ensureHistoryGuardState();
 
     // كروم/WebView يتجاهل مدخلات السجل المضافة بدون لمس المستخدم عند الرجوع،
@@ -611,11 +624,42 @@
       false
     );
 
+    // نسخة على window أيضاً (بعض نسخ WebView تُطلق الحدث على window)
+    window.addEventListener(
+      'backbutton',
+      (e) => {
+        if (e && typeof e.preventDefault === 'function') {
+          e.preventDefault();
+        }
+        stepBackOneLevelWithoutExit();
+        ensureHistoryGuardState();
+      },
+      false
+    );
+
     // 3. ربط @capacitor/app backButton مع إعادة المحاولة إن تأخر تهيئة الجسر
-    if (!bindCapacitorBackListenerIfReady()) {
-      document.addEventListener('deviceready', bindCapacitorBackListenerIfReady, false);
-      [300, 800, 1500, 3000, 6000].forEach((ms) => setTimeout(bindCapacitorBackListenerIfReady, ms));
+    if (!bindCapacitorWithDiagnostics()) {
+      document.addEventListener('deviceready', bindCapacitorWithDiagnostics, false);
+      [300, 800, 1500, 3000, 6000].forEach((ms) => setTimeout(bindCapacitorWithDiagnostics, ms));
+      // تنبيه تشخيصي واحد: إن لم يُربط مكوّن Capacitor App بعد 7 ثوانٍ
+      setTimeout(() => {
+        if (!capacitorBackBound && !capacitorBindWarned) {
+          capacitorBindWarned = true;
+          try {
+            showToast('تنبيه: مكوّن @capacitor/app غير متاح، زر الرجوع يعمل بالوضع الاحتياطي فقط', 'warn');
+          } catch (e) {
+            // تجاهل
+          }
+        }
+      }, 7000);
     }
+  }
+
+  // تفعيل زر الرجوع فوراً عند تحميل الملف (دون انتظار بقية التهيئة حتى لا يوقفه أي خطأ سابق)
+  try {
+    initHardwareBackButton();
+  } catch (e) {
+    // سيُعاد المحاولة داخل initAppShell
   }
 
   // ==================== محرك GPS والموقع الجغرافي ====================
@@ -744,9 +788,9 @@
 
   // ==================== التهيئة الأولية ====================
   function initAppShell() {
-    initThemeModal();
-    updateHeaderDates();
     initHardwareBackButton();
+    try { initThemeModal(); } catch (e) { /* تجاهل */ }
+    try { updateHeaderDates(); } catch (e) { /* تجاهل */ }
 
     const cached = storage.get('mihrab_last_coords');
     if (cached && Number.isFinite(cached.lat) && Number.isFinite(cached.lon)) {
