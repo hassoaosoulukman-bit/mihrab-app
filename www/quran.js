@@ -917,8 +917,14 @@
       const res = await fetch(`https://api.quran.com/api/v4/tafsirs/171/by_ayah/${surahNum}:${ayahNum}`);
       if (res.ok) {
         const json = await res.json();
+        // التحقق: الاستجابة يجب أن تغطي نفس الآية المضغوطة تماماً (وإلا نتجاهلها)
+        const verses = json?.tafsir?.verses;
+        const coversRequested =
+          !verses || typeof verses !== 'object' || Object.prototype.hasOwnProperty.call(verses, key);
+        const respKey = json?.tafsir?.verse_key;
+        const keyOk = !respKey || respKey === key;
         const clean = stripHtmlTags(json?.tafsir?.text);
-        if (clean) {
+        if (clean && coversRequested && keyOk) {
           tafsirTextCache.set(key, clean);
           return clean;
         }
@@ -933,10 +939,31 @@
       );
       if (res2.ok) {
         const json2 = await res2.json();
+        const respAyah = json2?.ayah !== undefined ? Number(json2.ayah) : ayahNum;
+        const respSurah = json2?.surah !== undefined ? Number(json2.surah) : surahNum;
         const clean2 = stripHtmlTags(json2?.text);
-        if (clean2) {
+        if (clean2 && respAyah === ayahNum && respSurah === surahNum) {
           tafsirTextCache.set(key, clean2);
           return clean2;
+        }
+      }
+    } catch (e) {
+      // تجاهل
+    }
+
+    try {
+      const res3 = await fetch(
+        `https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/ar-tafsir-al-mukhtasar/${surahNum}.json`
+      );
+      if (res3.ok) {
+        const json3 = await res3.json();
+        if (Array.isArray(json3?.ayahs)) {
+          const hit = json3.ayahs.find((it) => Number(it.ayah) === ayahNum);
+          const clean3 = hit ? stripHtmlTags(hit.text) : '';
+          if (clean3) {
+            tafsirTextCache.set(key, clean3);
+            return clean3;
+          }
         }
       }
     } catch (e) {
@@ -1028,10 +1055,12 @@
     const rawStart = introSec + (weightBefore / totalWeight) * contentDuration;
     const rawEnd = introSec + ((weightBefore + ayahWeight) / totalWeight) * contentDuration;
 
-    const ayahDuration = Math.max(4, Math.min(240, rawEnd - rawStart));
-    const startPos =
-      ayahNum === 1 ? Math.max(0, rawStart - 2) : Math.min(Math.max(0, duration - 6), rawStart);
-    const endPos = Math.min(duration - 0.2, Math.max(startPos + 4, rawStart + ayahDuration));
+    const ayahDuration = Math.max(4, rawEnd - rawStart);
+    // هامش أمان: بداية أبكر قليلاً ونهاية أبعد (حتى لا يُقطع تفسير الآية في منتصفه)
+    const leadSec = ayahNum === 1 ? 2 : 1.5;
+    const tailSec = Math.max(8, ayahDuration * 0.18);
+    const startPos = Math.max(0, Math.min(duration - 6, rawStart - leadSec));
+    const endPos = Math.min(duration - 0.2, Math.max(startPos + 6, rawStart + ayahDuration + tailSec));
 
     return { startPos, endPos };
   }
@@ -1233,7 +1262,20 @@
         !tafsirAudio.seeking &&
         tafsirAudio.currentTime >= bounds.endPos
       ) {
-        stopTafsirAudio();
+        clearInterval(tafsirEndWatcher);
+        tafsirEndWatcher = null;
+        const fadeSession = sessionId;
+        let vol = 1;
+        const fade = setInterval(() => {
+          vol -= 0.2;
+          if (fadeSession !== tafsirPlaybackSessionId || vol <= 0) {
+            clearInterval(fade);
+            if (fadeSession === tafsirPlaybackSessionId) stopTafsirAudio();
+            try { tafsirAudio.volume = 1; } catch (e) { /* تجاهل */ }
+            return;
+          }
+          try { tafsirAudio.volume = Math.max(0, vol); } catch (e) { /* تجاهل */ }
+        }, 120);
       }
     }, 100);
 
@@ -1272,6 +1314,21 @@
     updateAsmariBtnUI(true, 'جاري تجهيز تفسير الآية بصوت د. عبد الله الأسمري...');
 
     try {
+      const readyNow =
+        tafsirPrepared && tafsirPrepared.key === `${targetSurah}:${targetAyah}` ? tafsirPrepared : null;
+      if (readyNow && Math.abs(tafsirAudio.currentTime - readyNow.startPos) <= 0.8) {
+        // مسار فوري: كل شيء جاهز مسبقاً، نبدأ التشغيل بلا أي انتظار
+        tafsirAudio.muted = false;
+        try { tafsirAudio.volume = 1; } catch (e) { /* تجاهل */ }
+        armTafsirEndGuards(sessionId, readyNow);
+        const playPromise = tafsirAudio.play();
+        updateAsmariBtnUI(true, '⏹ إيقاف صوت د. عبد الله الأسمري');
+        await playPromise;
+        if (sessionId !== tafsirPlaybackSessionId) return;
+        tafsirStarting = false;
+        return;
+      }
+
       const prepared = await ensureTafsirPrepared(targetSurah, targetAyah);
       if (sessionId !== tafsirPlaybackSessionId) return;
       if (!prepared) throw new Error('تعذر تجهيز الصوت');
@@ -1282,6 +1339,7 @@
       }
 
       tafsirAudio.muted = false;
+      try { tafsirAudio.volume = 1; } catch (e) { /* تجاهل */ }
       armTafsirEndGuards(sessionId, prepared);
 
       await tafsirAudio.play();

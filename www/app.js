@@ -411,17 +411,32 @@
     window.dispatchEvent(new CustomEvent('mihrab:tabchange', { detail: { tab: tabName } }));
   }
 
-  // ==================== إصلاح زر الرجوع في أندرويد (خطوة واحدة للخلف دون الخروج أبداً) ====================
+  // ==================== إصلاح زر الرجوع في أندرويد (Capacitor) ====================
+  // الترتيب: 1) إغلاق أي نافذة/وضع مفتوح  2) أي قسم غير الرئيسية -> الرئيسية  3) الرئيسية: ضغطتان خلال ثانيتين للخروج
   const EXIT_CONFIRM_WINDOW_MS = 2000;
   let lastBackEventAt = 0;
   let lastHomeBackPressAt = 0;
   let capacitorBackBound = false;
   let exitingViaHistory = false;
+  let gestureGuardPushed = false;
+
+  // الحصول على مكوّن Capacitor App بأكثر من طريقة (Plugins أولاً ثم registerPlugin)
+  function getCapacitorAppPlugin() {
+    try {
+      const cap = window.Capacitor;
+      if (!cap) return null;
+      if (cap.Plugins && cap.Plugins.App) return cap.Plugins.App;
+      if (typeof cap.registerPlugin === 'function') return cap.registerPlugin('App');
+    } catch (e) {
+      // تجاهل
+    }
+    return null;
+  }
 
   // الخروج الفعلي من التطبيق: Capacitor ثم Cordova ثم احتياط history
   function exitMihrabApp() {
     try {
-      const capApp = window.Capacitor?.Plugins?.App;
+      const capApp = getCapacitorAppPlugin();
       if (capApp && typeof capApp.exitApp === 'function') {
         capApp.exitApp();
         return;
@@ -439,10 +454,10 @@
       // الانتقال للطريقة التالية
     }
 
-    // احتياط: إزالة حارس السجل ثم الرجوع خارج التطبيق
+    // احتياط: الرجوع خارج حارس السجل
     exitingViaHistory = true;
     try {
-      const steps = Math.max(1, Math.min(history.length - 1, 5));
+      const steps = Math.max(1, Math.min(history.length - 1, 8));
       history.go(-steps);
     } catch (e) {
       // تجاهل
@@ -477,60 +492,53 @@
     }
     lastBackEventAt = now;
 
-    // 1. إغلاق نافذة الثيمات/الإعدادات أو نافذة تثبيت آية إن كانت مفتوحة
-    const themeModal = document.getElementById('themeModal');
-    if (themeModal && !themeModal.classList.contains('hidden')) {
-      themeModal.classList.add('hidden');
-      return;
-    }
-    const pinModal = document.getElementById('pinAyahModal');
-    if (pinModal && !pinModal.classList.contains('hidden')) {
-      pinModal.classList.add('hidden');
-      return;
-    }
-
-    // 2. إذا كانت بطاقة التفسير مفتوحة -> إغلاقها فقط
+    // أ-1) بطاقة التفسير مفتوحة -> إغلاقها فقط (عبر زرها ليتوقف صوتها أيضاً)
     const tafsirSheet = document.getElementById('tafsirBottomSheet');
     if (tafsirSheet && !tafsirSheet.classList.contains('hidden')) {
       const closeBtn = document.getElementById('btnCloseTafsirSheet');
-      if (closeBtn) closeBtn.click();
+      if (closeBtn) {
+        closeBtn.click();
+      } else {
+        tafsirSheet.classList.add('hidden');
+        const tafsirBackdrop = document.getElementById('tafsirBackdrop');
+        if (tafsirBackdrop) tafsirBackdrop.classList.add('hidden');
+      }
       return;
     }
 
-    // 3. إذا كان وضع ملء الشاشة بالعرض مفعلاً -> إغلاقه والعودة للوضع العادي
+    // أ-2) أي نافذة منبثقة أخرى مفتوحة (الإعدادات/الثيمات، تثبيت آية، اختيار مسجد... إلخ) -> إغلاقها فقط
+    const openDialogs = Array.from(
+      document.querySelectorAll('.modal-backdrop:not(.hidden), [role="dialog"]:not(.hidden)')
+    ).filter((el) => el.id !== 'tafsirBottomSheet');
+    if (openDialogs.length > 0) {
+      openDialogs.forEach((el) => el.classList.add('hidden'));
+      return;
+    }
+
+    // أ-3) قائمة نتائج بحث القراء مفتوحة -> إغلاقها فقط
+    const reciterResults = document.getElementById('reciterSearchResults');
+    if (reciterResults && !reciterResults.classList.contains('hidden')) {
+      reciterResults.classList.add('hidden');
+      const reciterInput = document.getElementById('reciterSearchInput');
+      if (reciterInput) reciterInput.blur();
+      return;
+    }
+
+    // أ-4) وضع ملء الشاشة بالعرض للمصحف مفعّل -> الخروج منه فقط
     if (document.body.classList.contains('quran-landscape-active')) {
       const exitLandscapeBtn = document.getElementById('btnExitLandscape');
       if (exitLandscapeBtn) exitLandscapeBtn.click();
       return;
     }
 
-    // 4. إذا كان المستخدم داخل سورة -> الرجوع خطوة واحدة إلى فهرس السور
-    if (document.body.classList.contains('reading-surah-active')) {
-      const backToIndexBtn = document.getElementById('btnBackToSurahIndex');
-      if (backToIndexBtn) backToIndexBtn.click();
-      return;
-    }
-
-    // 5. إغلاق نتائج بحث القراء إن كانت مفتوحة في شاشة القرآن
-    const reciterResults = document.getElementById('reciterSearchResults');
-    if (reciterResults && !reciterResults.classList.contains('hidden')) {
-      reciterResults.classList.add('hidden');
-      return;
-    }
-
-    // 6. إذا كان في أي تبويب آخر -> الرجوع خطوة واحدة للتبويب السابق أو للرئيسية
+    // ب) أي قسم غير الرئيسية (مصحف، قبلة، أذان، مساجد...) -> الرجوع للرئيسية
     if (currentTab !== 'home') {
-      if (tabHistory.length > 1) {
-        tabHistory.pop();
-        const previousTab = tabHistory[tabHistory.length - 1] || 'home';
-        switchTab(previousTab, { skipHistoryPush: true });
-      } else {
-        switchTab('home', { skipHistoryPush: true });
-      }
+      lastHomeBackPressAt = 0;
+      switchTab('home');
       return;
     }
 
-    // 7. في الواجهة الرئيسية: ضغطتان متتاليتان خلال ثانيتين للخروج
+    // ج) الرئيسية بلا نوافذ: ضغطتان متتاليتان خلال ثانيتين للخروج
     if (lastHomeBackPressAt && now - lastHomeBackPressAt <= EXIT_CONFIRM_WINDOW_MS) {
       lastHomeBackPressAt = 0;
       exitMihrabApp();
@@ -542,13 +550,23 @@
 
   function bindCapacitorBackListenerIfReady() {
     if (capacitorBackBound) return true;
-    const capApp = window.Capacitor?.Plugins?.App;
+    const capApp = getCapacitorAppPlugin();
     if (capApp && typeof capApp.addListener === 'function') {
       capacitorBackBound = true;
-      capApp.addListener('backButton', () => {
-        stepBackOneLevelWithoutExit();
-        ensureHistoryGuardState();
-      });
+      try {
+        const registration = capApp.addListener('backButton', () => {
+          stepBackOneLevelWithoutExit();
+          ensureHistoryGuardState();
+        });
+        if (registration && typeof registration.catch === 'function') {
+          registration.catch(() => {
+            capacitorBackBound = false;
+          });
+        }
+      } catch (e) {
+        capacitorBackBound = false;
+        return false;
+      }
       return true;
     }
     return false;
@@ -557,19 +575,30 @@
   function initHardwareBackButton() {
     ensureHistoryGuardState();
 
-    // تجديد حارس السجل عند أول تفاعل للمستخدم لتجاوز قيود أندرويد WebView
+    // كروم/WebView يتجاهل مدخلات السجل المضافة بدون لمس المستخدم عند الرجوع،
+    // لذلك نضيف مدخل حماية جديد عند أول لمسة بعد كل رجوع (احتياط إن لم يعمل مكوّن Capacitor)
+    const armGuardOnGesture = () => {
+      if (gestureGuardPushed) return;
+      gestureGuardPushed = true;
+      try {
+        history.pushState({ mihrabGuard: 2, g: Date.now() }, '');
+      } catch (e) {
+        // تجاهل
+      }
+    };
     ['pointerdown', 'touchstart', 'click'].forEach((ev) => {
-      window.addEventListener(ev, ensureHistoryGuardState, { once: true, passive: true });
+      window.addEventListener(ev, armGuardOnGesture, { capture: true, passive: true });
     });
 
     // 1. حدث popstate للمتصفح و WebView
     window.addEventListener('popstate', () => {
       if (exitingViaHistory) return;
+      gestureGuardPushed = false;
       stepBackOneLevelWithoutExit();
       ensureHistoryGuardState();
     });
 
-    // 2. حدث backbutton القياسي لـ Cordova / WebView
+    // 2. حدث backbutton القياسي لـ Cordova / WebView (مع منع الإغلاق التلقائي)
     document.addEventListener(
       'backbutton',
       (e) => {
@@ -585,8 +614,7 @@
     // 3. ربط @capacitor/app backButton مع إعادة المحاولة إن تأخر تهيئة الجسر
     if (!bindCapacitorBackListenerIfReady()) {
       document.addEventListener('deviceready', bindCapacitorBackListenerIfReady, false);
-      setTimeout(bindCapacitorBackListenerIfReady, 400);
-      setTimeout(bindCapacitorBackListenerIfReady, 1500);
+      [300, 800, 1500, 3000, 6000].forEach((ms) => setTimeout(bindCapacitorBackListenerIfReady, ms));
     }
   }
 
