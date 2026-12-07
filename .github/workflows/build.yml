@@ -55,12 +55,12 @@ jobs:
         run: |
           RAW="android/app/src/main/res/raw"
           mkdir -p "$RAW"
-          # الصيغة: اسم_المورد|الرابط الأساسي|الرابط الاحتياطي
-          # أسماء الموارد مطابقة تماماً لمفاتيح MUEZZIN_LIBRARY في ibadah.js
-          while IFS='|' read -r NAME URL FALLBACK; do
+          # الصيغة: اسم_المورد|الرابط — أسماء الموارد مطابقة لمفاتيح MUEZZIN_LIBRARY في ibadah.js
+          # ممنوع استخدام رابط مؤذن آخر كبديل: إن فشل التنزيل يُستخدم صوت الإشعار الافتراضي
+          while IFS='|' read -r NAME URL; do
             [ -z "$NAME" ] && continue
             OUT="$RAW/$NAME.mp3"
-            curl -fL --retry 3 --connect-timeout 20 -o "$OUT" "$URL" || curl -fL --retry 3 --connect-timeout 20 -o "$OUT" "$FALLBACK" || true
+            curl -fL --retry 3 --connect-timeout 20 -o "$OUT" "$URL" || true
             if [ ! -s "$OUT" ] || [ "$(wc -c < "$OUT")" -lt 20000 ]; then
               echo "تحذير: تعذر تنزيل صوت $NAME — سيُستخدم صوت الإشعار الافتراضي لهذا المؤذن"
               rm -f "$OUT"
@@ -68,13 +68,14 @@ jobs:
               echo "تم تضمين $NAME.mp3"
             fi
           done <<'EOF'
-          makkah_mulla|https://cdn.aladhan.com/audio/adhans/a1.mp3|https://www.islamcan.com/audio/adhan/azan1.mp3
-          madinah_bukhari|https://cdn.aladhan.com/audio/adhans/a2.mp3|https://www.islamcan.com/audio/adhan/azan2.mp3
-          alaqsa|https://cdn.aladhan.com/audio/adhans/a3.mp3|https://www.islamcan.com/audio/adhan/azan3.mp3
-          alafasy|https://cdn.aladhan.com/audio/adhans/a4.mp3|https://www.islamcan.com/audio/adhan/azan4.mp3
-          fajr_madinah|https://cdn.aladhan.com/audio/adhans/a7.mp3|https://www.islamcan.com/audio/adhan/azan9.mp3
-          zahrani_makkah|https://cdn.aladhan.com/audio/adhans/a9.mp3|https://www.islamcan.com/audio/adhan/azan1.mp3
-          turkish_istanbul|https://cdn.aladhan.com/audio/adhans/a11.mp3|https://www.islamcan.com/audio/adhan/azan11.mp3
+          makkah_mulla|https://audio.islamweb.net/audio/downloadmp3.php?audioid=122648
+          makkah_haram_1|https://audio.islamweb.net/audio/downloadmp3.php?audioid=1
+          madinah_haram_1|https://audio.islamweb.net/audio/downloadmp3.php?audioid=5
+          abdulbasit_1|https://audio.islamweb.net/audio/downloadmp3.php?audioid=88633
+          mustafa_ismail|https://audio.islamweb.net/audio/downloadmp3.php?audioid=176760
+          minshawi|https://audio.islamweb.net/audio/downloadmp3.php?audioid=88639
+          nuaina|https://audio.islamweb.net/audio/downloadmp3.php?audioid=88640
+          abu_aynayn|https://audio.islamweb.net/audio/downloadmp3.php?audioid=122662
           EOF
           ls -la "$RAW"
 
