@@ -102,8 +102,60 @@
     abu_aynayn: {
       label: 'أبو العينين شعيشع — القاهرة',
       url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122662'
+    },
+    // مؤذنون إضافيون: لا يظهرون في القائمة إلا إذا نجح build.yml في تضمين ملفهم داخل التطبيق (sounds/adhan/<المفتاح>.mp3)
+    mishary_alafasy: {
+      label: 'مشاري العفاسي — أذان',
+      url: ''
+    },
+    aqsa_qazzaz: {
+      label: 'المسجد الأقصى (القدس) — ناجي قزاز',
+      url: ''
     }
   };
+
+  // كل مؤذن له ملف محلي مضمّن داخل التطبيق (يضعه build.yml) يُجرَّب أولاً، ثم الرابط الاحتياطي عبر الشبكة
+  const LOCAL_ADHAN_DIR = 'sounds/adhan';
+  const LOCAL_TAKBIR_FILE = 'sounds/takbir.mp3';
+  Object.keys(MUEZZIN_LIBRARY).forEach((k) => {
+    MUEZZIN_LIBRARY[k].file = `${LOCAL_ADHAN_DIR}/${k}.mp3`;
+  });
+
+  // قائمة الملفات المحلية الفعلية التي نجح تنزيلها أثناء البناء (sounds/manifest.json)
+  let soundsManifest = null;
+  const soundsManifestPromise = (async function loadSoundsManifest() {
+    try {
+      const res = await fetch('sounds/manifest.json', { cache: 'no-store' });
+      if (!res.ok) throw new Error('no manifest');
+      const json = await res.json();
+      if (json && Array.isArray(json.adhan)) {
+        soundsManifest = { adhan: json.adhan, takbir: json.takbir !== false };
+      }
+    } catch (e) {
+      soundsManifest = null; // بيئة المتصفح/التطوير: نعتمد على الروابط الاحتياطية
+    }
+    return soundsManifest;
+  })();
+
+  function hasLocalAdhan(key) {
+    return !!(soundsManifest && soundsManifest.adhan.includes(key));
+  }
+
+  // الروابط المرشحة لمؤذن واحد فقط (محلي أولاً ثم الاحتياطي) — لا يُستبدل أبداً بمؤذن آخر
+  function getAdhanCandidateUrls(key) {
+    const lib = MUEZZIN_LIBRARY[key];
+    if (!lib) return [];
+    const list = [];
+    if (!soundsManifest || hasLocalAdhan(key)) list.push(lib.file);
+    if (lib.url) list.push(lib.url);
+    (lib.fallbackUrls || []).forEach((u) => { if (u) list.push(u); });
+    return list;
+  }
+
+  // المؤذنون الظاهرون في القائمة: من لهم ملف محلي مضمّن أو رابط احتياطي
+  function getAvailableMuezzinEntries() {
+    return Object.entries(MUEZZIN_LIBRARY).filter(([k, item]) => hasLocalAdhan(k) || !!item.url);
+  }
 
   // صورة احتياطية مدمجة 100% تعمل بدون إنترنت
   const OFFLINE_FALLBACK_PANORAMA =
@@ -137,34 +189,66 @@
       </svg>
     `);
 
-  // النقطة 1: 6 صور بانورامية فوتوغرافية حقيقية عالية الدقة للكعبة المشرفة والحرم المكي + نسخة احتياطية مدمجة
-  const PHOTO_KAABA_CLOSEUP =
-    'https://upload.wikimedia.org/wikipedia/commons/8/89/The_Ka%27ba%2C_Great_Mosque_of_Mecca%2C_Saudi_Arabia_%284%29.jpg';
+  // صور فوتوغرافية حقيقية من ويكيميديا كومنز (أسماء ملفات موجودة فعلاً). نستخدم Special:FilePath لأنه
+  // يحلّ مسار الملف الصحيح تلقائياً ويعيد نسخة بعرض مناسب، فلا تتعطل الروابط بسبب مسارات التجزئة (hash) الخاطئة.
+  function commonsFile(fileName, width) {
+    const safe = encodeURIComponent(fileName.replace(/ /g, '_'));
+    return `https://commons.wikimedia.org/wiki/Special:FilePath/${safe}${width ? `?width=${width}` : ''}`;
+  }
 
+  // الكعبة عن قرب (تُجرَّب بالترتيب حتى تنجح إحداها، ثم الرسم الاحتياطي المدمج)
+  const KAABA_CLOSEUP_CANDIDATES = [
+    commonsFile('Kaaba mirror edit jj.jpg', 640),
+    commonsFile('The Kaaba during Hajj.jpg', 640),
+    commonsFile('Masjid Al Haram. Mecca, Saudi Arabia.jpg', 640)
+  ];
+  const PHOTO_KAABA_CLOSEUP = KAABA_CLOSEUP_CANDIDATES[0];
+
+  // كل مشهد: قائمة صور مرشحة (الأعرض أولاً) + فلتر لوني خفيف لمحاكاة وقت اليوم عند الحاجة
   const PANORAMA_PRESETS = {
     day: {
-      bgUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/21/Masjid_al-Haram.JPG',
-      kaabaUrl: PHOTO_KAABA_CLOSEUP
+      bgUrls: [
+        commonsFile('Masjid al-Haram panorama.JPG', 2400),
+        commonsFile('A Panorama Image of Mecca.JPG', 2400),
+        commonsFile('Makkah Panorama.jpg', 2400)
+      ],
+      filter: 'none'
     },
     sunset: {
-      bgUrl: 'https://upload.wikimedia.org/wikipedia/commons/7/79/The_Kaaba_during_Hajj.jpg',
-      kaabaUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/22/Kaaba%2C_Masjid_Al-Haram%2C_Mecca%2C_Saudi_Arabia_-_panoramio.jpg'
+      bgUrls: [
+        commonsFile('A Panorama Image of Mecca.JPG', 2400),
+        commonsFile('Masjid al-Haram panorama.JPG', 2400),
+        commonsFile('Makkah Panorama.jpg', 2400)
+      ],
+      filter: 'sepia(0.55) saturate(1.5) hue-rotate(-12deg) brightness(0.92)'
     },
     night: {
-      bgUrl: 'https://upload.wikimedia.org/wikipedia/commons/8/8b/The_Kaaba_during_Hajj_%28edited%29.jpg',
-      kaabaUrl: PHOTO_KAABA_CLOSEUP
+      bgUrls: [
+        commonsFile('Makkah Panorama.jpg', 2400),
+        commonsFile('Masjid al-Haram panorama.JPG', 2400),
+        commonsFile('A Panorama Image of Mecca.JPG', 2400)
+      ],
+      filter: 'brightness(0.42) saturate(0.85) hue-rotate(185deg) contrast(1.1)'
     },
     mataf: {
-      bgUrl: 'https://upload.wikimedia.org/wikipedia/commons/8/89/The_Ka%27ba%2C_Great_Mosque_of_Mecca%2C_Saudi_Arabia_%284%29.jpg',
-      kaabaUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/21/Masjid_al-Haram.JPG'
+      bgUrls: [
+        commonsFile('The Kaaba during Hajj.jpg', 2400),
+        commonsFile('Masjid Al Haram. Mecca, Saudi Arabia.jpg', 2400),
+        commonsFile('Mosquée Masjid el Haram à la Mecque.jpg', 2400)
+      ],
+      filter: 'none'
     },
     fajr: {
-      bgUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/22/Kaaba%2C_Masjid_Al-Haram%2C_Mecca%2C_Saudi_Arabia_-_panoramio.jpg',
-      kaabaUrl: PHOTO_KAABA_CLOSEUP
+      bgUrls: [
+        commonsFile('Masjid Al Haram. Mecca, Saudi Arabia.jpg', 2400),
+        commonsFile('Mosquée Masjid el Haram à la Mecque.jpg', 2400),
+        commonsFile('Masjid al-Haram panorama.JPG', 2400)
+      ],
+      filter: 'brightness(0.7) saturate(0.9) hue-rotate(160deg)'
     },
     offline: {
-      bgUrl: OFFLINE_FALLBACK_PANORAMA,
-      kaabaUrl: OFFLINE_FALLBACK_KAABA_SVG
+      bgUrls: [OFFLINE_FALLBACK_PANORAMA],
+      filter: 'none'
     }
   };
 
@@ -491,6 +575,10 @@
       card.classList.toggle('next-prayer', card.dataset.prayer === info.key);
     });
 
+    document.querySelectorAll('.mq-time[data-prayer]').forEach((el) => {
+      el.classList.toggle('mq-next', el.dataset.prayer === info.key);
+    });
+
     checkLiveAdhanTrigger();
   }
 
@@ -550,12 +638,16 @@
   }
 
   async function warmSelectedAdhanCaches() {
-    const urls = new Set([MUEZZIN_LIBRARY.makkah_mulla.url]);
+    const urls = new Set();
+    const wantedKeys = ['makkah_mulla'];
     PRAYERS_KEYS.forEach((key) => {
       const srcKey = adhanSettings[key]?.source;
-      if (srcKey && srcKey !== 'custom' && MUEZZIN_LIBRARY[srcKey]) {
-        urls.add(MUEZZIN_LIBRARY[srcKey].url);
-      }
+      if (srcKey && srcKey !== 'custom' && MUEZZIN_LIBRARY[srcKey]) wantedKeys.push(srcKey);
+    });
+    wantedKeys.forEach((k) => {
+      if (hasLocalAdhan(k)) return; // الملف المحلي مضمّن، لا حاجة للتخزين عبر الشبكة
+      const u = MUEZZIN_LIBRARY[k]?.url;
+      if (u) urls.add(u);
     });
     for (const u of urls) {
       cacheUrlInBackground(ADHAN_CACHE_NAME, u);
@@ -565,9 +657,9 @@
   async function warmPanoramaImagesCache() {
     const urls = new Set();
     Object.values(PANORAMA_PRESETS).forEach((p) => {
-      if (p.bgUrl && p.bgUrl.startsWith('http')) urls.add(p.bgUrl);
-      if (p.kaabaUrl && p.kaabaUrl.startsWith('http')) urls.add(p.kaabaUrl);
+      (p.bgUrls || []).slice(0, 1).forEach((u) => { if (u.startsWith('http')) urls.add(u); });
     });
+    KAABA_CLOSEUP_CANDIDATES.slice(0, 1).forEach((u) => urls.add(u));
     for (const u of urls) {
       cacheUrlInBackground(PANORAMA_CACHE_NAME, u);
     }
@@ -629,12 +721,12 @@
         candidateUrls.push(saved.url);
       } else {
         App.showToast('لم يُختر ملف مخصص بعد، سيتم تشغيل الحرم المكي', 'warn');
-        candidateUrls.push(MUEZZIN_LIBRARY.makkah_mulla.url);
+        candidateUrls.push(...getAdhanCandidateUrls('makkah_mulla'));
       }
     } else {
-      const lib = MUEZZIN_LIBRARY[cfg?.source] || MUEZZIN_LIBRARY.makkah_mulla;
-      // لا يُشغَّل أي مؤذن آخر بديلاً عند الفشل: الرابط الخاص بالمؤذن المختار فقط
-      candidateUrls.push(lib.url);
+      const chosenKey = MUEZZIN_LIBRARY[cfg?.source] ? cfg.source : 'makkah_mulla';
+      // الملف المحلي المضمّن أولاً ثم الرابط الاحتياطي لنفس المؤذن فقط — لا يُشغَّل مؤذن آخر بديلاً
+      candidateUrls.push(...getAdhanCandidateUrls(chosenKey));
     }
 
     previewingPrayerKey = prayerKey;
@@ -660,7 +752,7 @@
           // تجاهل
         }
       }
-      App.showToast('تعذر تحميل ملف الأذان من الشبكة حالياً', 'warn');
+      App.showToast('تعذر تشغيل ملف الأذان لهذا المؤذن (الملف المضمّن والرابط الاحتياطي)', 'warn');
       stopAdhanPreview();
     }
   }
@@ -674,7 +766,8 @@
     const nextInfo = getNextPrayerInfo();
     listEl.innerHTML = '';
 
-    const muezzinCountArabic = App.toArabicDigits(Object.keys(MUEZZIN_LIBRARY).length);
+    const availableMuezzin = getAvailableMuezzinEntries();
+    const muezzinCountArabic = App.toArabicDigits(availableMuezzin.length);
 
     PRAYERS_KEYS.forEach((key) => {
       const prayerName = getPrayerDisplayName(key);
@@ -685,7 +778,14 @@
       card.className = `prayer-studio-card${isNext ? ' next-prayer' : ''}`;
       card.dataset.prayer = key;
 
-      const muezzinOptions = Object.entries(MUEZZIN_LIBRARY)
+      // إن كان المؤذن المحفوظ غير متاح (لم يُضمَّن ملفه) نرجع للمؤذن الافتراضي لهذه الصلاة
+      if (cfg.source !== 'custom' && !availableMuezzin.some(([k]) => k === cfg.source)) {
+        const fb = NATIVE_FALLBACK_SOUND[key];
+        cfg.source = availableMuezzin.some(([k]) => k === fb) ? fb : (availableMuezzin[0]?.[0] || cfg.source);
+        saveAdhanSettings();
+      }
+
+      const muezzinOptions = availableMuezzin
         .map(
           ([k, item]) =>
             `<option value="${k}" ${cfg.source === k ? 'selected' : ''}>${item.label}</option>`
@@ -933,7 +1033,7 @@
   const ADHAN_NOTIF_BASE_ID = 1000;
   const ADHAN_CHANNEL_VERSION = 'v1';
   // أصوات الأذان المضمّنة داخل APK في مجلد res/raw (يضمّنها build.yml) — الأسماء = مفاتيح MUEZZIN_LIBRARY
-  const BUNDLED_NATIVE_SOUNDS = [
+  let BUNDLED_NATIVE_SOUNDS = [
     'makkah_mulla',
     'makkah_haram_1',
     'madinah_haram_1',
@@ -950,6 +1050,10 @@
     Maghrib: 'abdulbasit_1',
     Isha: 'minshawi'
   };
+  // بعد تحميل manifest نعتمد الأصوات التي نجح تضمينها فعلاً في res/raw
+  soundsManifestPromise.then((m) => {
+    if (m && m.adhan.length) BUNDLED_NATIVE_SOUNDS = m.adhan.slice();
+  });
   const ADHAN_AUTO_RESCHEDULE_KEY = 'mihrab_adhan_native_enabled';
   const ADHAN_LAST_SCHEDULE_KEY = 'mihrab_adhan_last_schedule_day';
 
@@ -1502,7 +1606,42 @@
     App.showToast(`تم تثبيت "${mosque.name}" في الرئيسية والأذان`, 'success');
   }
 
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  // أنماط بطاقتي المسجدين (مضمّنة هنا لتعمل دون الاعتماد على style.css)
+  function ensureMosquePairStyles() {
+    if (document.getElementById('mihrabMosquePairStyle')) return;
+    const st = document.createElement('style');
+    st.id = 'mihrabMosquePairStyle';
+    st.textContent = `
+      .mq-pair { display: grid; grid-template-columns: 1fr; gap: 12px; }
+      .mq-card { border: 1px solid rgba(212,175,55,0.35); border-radius: 16px; padding: 12px; background: rgba(255,255,255,0.04); }
+      .mq-card.mq-empty { border-style: dashed; opacity: 0.8; text-align: center; }
+      .mq-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+      .mq-rank { font-size: 0.72rem; font-weight: 800; padding: 2px 10px; border-radius: 999px; background: rgba(212,175,55,0.18); color: #d4af37; }
+      .mq-dist { font-size: 0.74rem; opacity: 0.85; }
+      .mq-name { margin: 2px 0 4px; font-size: 1rem; font-weight: 800; line-height: 1.5; }
+      .mq-addr { margin: 0 0 8px; font-size: 0.74rem; opacity: 0.75; }
+      .mq-times { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+      .mq-time { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; border-radius: 10px; background: rgba(255,255,255,0.05); font-size: 0.72rem; }
+      .mq-time strong { font-size: 0.86rem; direction: ltr; }
+      .mq-time.mq-next { background: rgba(212,175,55,0.22); outline: 1px solid rgba(212,175,55,0.7); color: #d4af37; }
+      .mq-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
+      .mq-nav { font-size: 0.76rem; text-decoration: none; color: #d4af37; border: 1px solid rgba(212,175,55,0.5); padding: 4px 12px; border-radius: 999px; }
+      @media (min-width: 760px) { .mq-pair { grid-template-columns: 1fr 1fr; } }
+    `;
+    document.head.appendChild(st);
+  }
+
   function ensureHomeMosquesCardExists() {
+    ensureMosquePairStyles();
     let listEl = document.getElementById('homeSelectedMosquesList');
     if (listEl) return listEl;
 
@@ -1526,8 +1665,8 @@
     `;
 
     const quickGrid = homeView.querySelector('.quick-grid');
-    if (quickGrid && quickGrid.nextSibling) {
-      homeView.insertBefore(card, quickGrid.nextSibling);
+    if (quickGrid) {
+      quickGrid.insertAdjacentElement('afterend', card);
     } else {
       homeView.appendChild(card);
     }
@@ -1540,51 +1679,63 @@
     return card.querySelector('#homeSelectedMosquesList');
   }
 
+  // يبني بطاقتي المسجدين (#١ و #٢) معاً: الاسم والمسافة والاتجاه وجدول الصلوات الخمس مع تمييز القادمة
   function buildTwoMosquesHtmlNodes(container) {
     if (!container) return;
-    const picked = getSelectedMosquesList();
-
-    if (picked.length === 0) {
-      container.innerHTML =
-        '<p class="small-muted">لم يتم تثبيت مسجدين بعد — اضغط "اختيار / تغيير" لانتقائهما من قسم المساجد.</p>';
-      return;
-    }
+    ensureMosquePairStyles();
+    const picked = getSelectedMosquesList().slice(0, 2);
 
     const { lat, lon } = App.locationState;
     const timings = currentTimings || computeOfflinePrayerTimes(lat, lon);
     const nextInfo = getNextPrayerInfo();
-    container.innerHTML = '';
 
-    picked.slice(0, 2).forEach((m, idx) => {
-      const freshDistKm = App.haversineDistanceKm(lat, lon, m.lat, m.lon);
-      const freshDir = App.bearingToArabicDirection(App.bearingDegrees(lat, lon, m.lat, m.lon));
+    const cards = [0, 1].map((idx) => {
+      const m = picked[idx];
+      const rankLabel = idx === 0 ? 'المسجد #١' : 'المسجد #٢';
 
-      const timingsStrip = PRAYERS_KEYS.map((key) => {
+      if (!m) {
+        return `
+          <div class="mq-card mq-empty">
+            <div class="mq-top"><span class="mq-rank">${rankLabel}</span></div>
+            <p class="small-muted" style="margin:6px 0 0;">لم يُثبَّت بعد — اضغط "اختيار / تغيير" لانتقاء المسجد.</p>
+          </div>
+        `;
+      }
+
+      const distKm = App.haversineDistanceKm(lat, lon, m.lat, m.lon);
+      const dir = App.bearingToArabicDirection(App.bearingDegrees(lat, lon, m.lat, m.lon));
+      const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lon}`;
+
+      const timesHtml = PRAYERS_KEYS.map((key) => {
         const isNext = nextInfo && nextInfo.key === key;
         return `
-          <div class="mosque-timing-chip ${isNext ? 'active' : ''}">
+          <div class="mq-time${isNext ? ' mq-next' : ''}" data-prayer="${key}">
             <span>${getPrayerDisplayName(key)}</span>
-            <strong>${timings[key]}</strong>
+            <strong>${escapeHtml(timings[key])}</strong>
           </div>
         `;
       }).join('');
 
-      const row = document.createElement('div');
-      row.className = 'adhan-mosque-row';
-      row.innerHTML = `
-        <div class="adhan-mosque-row-top">
-          <span class="mosque-rank-badge">${idx === 0 ? 'المسجد #١' : 'المسجد #٢'}</span>
-          <span class="mosque-distance-badge">${formatDistanceArabic(freshDistKm)} • ${freshDir}</span>
+      return `
+        <div class="mq-card">
+          <div class="mq-top">
+            <span class="mq-rank">${rankLabel}</span>
+            <span class="mq-dist">${formatDistanceArabic(distKm)} • ${dir}</span>
+          </div>
+          <h4 class="mq-name">${escapeHtml(m.name)}</h4>
+          ${m.street ? `<p class="mq-addr">${escapeHtml(m.street)}</p>` : ''}
+          <div class="mq-times">${timesHtml}</div>
+          <div class="mq-actions">
+            <a class="mq-nav" href="${mapsUrl}" target="_blank" rel="noopener noreferrer">🗺️ الاتجاهات</a>
+          </div>
         </div>
-        <h4 class="adhan-mosque-title">${m.name}</h4>
-        <div class="mosque-timings-strip">${timingsStrip}</div>
       `;
+    }).join('');
 
-      container.appendChild(row);
-    });
+    container.innerHTML = `<div class="mq-pair">${cards}</div>`;
   }
 
-  // عرض كلا الجامعين المثبتين (المسجد #1 و #2) تحت بعضهما في الواجهة الرئيسية وفي شاشة الأذان
+  // عرض كلا المسجدين المثبتين معاً في الواجهة الرئيسية وفي شاشة الأذان
   function renderSelectedMosquesEverywhere() {
     const adhanContainer = document.getElementById('adhanSelectedMosquesList');
     buildTwoMosquesHtmlNodes(adhanContainer);
@@ -1755,52 +1906,104 @@
     return (heading + 360) % 360;
   }
 
+  // اختبار تحميل صورة فعلياً (يعيد أبعادها) قبل اعتمادها كخلفية
+  function probeImage(src, timeoutMs = 15000) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      const timer = setTimeout(() => { img.onload = img.onerror = null; resolve(null); }, timeoutMs);
+      img.onload = () => {
+        clearTimeout(timer);
+        resolve(img.naturalWidth > 20 && img.naturalHeight > 20 ? { w: img.naturalWidth, h: img.naturalHeight } : null);
+      };
+      img.onerror = () => { clearTimeout(timer); resolve(null); };
+      img.src = src;
+    });
+  }
+
+  // أول رابط يعمل من القائمة (من الـ Cache أولاً ثم الشبكة)
+  async function loadFirstWorkingImage(urls, cacheName) {
+    for (const url of urls) {
+      let src = url;
+      let fromCache = false;
+      if (url.startsWith('http')) {
+        const cached = await getCachedObjectUrl(cacheName, url);
+        if (cached) { src = cached; fromCache = true; }
+      }
+      const dim = await probeImage(src);
+      if (dim) {
+        if (!fromCache && url.startsWith('http')) cacheUrlInBackground(cacheName, url);
+        return { src, url, w: dim.w, h: dim.h };
+      }
+    }
+    return null;
+  }
+
+  // تحجيم الصورة دون تشويه: تغطي ارتفاع الشريط وعرضها ≥ ١٫٦ من عرضه ليكون التمرير الأفقي سلساً، وتتكرر أفقياً عند اللزوم
+  function paintPanoramaBackground(bgLayer, img) {
+    const viewport = bgLayer.parentElement;
+    const vw = (viewport && viewport.clientWidth) || 360;
+    const vh = (viewport && viewport.clientHeight) || 240;
+    const scale = Math.max(vh / img.h, (vw * 1.6) / img.w);
+    bgLayer.style.backgroundImage = `url("${img.src}")`;
+    bgLayer.style.backgroundSize = `${Math.round(img.w * scale)}px ${Math.round(img.h * scale)}px`;
+    bgLayer.style.backgroundRepeat = 'repeat-x';
+    bgLayer.style.willChange = 'background-position';
+  }
+
+  let panoApplyToken = 0;
+
   // تطبيق الصور الفوتوغرافية الحقيقية مع Cache API وصورة احتياطية دون تغيير زاوية البوصلة
   async function applyQiblaPanoramaPreset(presetKey) {
     selectedPanoramaKey = presetKey;
     App.storage.set('mihrab_qibla_panorama', presetKey);
+    const token = ++panoApplyToken;
 
     const bgLayer = document.getElementById('qiblaHorizonBgLayer');
     const kaabaImg = document.getElementById('qiblaKaabaCloseupImg');
     if (!bgLayer) return;
 
-    const cachedKaaba = await getCachedObjectUrl(PANORAMA_CACHE_NAME, PHOTO_KAABA_CLOSEUP);
+    // صورة الكعبة الصغيرة داخل الدائرة
     if (kaabaImg) {
-      kaabaImg.src = presetKey === 'offline' ? OFFLINE_FALLBACK_KAABA_SVG : (cachedKaaba || PHOTO_KAABA_CLOSEUP);
       kaabaImg.classList.remove('hidden');
-      if (!cachedKaaba && presetKey !== 'offline') {
-        cacheUrlInBackground(PANORAMA_CACHE_NAME, PHOTO_KAABA_CLOSEUP);
+      if (presetKey === 'offline') {
+        kaabaImg.src = OFFLINE_FALLBACK_KAABA_SVG;
+      } else {
+        loadFirstWorkingImage(KAABA_CLOSEUP_CANDIDATES, PANORAMA_CACHE_NAME).then((k) => {
+          if (token !== panoApplyToken) return;
+          kaabaImg.src = k ? k.src : OFFLINE_FALLBACK_KAABA_SVG;
+        });
       }
     }
 
+    // صورة من استوديو الهاتف
     if (presetKey === 'custom') {
       const savedImg = await App.audioDB.getAudioUrl('qibla_panorama_img');
       if (savedImg && savedImg.url) {
-        bgLayer.style.backgroundImage = `url("${savedImg.url}")`;
-        return;
+        const dim = await probeImage(savedImg.url);
+        if (token !== panoApplyToken) return;
+        if (dim) {
+          bgLayer.style.filter = 'none';
+          paintPanoramaBackground(bgLayer, { src: savedImg.url, w: dim.w, h: dim.h });
+          return;
+        }
       }
       App.showToast('لم تُختر صورة من الهاتف بعد، سيتم عرض مشهد النهار', 'warn');
       presetKey = 'day';
+      selectedPanoramaKey = 'day';
     }
 
     const preset = PANORAMA_PRESETS[presetKey] || PANORAMA_PRESETS.day;
-    if (preset.bgUrl.startsWith('http')) {
-      const cachedBg = await getCachedObjectUrl(PANORAMA_CACHE_NAME, preset.bgUrl);
-      if (cachedBg) {
-        bgLayer.style.backgroundImage = `url("${cachedBg}")`;
-      } else {
-        // عرض الصورة الحقيقية عبر الشبكة مع وضع الاحتياطية خلفها، وتخزينها في Cache API
-        bgLayer.style.backgroundImage = `url("${preset.bgUrl}"), url("${OFFLINE_FALLBACK_PANORAMA}")`;
-        cacheUrlInBackground(PANORAMA_CACHE_NAME, preset.bgUrl);
-      }
+    bgLayer.style.filter = preset.filter || 'none';
 
-      if (kaabaImg && preset.kaabaUrl && preset.kaabaUrl.startsWith('http')) {
-        const cachedPresetKaaba = await getCachedObjectUrl(PANORAMA_CACHE_NAME, preset.kaabaUrl);
-        kaabaImg.src = cachedPresetKaaba || preset.kaabaUrl;
-        if (!cachedPresetKaaba) cacheUrlInBackground(PANORAMA_CACHE_NAME, preset.kaabaUrl);
-      }
+    // الرسم الاحتياطي يظهر فوراً حتى تُحمَّل الصورة الحقيقية
+    paintPanoramaBackground(bgLayer, { src: OFFLINE_FALLBACK_PANORAMA, w: 1200, h: 240 });
+
+    const found = await loadFirstWorkingImage(preset.bgUrls, PANORAMA_CACHE_NAME);
+    if (token !== panoApplyToken) return;
+    if (found) {
+      paintPanoramaBackground(bgLayer, found);
     } else {
-      bgLayer.style.backgroundImage = `url("${preset.bgUrl}")`;
+      App.showToast('تعذر تحميل صورة البانوراما من الشبكة، يُعرض المشهد المدمج', 'warn');
     }
   }
 
@@ -1821,6 +2024,12 @@
   }
 
   async function preloadBuiltinTakbir() {
+    await soundsManifestPromise;
+    if (soundsManifest && soundsManifest.takbir) {
+      if (takbirSourceMode === 'builtin') takbirAudio.src = LOCAL_TAKBIR_FILE;
+      return;
+    }
+
     const primaryUrl = MUEZZIN_LIBRARY.makkah_mulla.url;
     cacheUrlInBackground(ADHAN_CACHE_NAME, primaryUrl);
     cacheUrlInBackground(ADHAN_CACHE_NAME, MUEZZIN_LIBRARY.makkah_haram_1.url);
@@ -1854,11 +2063,13 @@
       }
     }
 
-    const humanTakbirCandidates = [
-      MUEZZIN_LIBRARY.makkah_mulla.url,
-      MUEZZIN_LIBRARY.makkah_haram_1.url,
-      MUEZZIN_LIBRARY.makkah_haram_2.url
-    ];
+    await soundsManifestPromise;
+    // الأولوية: ملف التكبير البشري المضمّن (sounds/takbir.mp3)، ثم أوائل أذان الحرم المكي المحلي، ثم روابط الشبكة
+    const humanTakbirCandidates = [];
+    if (!soundsManifest || soundsManifest.takbir) humanTakbirCandidates.push(LOCAL_TAKBIR_FILE);
+    ['makkah_mulla', 'makkah_haram_1', 'makkah_haram_2'].forEach((k) => {
+      getAdhanCandidateUrls(k).forEach((u) => humanTakbirCandidates.push(u));
+    });
 
     for (const url of humanTakbirCandidates) {
       try {
@@ -1934,7 +2145,7 @@
 
       if (bgLayer) {
         const bgOffsetPx = -smoothedHeading * 3.33;
-        bgLayer.style.backgroundPosition = `${bgOffsetPx}px center`;
+        bgLayer.style.backgroundPosition = `${bgOffsetPx.toFixed(1)}px center`;
       }
 
       if (kaabaTrack) {
@@ -2160,6 +2371,23 @@
           kaabaCloseup.src = OFFLINE_FALLBACK_KAABA_SVG;
         }
       });
+
+      // فتح قفل تشغيل الصوت: أول لمسة من المستخدم تهيّئ مشغّل التكبير حتى يعمل تلقائياً لاحقاً عند التطابق
+      const unlockTakbirAudio = () => {
+        window.removeEventListener('pointerdown', unlockTakbirAudio, true);
+        window.removeEventListener('touchstart', unlockTakbirAudio, true);
+        try {
+          takbirAudio.muted = true;
+          const pr = takbirAudio.play();
+          const restore = () => { takbirAudio.pause(); takbirAudio.currentTime = 0; takbirAudio.muted = false; };
+          if (pr && typeof pr.then === 'function') pr.then(restore).catch(() => { takbirAudio.muted = false; });
+          else restore();
+        } catch (e) {
+          takbirAudio.muted = false;
+        }
+      };
+      window.addEventListener('pointerdown', unlockTakbirAudio, true);
+      window.addEventListener('touchstart', unlockTakbirAudio, true);
     }
 
     const takbirSelect = document.getElementById('takbirSourceSelect');
@@ -2223,6 +2451,9 @@
     bindIbadahEvents();
     bindNativeNotificationListeners();
     fetchPrayerTimes().then(() => autoRescheduleAdhanIfNeeded(false));
+    soundsManifestPromise.then(() => {
+      if (currentTimings) renderPrayersStudioList();
+    });
     updateQiblaGeometry();
     updateSelectedMosquesCounter();
     renderSelectedMosquesEverywhere();
@@ -2237,7 +2468,8 @@
   window.MihrabIbadah = {
     stopAdhanPreview,
     findIslamicMosques,
-    refreshPrayerTimes: fetchPrayerTimes
+    refreshPrayerTimes: fetchPrayerTimes,
+    renderSelectedMosques: renderSelectedMosquesEverywhere
   };
 
   document.addEventListener('DOMContentLoaded', initIbadahModule);

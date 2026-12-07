@@ -409,6 +409,40 @@
     ensureHistoryGuardState();
     window.scrollTo({ top: 0, behavior: 'smooth' });
     window.dispatchEvent(new CustomEvent('mihrab:tabchange', { detail: { tab: tabName } }));
+
+    // بطاقتا المسجدين المختارين تظهران معاً في الرئيسية وشاشة الأذان: نحدّثهما عند الدخول لأي منهما
+    if (tabName === 'home' || tabName === 'adhan') {
+      refreshSelectedMosquesViews();
+    }
+  }
+
+  // استدعاء آمن لإعادة رسم بطاقتي المسجدين (المسجد #١ و #٢) مع أوقات الصلوات لكل منهما
+  function refreshSelectedMosquesViews() {
+    try {
+      if (window.MihrabIbadah && typeof window.MihrabIbadah.renderSelectedMosques === 'function') {
+        window.MihrabIbadah.renderSelectedMosques();
+      }
+    } catch (e) {
+      // تجاهل: لا يجب أن يوقف هذا أي وظيفة أخرى
+    }
+  }
+
+  // عند عودة المستخدم للتطبيق (فتح الشاشة/الرجوع من تطبيق آخر) نحدّث المسافات وتمييز الصلاة القادمة
+  function bindResumeRefresh() {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') refreshSelectedMosquesViews();
+    });
+    try {
+      const capApp = getCapacitorAppPlugin();
+      if (capApp && typeof capApp.addListener === 'function') {
+        const reg = capApp.addListener('appStateChange', (state) => {
+          if (state && state.isActive) refreshSelectedMosquesViews();
+        });
+        if (reg && typeof reg.catch === 'function') reg.catch(() => {});
+      }
+    } catch (e) {
+      // تجاهل
+    }
   }
 
   // ==================== إصلاح زر الرجوع في أندرويد (Capacitor) ====================
@@ -835,6 +869,7 @@
       }
     });
 
+    bindResumeRefresh();
     refreshLocation(false);
   }
 
@@ -849,6 +884,7 @@
     applyAppTheme,
     shareMihrabApp,
     showToast,
+    refreshSelectedMosquesViews,
     toArabicDigits,
     normalizeArabic,
     formatSeconds,
