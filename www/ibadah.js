@@ -285,11 +285,11 @@
   function loadAdhanSettings() {
     const saved = App.storage.get('mihrab_adhan_settings', null);
     const defaults = {
-      Fajr: { enabled: true, source: 'fajr_madinah', customName: '' },
-      Dhuhr: { enabled: true, source: 'makkah_mulla', customName: '' },
-      Asr: { enabled: true, source: 'madinah_bukhari', customName: '' },
-      Maghrib: { enabled: true, source: 'alafasy', customName: '' },
-      Isha: { enabled: true, source: 'qatami', customName: '' }
+      Fajr: { enabled: true, source: 'fajr_madinah', customName: '', volume: 80 },
+      Dhuhr: { enabled: true, source: 'makkah_mulla', customName: '', volume: 80 },
+      Asr: { enabled: true, source: 'madinah_bukhari', customName: '', volume: 80 },
+      Maghrib: { enabled: true, source: 'alafasy', customName: '', volume: 80 },
+      Isha: { enabled: true, source: 'qatami', customName: '', volume: 80 }
     };
     if (!saved) return defaults;
     PRAYERS_KEYS.forEach((key) => {
@@ -298,12 +298,21 @@
       } else if (saved[key].source !== 'custom' && !MUEZZIN_LIBRARY[saved[key].source]) {
         saved[key].source = defaults[key].source;
       }
+      // درجة صوت الأذان (0–100) — قيمة افتراضية ٨٠٪ للإعدادات القديمة المحفوظة
+      const vol = Number(saved[key].volume);
+      saved[key].volume = Number.isFinite(vol) ? Math.max(0, Math.min(100, Math.round(vol))) : 80;
     });
     return saved;
   }
 
   function saveAdhanSettings() {
     App.storage.set('mihrab_adhan_settings', adhanSettings);
+  }
+
+  function getPrayerVolumeFraction(prayerKey) {
+    const v = Number(adhanSettings[prayerKey]?.volume);
+    const pct = Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 80;
+    return pct / 100;
   }
 
   // ==================== حساب مواقيت الصلاة ====================
@@ -648,6 +657,9 @@
     const cfg = adhanSettings[prayerKey];
     const candidateUrls = [];
 
+    // تطبيق درجة الصوت المختارة لهذه الصلاة (عند التجربة وعند وقت الأذان الفعلي)
+    adhanAudio.volume = getPrayerVolumeFraction(prayerKey);
+
     if (cfg && cfg.source === 'custom') {
       const saved = await App.audioDB.getAudioUrl(`adhan_${prayerKey}`);
       if (saved && saved.url) {
@@ -753,6 +765,31 @@
           <div class="custom-file-badge" id="custom-badge-${key}">
             ${cfg.customName ? `الملف المحفوظ: ${cfg.customName}` : 'لم يُستورد ملف مخصص بعد'}
           </div>
+
+          <div class="prayer-volume-row">
+            <label class="prayer-volume-label" for="vol-slider-${key}">🔊 درجة صوت الأذان</label>
+            <div class="prayer-volume-control">
+              <input
+                id="vol-slider-${key}"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value="${cfg.volume}"
+                class="prayer-volume-slider"
+                data-prayer="${key}"
+                aria-label="درجة صوت أذان ${prayerName}"
+              />
+              <span class="prayer-volume-value" id="vol-label-${key}">${cfg.volume}%</span>
+            </div>
+          </div>
+
+          <div class="prayer-save-row">
+            <button type="button" class="btn-royal-gold btn-sm prayer-save-btn" data-prayer="${key}">
+              💾 حفظ الإعدادات
+            </button>
+            <span class="prayer-save-state" id="save-state-${key}"></span>
+          </div>
         </div>
       `;
 
@@ -814,9 +851,361 @@
         playAdhanForPrayer(btn.dataset.prayer, true);
       });
     });
+
+    // شريط درجة صوت الأذان: تحديث فوري للنسبة وللصوت الجاري تشغيله أثناء التجربة
+    listEl.querySelectorAll('.prayer-volume-slider').forEach((slider) => {
+      slider.addEventListener('input', () => {
+        const key = slider.dataset.prayer;
+        const pct = Math.max(0, Math.min(100, Number(slider.value) || 0));
+        adhanSettings[key].volume = pct;
+
+        const label = document.getElementById(`vol-label-${key}`);
+        if (label) label.textContent = `${pct}%`;
+
+        if (previewingPrayerKey === key && !adhanAudio.paused) {
+          adhanAudio.volume = pct / 100;
+        }
+
+        const state = document.getElementById(`save-state-${key}`);
+        if (state) {
+          state.textContent = 'تغييرات غير محفوظة';
+          state.classList.add('unsaved');
+          state.classList.remove('saved');
+        }
+      });
+
+      slider.addEventListener('change', () => {
+        saveAdhanSettings();
+      });
+    });
+
+    // زر "حفظ الإعدادات" لكل صلاة: يحفظ (المؤذن، الصوت المستورد، التفعيل، درجة الصوت) ويعيد الجدولة فوراً
+    listEl.querySelectorAll('.prayer-save-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const key = btn.dataset.prayer;
+        const card = btn.closest('.prayer-studio-card');
+        if (!card) return;
+
+        const enableInput = card.querySelector('.prayer-enable-toggle');
+        const muezzinSel = card.querySelector('.prayer-muezzin-select');
+        const volSlider = card.querySelector('.prayer-volume-slider');
+
+        if (enableInput) adhanSettings[key].enabled = enableInput.checked;
+        if (muezzinSel) adhanSettings[key].source = muezzinSel.value;
+        if (volSlider) {
+          adhanSettings[key].volume = Math.max(0, Math.min(100, Number(volSlider.value) || 0));
+        }
+
+        saveAdhanSettings();
+
+        const lib = MUEZZIN_LIBRARY[adhanSettings[key].source];
+        if (lib && lib.url) cacheUrlInBackground(ADHAN_CACHE_NAME, lib.url);
+
+        const originalText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '⏳ جارٍ الحفظ والجدولة...';
+
+        const result = await scheduleNativeAdhanNotifications();
+
+        btn.disabled = false;
+        btn.textContent = originalText;
+
+        const state = document.getElementById(`save-state-${key}`);
+        if (result.ok) {
+          App.showToast('تم الحفظ وجدولة الأذان بنجاح', 'success');
+          if (state) {
+            state.textContent = '✓ تم الحفظ';
+            state.classList.add('saved');
+            state.classList.remove('unsaved');
+          }
+        } else if (state) {
+          state.textContent = 'حُفظت الإعدادات لكن تعذرت الجدولة';
+          state.classList.add('unsaved');
+          state.classList.remove('saved');
+        }
+      });
+    });
   }
 
-  async function scheduleNativeAdhanNotifications() {
+  // ==================== جدولة الأذان الحقيقية في أندرويد (تعمل والتطبيق مغلق) ====================
+  const ADHAN_SCHEDULE_DAYS = 7;
+  const ADHAN_NOTIF_BASE_ID = 1000;
+  const ADHAN_CHANNEL_VERSION = 'v1';
+  // أصوات الأذان المضمّنة داخل APK في مجلد res/raw (يضمّنها build.yml) — الأسماء = مفاتيح MUEZZIN_LIBRARY
+  const BUNDLED_NATIVE_SOUNDS = [
+    'makkah_mulla',
+    'madinah_bukhari',
+    'alaqsa',
+    'alafasy',
+    'fajr_madinah',
+    'zahrani_makkah',
+    'turkish_istanbul'
+  ];
+  const NATIVE_FALLBACK_SOUND = {
+    Fajr: 'fajr_madinah',
+    Dhuhr: 'makkah_mulla',
+    Asr: 'madinah_bukhari',
+    Maghrib: 'alafasy',
+    Isha: 'makkah_mulla'
+  };
+  const ADHAN_AUTO_RESCHEDULE_KEY = 'mihrab_adhan_native_enabled';
+  const ADHAN_LAST_SCHEDULE_KEY = 'mihrab_adhan_last_schedule_day';
+
+  function getLocalNotificationsPlugin() {
+    return window.Capacitor?.Plugins?.LocalNotifications || null;
+  }
+
+  function getPrayerNameForDate(key, date) {
+    if (key === 'Dhuhr') return date.getDay() === 5 ? 'الجمعة' : 'الظهر';
+    return getPrayerDisplayName(key);
+  }
+
+  function resolveNativeSoundKey(prayerKey) {
+    const src = adhanSettings[prayerKey]?.source;
+    if (src && BUNDLED_NATIVE_SOUNDS.includes(src)) return src;
+    return NATIVE_FALLBACK_SOUND[prayerKey] || 'makkah_mulla';
+  }
+
+  function getAdhanChannelId(soundKey) {
+    return `adhan_${soundKey}_${ADHAN_CHANNEL_VERSION}`;
+  }
+
+  async function ensureAdhanChannels(localNotifs) {
+    const needed = new Set();
+    PRAYERS_KEYS.forEach((key) => {
+      if (adhanSettings[key]?.enabled) needed.add(resolveNativeSoundKey(key));
+    });
+    for (const soundKey of needed) {
+      try {
+        await localNotifs.createChannel({
+          id: getAdhanChannelId(soundKey),
+          name: `الأذان — ${MUEZZIN_LIBRARY[soundKey]?.label || soundKey}`,
+          description: 'تنبيهات الأذان في أوقات الصلوات الخمس',
+          importance: 5,
+          visibility: 1,
+          sound: `${soundKey}.mp3`,
+          vibration: true,
+          lights: true
+        });
+      } catch (e) {
+        // القناة موجودة مسبقاً أو المنصة لا تدعمها
+      }
+    }
+  }
+
+  // طلب إذن الإشعارات (أندرويد 13+) وإذن المنبه الدقيق (أندرويد 12+) فعلياً
+  async function ensureNativeAdhanPermissions(localNotifs) {
+    let notifGranted = false;
+    try {
+      let perm = await localNotifs.checkPermissions();
+      if (perm.display !== 'granted') {
+        perm = await localNotifs.requestPermissions();
+      }
+      notifGranted = perm.display === 'granted';
+    } catch (e) {
+      notifGranted = false;
+    }
+
+    if (!notifGranted) {
+      App.showToast('يرجى السماح بصلاحية الإشعارات من إعدادات الهاتف ثم أعد المحاولة', 'warn');
+      return false;
+    }
+
+    try {
+      if (typeof localNotifs.checkExactNotificationSetting === 'function') {
+        let exact = await localNotifs.checkExactNotificationSetting();
+        if (exact && exact.exact_alarm && exact.exact_alarm !== 'granted') {
+          App.showToast('فعّل "المنبهات والتذكيرات" لتطبيق مِحْرَاب ليرنّ الأذان في وقته بدقة', 'warn');
+          if (typeof localNotifs.changeExactNotificationSetting === 'function') {
+            exact = await localNotifs.changeExactNotificationSetting();
+          }
+        }
+      }
+    } catch (e) {
+      // الإصدارات الأقدم من أندرويد 12 لا تحتاج هذا الإذن
+    }
+
+    return true;
+  }
+
+  async function getTimingsForDate(date, lat, lon) {
+    const isToday = date.toDateString() === new Date().toDateString();
+    if (isToday && currentTimings) return currentTimings;
+
+    try {
+      const ts = Math.floor(date.getTime() / 1000);
+      const url = `https://api.aladhan.com/v1/timings/${ts}?latitude=${lat}&longitude=${lon}&method=${calcMethod}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('timings fetch failed');
+      const json = await res.json();
+      const t = json?.data?.timings;
+      if (json.code !== 200 || !t) throw new Error('timings incomplete');
+      return {
+        Fajr: cleanHHMM(t.Fajr),
+        Sunrise: cleanHHMM(t.Sunrise),
+        Dhuhr: cleanHHMM(t.Dhuhr),
+        Asr: cleanHHMM(t.Asr),
+        Maghrib: cleanHHMM(t.Maghrib),
+        Isha: cleanHHMM(t.Isha)
+      };
+    } catch (e) {
+      return computeOfflinePrayerTimes(lat, lon, date);
+    }
+  }
+
+  async function cancelAllAdhanNotifications(localNotifs) {
+    try {
+      const pending = await localNotifs.getPending();
+      const ids = (pending.notifications || [])
+        .filter((n) => (n.id >= ADHAN_NOTIF_BASE_ID && n.id < ADHAN_NOTIF_BASE_ID + 1000) || (n.id >= 101 && n.id <= 105))
+        .map((n) => ({ id: n.id }));
+      if (ids.length) await localNotifs.cancel({ notifications: ids });
+    } catch (e) {
+      try {
+        const legacy = PRAYERS_KEYS.map((_, idx) => ({ id: 101 + idx }));
+        await localNotifs.cancel({ notifications: legacy });
+      } catch (e2) {
+        // تجاهل
+      }
+    }
+  }
+
+  // الدالة الرئيسية: تطلب الأذونات ثم تجدول أذان الصلوات الخمس المفعّلة لـ 7 أيام قادمة
+  // options.silent = true : إعادة جدولة تلقائية دون رسائل ودون طلب أذونات جديدة
+  async function scheduleNativeAdhanNotifications(options = {}) {
+    const silent = options.silent === true;
+
+    if (!currentTimings) {
+      if (!silent) App.showToast('انتظر حتى يتم حساب مواقيت الصلاة', 'warn');
+      return { ok: false, native: false, count: 0, reason: 'no-timings' };
+    }
+
+    const localNotifs = getLocalNotificationsPlugin();
+    if (!localNotifs) {
+      if (!silent) {
+        App.showToast('الجدولة في الخلفية تعمل داخل تطبيق الأندرويد (APK) فقط — داخل المتصفح يرنّ الأذان والتطبيق مفتوح', 'warn');
+      }
+      return { ok: true, native: false, count: 0, reason: 'no-plugin' };
+    }
+
+    try {
+      if (silent) {
+        const perm = await localNotifs.checkPermissions();
+        if (perm.display !== 'granted') {
+          return { ok: false, native: true, count: 0, reason: 'no-permission' };
+        }
+      } else {
+        const allowed = await ensureNativeAdhanPermissions(localNotifs);
+        if (!allowed) return { ok: false, native: true, count: 0, reason: 'no-permission' };
+      }
+
+      await ensureAdhanChannels(localNotifs);
+      await cancelAllAdhanNotifications(localNotifs);
+
+      const { lat, lon } = App.locationState;
+      const now = new Date();
+      const dayDates = [];
+      for (let d = 0; d < ADHAN_SCHEDULE_DAYS; d += 1) {
+        dayDates.push(new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, 12, 0, 0));
+      }
+
+      const dayTimings = await Promise.all(dayDates.map((dt) => getTimingsForDate(dt, lat, lon)));
+      const notifications = [];
+
+      dayDates.forEach((dayDate, dayIdx) => {
+        const timings = dayTimings[dayIdx];
+        PRAYERS_KEYS.forEach((key, prayerIdx) => {
+          if (!adhanSettings[key]?.enabled) return;
+          const [h, m] = String(timings[key] || '').split(':').map(Number);
+          if (!Number.isFinite(h) || !Number.isFinite(m)) return;
+
+          const at = new Date(dayDate.getFullYear(), dayDate.getMonth(), dayDate.getDate(), h, m, 0, 0);
+          if (at.getTime() <= Date.now() + 3000) return;
+
+          const pName = getPrayerNameForDate(key, dayDate);
+          const soundKey = resolveNativeSoundKey(key);
+
+          notifications.push({
+            id: ADHAN_NOTIF_BASE_ID + dayIdx * 10 + prayerIdx,
+            title: `حان الآن موعد أذان ${pName}`,
+            body: `توقيت صلاة ${pName} (${timings[key]}) — تطبيق مِحْرَاب`,
+            channelId: getAdhanChannelId(soundKey),
+            sound: `${soundKey}.mp3`,
+            schedule: { at, allowWhileIdle: true },
+            extra: { prayer: key, volume: adhanSettings[key]?.volume ?? 80 }
+          });
+        });
+      });
+
+      if (notifications.length === 0) {
+        App.storage.set(ADHAN_AUTO_RESCHEDULE_KEY, true);
+        if (!silent) App.showToast('جميع الصلوات معطلة حالياً — فعّل صلاة واحدة على الأقل', 'warn');
+        return { ok: true, native: true, count: 0, reason: 'none-enabled' };
+      }
+
+      await localNotifs.schedule({ notifications });
+      App.storage.set(ADHAN_AUTO_RESCHEDULE_KEY, true);
+      App.storage.set(ADHAN_LAST_SCHEDULE_KEY, new Date().toDateString());
+      return { ok: true, native: true, count: notifications.length };
+    } catch (err) {
+      if (!silent) App.showToast('تعذر جدولة إشعارات النظام، تحقق من أذونات التطبيق', 'warn');
+      return { ok: false, native: true, count: 0, reason: 'error' };
+    }
+  }
+
+  // الزر العام "تفعيل وجدولة الأذان"
+  async function handleEnableAdhanAlertsClick() {
+    const result = await scheduleNativeAdhanNotifications();
+    if (result.ok && result.native && result.count > 0) {
+      App.showToast(
+        `تم تفعيل الأذان وجدولة ${App.toArabicDigits(result.count)} تنبيهاً للأيام القادمة — يرنّ حتى والتطبيق مغلق`,
+        'success'
+      );
+    } else if (result.ok && !result.native) {
+      App.showToast('تم تفعيل تنبيهات الأذان داخل التطبيق (الجدولة بالخلفية تعمل في نسخة APK)', 'success');
+    }
+  }
+
+  // إعادة جدولة تلقائية صامتة مرة يومياً عند فتح التطبيق للحفاظ على نافذة الـ 7 أيام متجددة
+  async function autoRescheduleAdhanIfNeeded(force = false) {
+    if (!getLocalNotificationsPlugin()) return;
+    if (!App.storage.get(ADHAN_AUTO_RESCHEDULE_KEY, false)) return;
+    const last = App.storage.get(ADHAN_LAST_SCHEDULE_KEY, '');
+    if (!force && last === new Date().toDateString()) return;
+    await scheduleNativeAdhanNotifications({ silent: true });
+  }
+
+  // إن وصل الإشعار والتطبيق مفتوح: نزيل الإشعار (فيتوقف صوته) ونترك الأذان الكامل يُشغَّل داخل التطبيق بدرجة الصوت المختارة
+  function bindNativeNotificationListeners() {
+    const localNotifs = getLocalNotificationsPlugin();
+    if (!localNotifs || typeof localNotifs.addListener !== 'function') return;
+
+    try {
+      localNotifs.addListener('localNotificationReceived', async (notification) => {
+        if (document.visibilityState !== 'visible') return;
+        try {
+          await localNotifs.removeDeliveredNotifications({ notifications: [{ id: notification.id }] });
+        } catch (e) {
+          // تجاهل
+        }
+        const prayerKey = notification?.extra?.prayer;
+        if (prayerKey && adhanSettings[prayerKey]?.enabled) {
+          const now = new Date();
+          const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+          const minuteKey = `${now.toDateString()}_${hhmm}`;
+          if (minuteKey !== lastTriggeredMinuteKey) {
+            lastTriggeredMinuteKey = minuteKey;
+            playAdhanForPrayer(prayerKey, false);
+          }
+        }
+      });
+
+    } catch (e) {
+      // تجاهل
+    }
+  }
+
+  async function legacyScheduleNativeAdhanNotifications_unused() {
     if (!currentTimings) {
       App.showToast('انتظر حتى يتم حساب مواقيت الصلاة', 'warn');
       return;
@@ -1697,14 +2086,14 @@
       methodSel.addEventListener('change', () => {
         calcMethod = Number(methodSel.value);
         App.storage.set('mihrab_calc_method', calcMethod);
-        fetchPrayerTimes();
+        fetchPrayerTimes().then(() => autoRescheduleAdhanIfNeeded(true));
         App.showToast('تم تحديث طريقة حساب المواقيت', 'success');
       });
     }
 
     const btnAlerts = document.getElementById('btnEnableAdhanAlerts');
     if (btnAlerts) {
-      btnAlerts.addEventListener('click', scheduleNativeAdhanNotifications);
+      btnAlerts.addEventListener('click', handleEnableAdhanAlertsClick);
     }
 
     const btnStopPreview = document.getElementById('btnStopAdhanPreview');
@@ -1805,7 +2194,7 @@
     }
 
     window.addEventListener('mihrab:locationupdated', () => {
-      fetchPrayerTimes();
+      fetchPrayerTimes().then(() => autoRescheduleAdhanIfNeeded(true));
       updateQiblaGeometry();
       findIslamicMosques();
     });
@@ -1831,7 +2220,8 @@
 
   function initIbadahModule() {
     bindIbadahEvents();
-    fetchPrayerTimes();
+    bindNativeNotificationListeners();
+    fetchPrayerTimes().then(() => autoRescheduleAdhanIfNeeded(false));
     updateQiblaGeometry();
     updateSelectedMosquesCounter();
     renderSelectedMosquesEverywhere();
