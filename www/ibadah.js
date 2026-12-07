@@ -270,7 +270,8 @@
   };
 
   // ==================== حالة استوديو الأذان والمساجد ====================
-  let currentTimings = null;
+  let currentTimings = null; // المواقيت بعد تطبيق تعديل الدقائق لكل صلاة
+  let rawTimings = null; // المواقيت الأصلية كما وردت من الحساب (قبل التعديل)
   let adhanSettings = loadAdhanSettings();
   let calcMethod = Number(App.storage.get('mihrab_calc_method', 3));
   let lastTriggeredMinuteKey = '';
@@ -301,12 +302,71 @@
       // درجة صوت الأذان (0–100) — قيمة افتراضية ٨٠٪ للإعدادات القديمة المحفوظة
       const vol = Number(saved[key].volume);
       saved[key].volume = Number.isFinite(vol) ? Math.max(0, Math.min(100, Math.round(vol))) : 80;
+      // تعديل توقيت الأذان بالدقائق (-60 إلى +60) — الافتراضي 0
+      const offRaw = Math.round(Number(saved[key].offset));
+      saved[key].offset = Number.isFinite(offRaw) ? Math.max(-60, Math.min(60, offRaw)) : 0;
     });
     return saved;
   }
 
   function saveAdhanSettings() {
     App.storage.set('mihrab_adhan_settings', adhanSettings);
+  }
+
+  // ==================== تعديل توقيت الأذان (-60 إلى +60 دقيقة) لكل صلاة ====================
+  const OFFSET_MIN = -60;
+  const OFFSET_MAX = 60;
+
+  function clampOffset(value) {
+    const n = Math.round(Number(value));
+    if (!Number.isFinite(n)) return 0;
+    return Math.max(OFFSET_MIN, Math.min(OFFSET_MAX, n));
+  }
+
+  function getPrayerOffsetMinutes(prayerKey) {
+    return clampOffset(adhanSettings[prayerKey]?.offset);
+  }
+
+  function formatOffsetLabel(minutes) {
+    const m = clampOffset(minutes);
+    if (m === 0) return '0 د';
+    return `${m > 0 ? '+' : '-'}${Math.abs(m)} د`;
+  }
+
+  function shiftHHMM(hhmm, deltaMinutes) {
+    const match = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
+    if (!match) return hhmm;
+    const total = Number(match[1]) * 60 + Number(match[2]) + deltaMinutes;
+    const norm = ((total % 1440) + 1440) % 1440;
+    return `${String(Math.floor(norm / 60)).padStart(2, '0')}:${String(norm % 60).padStart(2, '0')}`;
+  }
+
+  // يطبّق تعديل الدقائق المحفوظ على الصلوات الخمس (الشروق يبقى كما هو)
+  function applyAdhanOffsets(raw) {
+    if (!raw) return raw;
+    const adjusted = { ...raw };
+    PRAYERS_KEYS.forEach((key) => {
+      const off = getPrayerOffsetMinutes(key);
+      if (off !== 0 && adjusted[key]) adjusted[key] = shiftHHMM(adjusted[key], off);
+    });
+    return adjusted;
+  }
+
+  // تحديث كل ما يعرض الأوقات بعد حفظ تعديل جديد (بطاقات الصلوات، الشريط الرئيسي، العد التنازلي، المساجد)
+  function refreshDisplayedTimesAfterOffsetChange() {
+    if (!rawTimings) return;
+    currentTimings = applyAdhanOffsets(rawTimings);
+
+    document.querySelectorAll('.prayer-studio-card').forEach((card) => {
+      const k = card.dataset.prayer;
+      const el = card.querySelector('.prayer-time-display');
+      if (el && currentTimings[k]) el.textContent = currentTimings[k];
+    });
+
+    renderHomePrayersStrip();
+    updateNextPrayerCountdown();
+    renderSelectedMosquesEverywhere();
+    renderMosquesSelectionCards();
   }
 
   function getPrayerVolumeFraction(prayerKey) {
@@ -444,6 +504,10 @@
         currentTimings = computeOfflinePrayerTimes(lat, lon);
       }
     }
+
+    // حفظ المواقيت الأصلية ثم تطبيق تعديل الدقائق المحفوظ لكل صلاة
+    rawTimings = { ...currentTimings };
+    currentTimings = applyAdhanOffsets(rawTimings);
 
     renderHomePrayersStrip();
     renderPrayersStudioList();
@@ -784,6 +848,15 @@
             </div>
           </div>
 
+          <div class="prayer-offset-row">
+            <span class="prayer-offset-title">⏱️ تعديل التوقيت (دقيقة)</span>
+            <div class="prayer-offset-control" dir="ltr">
+              <button type="button" class="offset-btn offset-minus" data-prayer="${key}" aria-label="إنقاص دقيقة من توقيت ${prayerName}">−</button>
+              <span class="prayer-offset-value" id="offset-label-${key}" data-offset="${getPrayerOffsetMinutes(key)}">${formatOffsetLabel(getPrayerOffsetMinutes(key))}</span>
+              <button type="button" class="offset-btn offset-plus" data-prayer="${key}" aria-label="زيادة دقيقة على توقيت ${prayerName}">+</button>
+            </div>
+          </div>
+
           <div class="prayer-save-row">
             <button type="button" class="btn-royal-gold btn-sm prayer-save-btn" data-prayer="${key}">
               💾 حفظ الإعدادات
@@ -879,6 +952,26 @@
       });
     });
 
+    // أزرار تعديل التوقيت (- / +): تغيّر القيمة المعروضة فقط، ولا تُحفظ ولا تُطبّق إلا عند "حفظ الإعدادات"
+    listEl.querySelectorAll('.offset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.prayer;
+        const label = document.getElementById(`offset-label-${key}`);
+        if (!label) return;
+        const delta = btn.classList.contains('offset-plus') ? 1 : -1;
+        const next = clampOffset(Number(label.dataset.offset) + delta);
+        label.dataset.offset = String(next);
+        label.textContent = formatOffsetLabel(next);
+
+        const state = document.getElementById(`save-state-${key}`);
+        if (state) {
+          state.textContent = 'تغييرات غير محفوظة';
+          state.classList.add('unsaved');
+          state.classList.remove('saved');
+        }
+      });
+    });
+
     // زر "حفظ الإعدادات" لكل صلاة: يحفظ (المؤذن، الصوت المستورد، التفعيل، درجة الصوت) ويعيد الجدولة فوراً
     listEl.querySelectorAll('.prayer-save-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -896,7 +989,15 @@
           adhanSettings[key].volume = Math.max(0, Math.min(100, Number(volSlider.value) || 0));
         }
 
+        const offsetLabelEl = card.querySelector('.prayer-offset-value');
+        if (offsetLabelEl) {
+          adhanSettings[key].offset = clampOffset(offsetLabelEl.dataset.offset);
+        }
+
         saveAdhanSettings();
+
+        // تحديث الوقت المعروض في البطاقة وفي الشريط العلوي للصلاة القادمة قبل إعادة الجدولة
+        refreshDisplayedTimesAfterOffsetChange();
 
         const lib = MUEZZIN_LIBRARY[adhanSettings[key].source];
         if (lib && lib.url) cacheUrlInBackground(ADHAN_CACHE_NAME, lib.url);
@@ -1040,16 +1141,16 @@
       const json = await res.json();
       const t = json?.data?.timings;
       if (json.code !== 200 || !t) throw new Error('timings incomplete');
-      return {
+      return applyAdhanOffsets({
         Fajr: cleanHHMM(t.Fajr),
         Sunrise: cleanHHMM(t.Sunrise),
         Dhuhr: cleanHHMM(t.Dhuhr),
         Asr: cleanHHMM(t.Asr),
         Maghrib: cleanHHMM(t.Maghrib),
         Isha: cleanHHMM(t.Isha)
-      };
+      });
     } catch (e) {
-      return computeOfflinePrayerTimes(lat, lon, date);
+      return applyAdhanOffsets(computeOfflinePrayerTimes(lat, lon, date));
     }
   }
 

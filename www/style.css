@@ -2746,3 +2746,65 @@ body.mom-mode-active .mushaf-flow-container {
 .prayer-save-state.unsaved {
   color: #fde68a;
 }
+
+/* ==================== أداة تعديل توقيت الأذان (-60 إلى +60 دقيقة) ==================== */
+.prayer-offset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(212, 175, 55, 0.22);
+}
+
+.prayer-offset-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--gold-light);
+}
+
+.prayer-offset-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.offset-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--border-gold-strong);
+  background: var(--bg-elevated);
+  color: var(--gold-light);
+  font-family: inherit;
+  font-size: 1.3rem;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.offset-btn:active {
+  transform: scale(0.92);
+  background: var(--gold-primary);
+  color: #041f18;
+}
+
+.prayer-offset-value {
+  min-width: 64px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-gold-strong);
+  background: rgba(212, 175, 55, 0.14);
+  color: var(--gold-light);
+  font-size: 0.88rem;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
