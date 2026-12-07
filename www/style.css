@@ -2670,3 +2670,79 @@ body.mom-mode-active .mushaf-flow-container {
   border-color: #f59e0b;
   color: #fde68a;
   }
+
+/* ==================== شريط درجة صوت الأذان وزر حفظ الإعدادات لكل صلاة ==================== */
+.prayer-volume-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(212, 175, 55, 0.22);
+}
+
+.prayer-volume-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--gold-light);
+}
+
+.prayer-volume-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  direction: ltr;
+}
+
+.prayer-volume-slider {
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  accent-color: var(--gold-primary);
+  cursor: pointer;
+}
+
+.prayer-volume-value {
+  min-width: 46px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-gold-strong);
+  background: rgba(212, 175, 55, 0.14);
+  color: var(--gold-light);
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.prayer-save-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.prayer-save-btn {
+  min-width: 150px;
+}
+
+.prayer-save-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.prayer-save-state {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.prayer-save-state.saved {
+  color: #6ee7b7;
+}
+
+.prayer-save-state.unsaved {
+  color: #fde68a;
+}
