@@ -32,177 +32,76 @@
   const PRAYERS_KEYS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
   const HOME_STRIP_KEYS = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 
-  // النقطة 3: مكتبة شاملة (34 صوتاً حقيقياً للأذان والمؤذنين من الحرمين والعالم الإسلامي)
+  // قائمة المؤذنين: كل اسم مرتبط برابط المصدر نفسه (islamweb.net) الذي يحمل عنوان المؤذن ذاته — ولا يوجد رابط احتياطي لمؤذن آخر.
+  // لإضافة مؤذن جديد: لا تضفه إلا برابط مباشر مؤكد باسمه، وجرّبه بزر "تجربة الأذان" قبل اعتماده.
   const MUEZZIN_LIBRARY = {
     makkah_mulla: {
-      label: 'الحرم المكي — الشيخ علي أحمد ملا',
-      url: 'https://cdn.aladhan.com/audio/adhans/a1.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan1.mp3'
+      label: 'الحرم المكي — أذان الملا',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122648'
     },
-    madinah_bukhari: {
-      label: 'الحرم النبوي — الشيخ عصام بخاري',
-      url: 'https://cdn.aladhan.com/audio/adhans/a2.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan2.mp3'
+    makkah_haram_1: {
+      label: 'الحرم المكي — أذان ١',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=1'
     },
-    alaqsa: {
-      label: 'المسجد الأقصى المبارك — القدس',
-      url: 'https://cdn.aladhan.com/audio/adhans/a3.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan3.mp3'
+    makkah_haram_2: {
+      label: 'الحرم المكي — أذان ٢',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=2'
     },
-    alafasy: {
-      label: 'مشاري راشد العفاسي — الكويت',
-      url: 'https://cdn.aladhan.com/audio/adhans/a4.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan4.mp3'
+    makkah_haram_3: {
+      label: 'الحرم المكي — أذان ٣',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=3'
     },
-    fajr_madinah: {
-      label: 'أذان الفجر — المسجد النبوي الشريف',
-      url: 'https://cdn.aladhan.com/audio/adhans/a7.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan9.mp3'
+    makkah_haram_4: {
+      label: 'الحرم المكي — أذان ٤',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=85149'
     },
-    zahrani_makkah: {
-      label: 'منصور الزهراني — الحرم المكي',
-      url: 'https://cdn.aladhan.com/audio/adhans/a9.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan1.mp3'
+    makkah_haram_5: {
+      label: 'الحرم المكي — أذان ٥',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=85158'
     },
-    turkish_istanbul: {
-      label: 'الأذان التركي — إسطنبول (مقام الصبا)',
-      url: 'https://cdn.aladhan.com/audio/adhans/a11.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan11.mp3'
+    makkah_haram_6: {
+      label: 'الحرم المكي — أذان ٦',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=85173'
     },
-    abdulbasit: {
-      label: 'عبد الباسط عبد الصمد — مصر',
-      url: 'https://www.islamcan.com/audio/adhan/azan5.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a9.mp3'
+    makkah_haram_7: {
+      label: 'الحرم المكي — أذان ٧',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=4'
     },
-    qatami: {
-      label: 'ناصر القطامي — الرياض',
-      url: 'https://www.islamcan.com/audio/adhan/azan6.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
+    madinah_haram_1: {
+      label: 'المسجد النبوي — أذان',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=5'
     },
-    dussary: {
-      label: 'ياسر الدوسري — إمام الحرم المكي',
-      url: 'https://www.islamcan.com/audio/adhan/azan7.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a1.mp3'
+    abdulbasit_1: {
+      label: 'عبد الباسط عبد الصمد — أذان ١',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88633'
+    },
+    abdulbasit_2: {
+      label: 'عبد الباسط عبد الصمد — أذان ٢',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88634'
+    },
+    abdulbasit_cairo: {
+      label: 'عبد الباسط عبد الصمد — القاهرة',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122664'
+    },
+    mustafa_ismail: {
+      label: 'الشيخ مصطفى إسماعيل',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=176760'
     },
     minshawi: {
-      label: 'محمد صديق المنشاوي — مصر',
-      url: 'https://www.islamcan.com/audio/adhan/azan8.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a9.mp3'
+      label: 'محمد صديق المنشاوي',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88639'
     },
-    fajr_makkah_hijaz: {
-      label: 'أذان الفجر — مكة المكرمة (مقام الحجاز)',
-      url: 'https://www.islamcan.com/audio/adhan/azan9.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a7.mp3'
+    nuaina: {
+      label: 'أحمد النعينع',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88640'
     },
-    fajr_egypt_bayati: {
-      label: 'أذان الفجر المصري (مقام البياتي)',
-      url: 'https://www.islamcan.com/audio/adhan/azan10.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a7.mp3'
+    nuaina_cairo: {
+      label: 'النعينع — القاهرة',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122663'
     },
-    fajr_kurdi: {
-      label: 'أذان الفجر الخاشع (مقام الكرد)',
-      url: 'https://www.islamcan.com/audio/adhan/azan4.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a7.mp3'
-    },
-    fajr_turkish_saba: {
-      label: 'أذان الفجر التركي (مقام الصبا)',
-      url: 'https://cdn.aladhan.com/audio/adhans/a11.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a7.mp3'
-    },
-    egypt_rafat: {
-      label: 'محمد رفعت / الأذان المصري العتيق',
-      url: 'https://www.islamcan.com/audio/adhan/azan12.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a9.mp3'
-    },
-    egypt_cairo: {
-      label: 'أذان القاهرة الإذاعي الكلاسيكي',
-      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/Adzan%20-%20Mesir.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a9.mp3'
-    },
-    moroccan_andalusi: {
-      label: 'الأذان المغربي الأندلسي الأصيل',
-      url: 'https://www.islamcan.com/audio/adhan/azan13.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a2.mp3'
-    },
-    levant_damascus: {
-      label: 'الأذان الشامي — الجامع الأموي بدمشق',
-      url: 'https://www.islamcan.com/audio/adhan/azan14.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a3.mp3'
-    },
-    makkah_hadrawi: {
-      label: 'فاروق حضراوي — الحرم المكي',
-      url: 'https://www.islamcan.com/audio/adhan/azan15.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a1.mp3'
-    },
-    daghriri: {
-      label: 'حمد الدغريري — أذان الخليج',
-      url: 'https://www.islamcan.com/audio/adhan/azan16.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
-    },
-    madinah_faisal_numan: {
-      label: 'فيصل نعمان — المسجد النبوي',
-      url: 'https://www.islamcan.com/audio/adhan/azan17.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a2.mp3'
-    },
-    bosnian_europe: {
-      label: 'الأذان البوسني / الأوروبي الهادئ',
-      url: 'https://www.islamcan.com/audio/adhan/azan18.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a11.mp3'
-    },
-    kuwaiti_classic: {
-      label: 'الأذان الكويتي التراثي',
-      url: 'https://www.islamcan.com/audio/adhan/azan19.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
-    },
-    qatari_gulf: {
-      label: 'الأذان القطري الخليجي',
-      url: 'https://www.islamcan.com/audio/adhan/azan20.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a1.mp3'
-    },
-    london_yusuf: {
-      label: 'أذان لندن الهادئ (يوسف إسلام)',
-      url: 'https://www.islamcan.com/audio/adhan/azan21.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
-    },
-    alafasy_kurd: {
-      label: 'مشاري العفاسي — أذان المقام العراقي',
-      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/Athan%20alafasy%20-%20Mishari%20Alafasy.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
-    },
-    alafasy_zain: {
-      label: 'مشاري العفاسي — نبرة حزينة خاشعة',
-      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/Athan%20Zain%20Low%20Kurd%20-%20Mishari%20Alafasy.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
-    },
-    alaqsa_archive: {
-      label: 'المسجد الأقصى — تلاوة أذان خاشعة',
-      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/adzan-masjid-al-alaqsa-palestina-mp3.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a3.mp3'
-    },
-    makkah_classic_archive: {
-      label: 'الحرم المكي — أذان التراويح والتهجد',
-      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/adzan-masjid-al-harom-makkah-mp3.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a1.mp3'
-    },
-    madinah_classic_archive: {
-      label: 'المسجد النبوي — أذان الفجر والضحى',
-      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/adzan-masjid-nabawiy-madinah-mp3.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a2.mp3'
-    },
-    taha_junaid: {
-      label: 'محمد طه الجنيد — أذان عذب',
-      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/Adzan%20-%20Muhammad%20Taha%20al-Junayd.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
-    },
-    idris_abkar: {
-      label: 'إدريس أبكر — أذان خاشع',
-      url: 'https://www.islamcan.com/audio/adhan/azan1.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a1.mp3'
-    },
-    khalid_jalil: {
-      label: 'خالد الجليل — نبرة ندية',
-      url: 'https://www.islamcan.com/audio/adhan/azan2.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a2.mp3'
+    abu_aynayn: {
+      label: 'أبو العينين شعيشع — القاهرة',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122662'
     }
   };
 
@@ -286,11 +185,11 @@
   function loadAdhanSettings() {
     const saved = App.storage.get('mihrab_adhan_settings', null);
     const defaults = {
-      Fajr: { enabled: true, source: 'fajr_madinah', customName: '', volume: 80 },
+      Fajr: { enabled: true, source: 'madinah_haram_1', customName: '', volume: 80 },
       Dhuhr: { enabled: true, source: 'makkah_mulla', customName: '', volume: 80 },
-      Asr: { enabled: true, source: 'madinah_bukhari', customName: '', volume: 80 },
-      Maghrib: { enabled: true, source: 'alafasy', customName: '', volume: 80 },
-      Isha: { enabled: true, source: 'qatami', customName: '', volume: 80 }
+      Asr: { enabled: true, source: 'makkah_haram_1', customName: '', volume: 80 },
+      Maghrib: { enabled: true, source: 'abdulbasit_1', customName: '', volume: 80 },
+      Isha: { enabled: true, source: 'minshawi', customName: '', volume: 80 }
     };
     if (!saved) return defaults;
     PRAYERS_KEYS.forEach((key) => {
@@ -730,11 +629,12 @@
         candidateUrls.push(saved.url);
       } else {
         App.showToast('لم يُختر ملف مخصص بعد، سيتم تشغيل الحرم المكي', 'warn');
-        candidateUrls.push(MUEZZIN_LIBRARY.makkah_mulla.url, MUEZZIN_LIBRARY.makkah_mulla.fallbackUrl);
+        candidateUrls.push(MUEZZIN_LIBRARY.makkah_mulla.url);
       }
     } else {
       const lib = MUEZZIN_LIBRARY[cfg?.source] || MUEZZIN_LIBRARY.makkah_mulla;
-      candidateUrls.push(lib.url, lib.fallbackUrl, MUEZZIN_LIBRARY.makkah_mulla.url, MUEZZIN_LIBRARY.alafasy.url);
+      // لا يُشغَّل أي مؤذن آخر بديلاً عند الفشل: الرابط الخاص بالمؤذن المختار فقط
+      candidateUrls.push(lib.url);
     }
 
     previewingPrayerKey = prayerKey;
@@ -1035,19 +935,20 @@
   // أصوات الأذان المضمّنة داخل APK في مجلد res/raw (يضمّنها build.yml) — الأسماء = مفاتيح MUEZZIN_LIBRARY
   const BUNDLED_NATIVE_SOUNDS = [
     'makkah_mulla',
-    'madinah_bukhari',
-    'alaqsa',
-    'alafasy',
-    'fajr_madinah',
-    'zahrani_makkah',
-    'turkish_istanbul'
+    'makkah_haram_1',
+    'madinah_haram_1',
+    'abdulbasit_1',
+    'mustafa_ismail',
+    'minshawi',
+    'nuaina',
+    'abu_aynayn'
   ];
   const NATIVE_FALLBACK_SOUND = {
-    Fajr: 'fajr_madinah',
+    Fajr: 'madinah_haram_1',
     Dhuhr: 'makkah_mulla',
-    Asr: 'madinah_bukhari',
-    Maghrib: 'alafasy',
-    Isha: 'makkah_mulla'
+    Asr: 'makkah_haram_1',
+    Maghrib: 'abdulbasit_1',
+    Isha: 'minshawi'
   };
   const ADHAN_AUTO_RESCHEDULE_KEY = 'mihrab_adhan_native_enabled';
   const ADHAN_LAST_SCHEDULE_KEY = 'mihrab_adhan_last_schedule_day';
@@ -1922,7 +1823,7 @@
   async function preloadBuiltinTakbir() {
     const primaryUrl = MUEZZIN_LIBRARY.makkah_mulla.url;
     cacheUrlInBackground(ADHAN_CACHE_NAME, primaryUrl);
-    cacheUrlInBackground(ADHAN_CACHE_NAME, MUEZZIN_LIBRARY.alafasy.url);
+    cacheUrlInBackground(ADHAN_CACHE_NAME, MUEZZIN_LIBRARY.makkah_haram_1.url);
 
     if (takbirSourceMode === 'builtin') {
       const cached = await getCachedObjectUrl(ADHAN_CACHE_NAME, primaryUrl);
@@ -1955,9 +1856,8 @@
 
     const humanTakbirCandidates = [
       MUEZZIN_LIBRARY.makkah_mulla.url,
-      MUEZZIN_LIBRARY.alafasy.url,
-      MUEZZIN_LIBRARY.madinah_bukhari.url,
-      MUEZZIN_LIBRARY.makkah_mulla.fallbackUrl
+      MUEZZIN_LIBRARY.makkah_haram_1.url,
+      MUEZZIN_LIBRARY.makkah_haram_2.url
     ];
 
     for (const url of humanTakbirCandidates) {
