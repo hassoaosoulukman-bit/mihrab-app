@@ -8,6 +8,12 @@ on:
 permissions:
   contents: write
 
+env:
+  # بيانات توقيع ثابتة. الأفضل لاحقاً وضعها في GitHub Secrets (MIHRAB_KS_PASS / MIHRAB_KEYSTORE_B64) وسيُفضَّل ما فيها تلقائياً
+  KS_ALIAS: mihrab
+  KS_PASS: ${{ secrets.MIHRAB_KS_PASS || 'Mihrab@2026Release' }}
+  KS_DNAME: "CN=Mihrab, OU=Mihrab, O=Mihrab, L=Wuppertal, ST=NRW, C=DE"
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,15 +32,156 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Install dependencies and Add Android
+      - name: Install dependencies
         run: |
           npm install
           npm ls @capacitor/app
           npm ls @capacitor/local-notifications
+
+      - name: Detect Capacitor webDir
+        run: |
+          WEBDIR=""
+          for CFG in capacitor.config.json capacitor.config.ts capacitor.config.js; do
+            if [ -f "$CFG" ]; then
+              WEBDIR=$(grep -oE "webDir[\"']?[[:space:]]*:[[:space:]]*[\"'][^\"']+[\"']" "$CFG" | head -1 | sed -E "s/.*[\"']([^\"']+)[\"']$/\1/")
+              break
+            fi
+          done
+          [ -z "$WEBDIR" ] && WEBDIR="www"
+          mkdir -p "$WEBDIR"
+          echo "WEBDIR=$WEBDIR" >> "$GITHUB_ENV"
+          echo "webDir = $WEBDIR"
+
+      - name: Download Adhan and Takbir sounds into www/sounds
+        run: |
+          set -u
+          SND="$WEBDIR/sounds"
+          ADH="$SND/adhan"
+          TMP="$(mktemp -d)"
+          mkdir -p "$ADH"
+          UA="Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
+          OK_LIST=""
+          FAIL_LIST=""
+
+          # يقبل الملف فقط إن كان صوتاً حقيقياً (وليس صفحة HTML أو خطأ) وحجمه معقول
+          is_real_audio() {
+            local f="$1"
+            [ -s "$f" ] || return 1
+            [ "$(wc -c < "$f")" -ge 20000 ] || return 1
+            case "$(file -b --mime-type "$f")" in
+              audio/*|application/ogg) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+
+          # الاستخدام: download_one اسم_المفتاح "رابط1 رابط2 ..." — كل الروابط لنفس المؤذن حصراً
+          download_one() {
+            local name="$1" urls="$2" url out="$TMP/$1.dl"
+            for url in $urls; do
+              rm -f "$out"
+              curl -fL --retry 2 --retry-delay 2 --connect-timeout 20 --max-time 180 \
+                   -A "$UA" -e "https://www.islamweb.net/" -o "$out" "$url" 2>/dev/null || true
+              if is_real_audio "$out"; then
+                mv "$out" "$ADH/$name.mp3"
+                echo "OK    $name  <-  $url  ($(wc -c < "$ADH/$name.mp3") bytes)"
+                OK_LIST="$OK_LIST $name"
+                return 0
+              fi
+            done
+            echo "FAIL  $name  (لم ينجح أي رابط)"
+            FAIL_LIST="$FAIL_LIST $name"
+            return 0
+          }
+
+          # ============================================================
+          # قائمة المؤذنين: المفتاح | روابط مباشرة مفصولة بمسافة (نفس المؤذن فقط)
+          # المفاتيح مطابقة تماماً لمفاتيح MUEZZIN_LIBRARY في ibadah.js
+          # لإضافة رابط احتياطي لنفس المؤذن: أضفه بعد الرابط الأول بمسافة
+          # لمؤذن بلا رابط بعد (مشاري العفاسي / ناجي قزاز): ضع رابط mp3 مباشراً مؤكداً بعد |
+          # ============================================================
+          while IFS='|' read -r NAME URLS; do
+            [ -z "$NAME" ] && continue
+            if [ -z "${URLS// /}" ]; then
+              echo "SKIP  $NAME  (لا يوجد رابط بعد — لن يظهر في قائمة التطبيق)"
+              continue
+            fi
+            download_one "$NAME" "$URLS"
+          done <<'EOF'
+          makkah_mulla|https://audio.islamweb.net/audio/downloadmp3.php?audioid=122648 http://audio.islamweb.net/audio/downloadmp3.php?audioid=122648
+          makkah_haram_1|https://audio.islamweb.net/audio/downloadmp3.php?audioid=1 http://audio.islamweb.net/audio/downloadmp3.php?audioid=1
+          makkah_haram_2|https://audio.islamweb.net/audio/downloadmp3.php?audioid=2 http://audio.islamweb.net/audio/downloadmp3.php?audioid=2
+          makkah_haram_3|https://audio.islamweb.net/audio/downloadmp3.php?audioid=3 http://audio.islamweb.net/audio/downloadmp3.php?audioid=3
+          makkah_haram_4|https://audio.islamweb.net/audio/downloadmp3.php?audioid=85149 http://audio.islamweb.net/audio/downloadmp3.php?audioid=85149
+          makkah_haram_5|https://audio.islamweb.net/audio/downloadmp3.php?audioid=85158 http://audio.islamweb.net/audio/downloadmp3.php?audioid=85158
+          makkah_haram_6|https://audio.islamweb.net/audio/downloadmp3.php?audioid=85173 http://audio.islamweb.net/audio/downloadmp3.php?audioid=85173
+          makkah_haram_7|https://audio.islamweb.net/audio/downloadmp3.php?audioid=4 http://audio.islamweb.net/audio/downloadmp3.php?audioid=4
+          madinah_haram_1|https://audio.islamweb.net/audio/downloadmp3.php?audioid=5 http://audio.islamweb.net/audio/downloadmp3.php?audioid=5
+          abdulbasit_1|https://audio.islamweb.net/audio/downloadmp3.php?audioid=88633 http://audio.islamweb.net/audio/downloadmp3.php?audioid=88633
+          abdulbasit_2|https://audio.islamweb.net/audio/downloadmp3.php?audioid=88634 http://audio.islamweb.net/audio/downloadmp3.php?audioid=88634
+          abdulbasit_cairo|https://audio.islamweb.net/audio/downloadmp3.php?audioid=122664 http://audio.islamweb.net/audio/downloadmp3.php?audioid=122664
+          mustafa_ismail|https://audio.islamweb.net/audio/downloadmp3.php?audioid=176760 http://audio.islamweb.net/audio/downloadmp3.php?audioid=176760
+          minshawi|https://audio.islamweb.net/audio/downloadmp3.php?audioid=88639 http://audio.islamweb.net/audio/downloadmp3.php?audioid=88639
+          nuaina|https://audio.islamweb.net/audio/downloadmp3.php?audioid=88640 http://audio.islamweb.net/audio/downloadmp3.php?audioid=88640
+          nuaina_cairo|https://audio.islamweb.net/audio/downloadmp3.php?audioid=122663 http://audio.islamweb.net/audio/downloadmp3.php?audioid=122663
+          abu_aynayn|https://audio.islamweb.net/audio/downloadmp3.php?audioid=122662 http://audio.islamweb.net/audio/downloadmp3.php?audioid=122662
+          mishary_alafasy|
+          aqsa_qazzaz|
+          EOF
+
+          # ============================================================
+          # التكبير البشري "الله أكبر": رابط مباشر مخصص إن وُجد، وإلا يُقصّ من أول أذان حقيقي نجح تنزيله
+          # ============================================================
+          TAKBIR_URLS=""   # ضع هنا رابط mp3 مباشراً لتكبير بشري إن أردت (اختياري)
+          TAKBIR_OK=0
+          if [ -n "$TAKBIR_URLS" ]; then
+            TAKBIR_TMP="$TMP/takbir.dl"
+            for u in $TAKBIR_URLS; do
+              curl -fL --retry 2 --connect-timeout 20 --max-time 120 -A "$UA" -o "$TAKBIR_TMP" "$u" 2>/dev/null || true
+              if is_real_audio "$TAKBIR_TMP"; then cp "$TAKBIR_TMP" "$SND/takbir.mp3"; TAKBIR_OK=1; echo "OK    takbir <- $u"; break; fi
+            done
+          fi
+          if [ "$TAKBIR_OK" = "0" ]; then
+            for SRC in makkah_mulla makkah_haram_1 madinah_haram_1 makkah_haram_2 abdulbasit_1 minshawi; do
+              if [ -s "$ADH/$SRC.mp3" ]; then
+                # أول ~6.5 ثانية من الأذان = "الله أكبر الله أكبر" بصوت المؤذن
+                if ffmpeg -y -loglevel error -i "$ADH/$SRC.mp3" -t 6.5 -af "afade=t=out:st=5.8:d=0.7" -ac 2 -b:a 128k "$SND/takbir.mp3" && is_real_audio "$SND/takbir.mp3"; then
+                  TAKBIR_OK=1
+                  echo "OK    takbir  <-  مقصوص من أول أذان $SRC"
+                  break
+                fi
+              fi
+            done
+          fi
+          [ "$TAKBIR_OK" = "0" ] && echo "FAIL  takbir"
+
+          # manifest يقرؤه التطبيق ليعرض المؤذنين الذين نجح تضمينهم فعلاً فقط
+          OK_LIST="$OK_LIST" TAKBIR_OK="$TAKBIR_OK" SND="$SND" node -e '
+            const fs = require("fs");
+            const names = (process.env.OK_LIST || "").split(/\s+/).filter(Boolean);
+            const m = { adhan: names, takbir: process.env.TAKBIR_OK === "1", generatedAt: new Date().toISOString() };
+            fs.writeFileSync(process.env.SND + "/manifest.json", JSON.stringify(m, null, 2));
+          '
+
+          {
+            echo "### أصوات الأذان المضمّنة"
+            echo "- نجح: ${OK_LIST:-لا شيء}"
+            echo "- فشل: ${FAIL_LIST:-لا شيء}"
+            echo "- التكبير: $([ "$TAKBIR_OK" = "1" ] && echo نجح || echo فشل)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ -z "${OK_LIST// /}" ]; then
+            echo "::warning::لم ينجح تنزيل أي ملف أذان — راجع الروابط في قائمة المؤذنين. سيعمل التطبيق بالروابط الاحتياطية عبر الشبكة فقط."
+          fi
+          ls -la "$ADH" "$SND"
+
+      - name: Add Android and Sync
+        run: |
           npx cap add android
           npx cap sync android
           grep -ri "capacitor-app" android/capacitor.settings.gradle
           grep -ri "capacitor-local-notifications" android/capacitor.settings.gradle
+          echo "الأصوات داخل assets:"
+          find android/app/src/main/assets -path "*sounds*" -name "*.mp3" | head -40
 
       - name: Add Permissions to AndroidManifest
         run: |
@@ -51,40 +198,90 @@ jobs:
           done
           grep "uses-permission" "$MANIFEST"
 
-      - name: Bundle Adhan Notification Sounds (res/raw)
+      - name: Bundle Adhan Notification Sounds (res/raw) from downloaded files
         run: |
           RAW="android/app/src/main/res/raw"
           mkdir -p "$RAW"
-          # الصيغة: اسم_المورد|الرابط — أسماء الموارد مطابقة لمفاتيح MUEZZIN_LIBRARY في ibadah.js
-          # ممنوع استخدام رابط مؤذن آخر كبديل: إن فشل التنزيل يُستخدم صوت الإشعار الافتراضي
-          while IFS='|' read -r NAME URL; do
-            [ -z "$NAME" ] && continue
-            OUT="$RAW/$NAME.mp3"
-            curl -fL --retry 3 --connect-timeout 20 -o "$OUT" "$URL" || true
-            if [ ! -s "$OUT" ] || [ "$(wc -c < "$OUT")" -lt 20000 ]; then
-              echo "تحذير: تعذر تنزيل صوت $NAME — سيُستخدم صوت الإشعار الافتراضي لهذا المؤذن"
-              rm -f "$OUT"
-            else
-              echo "تم تضمين $NAME.mp3"
-            fi
-          done <<'EOF'
-          makkah_mulla|https://audio.islamweb.net/audio/downloadmp3.php?audioid=122648
-          makkah_haram_1|https://audio.islamweb.net/audio/downloadmp3.php?audioid=1
-          madinah_haram_1|https://audio.islamweb.net/audio/downloadmp3.php?audioid=5
-          abdulbasit_1|https://audio.islamweb.net/audio/downloadmp3.php?audioid=88633
-          mustafa_ismail|https://audio.islamweb.net/audio/downloadmp3.php?audioid=176760
-          minshawi|https://audio.islamweb.net/audio/downloadmp3.php?audioid=88639
-          nuaina|https://audio.islamweb.net/audio/downloadmp3.php?audioid=88640
-          abu_aynayn|https://audio.islamweb.net/audio/downloadmp3.php?audioid=122662
-          EOF
+          # نفس الملفات التي نزلت في الخطوة السابقة (أسماؤها مفاتيح صالحة لموارد أندرويد: حروف صغيرة وأرقام و _)
+          COUNT=0
+          for f in "$WEBDIR"/sounds/adhan/*.mp3; do
+            [ -f "$f" ] || continue
+            cp "$f" "$RAW/$(basename "$f")"
+            COUNT=$((COUNT+1))
+          done
+          echo "تم نسخ $COUNT ملف أذان إلى res/raw"
           ls -la "$RAW"
 
-      - name: Build Debug APK
+      - name: Prepare fixed signing keystore
+        id: keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.MIHRAB_KEYSTORE_B64 }}
+        run: |
+          set -e
+          KS="$GITHUB_WORKSPACE/signing/mihrab-release.keystore"
+          mkdir -p "$GITHUB_WORKSPACE/signing"
+          NEW_KS=0
+          if [ -n "${KEYSTORE_B64:-}" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$KS"
+            echo "استخدام المفتاح من GitHub Secret"
+          elif [ -s "$KS" ]; then
+            echo "استخدام المفتاح الثابت المحفوظ في المستودع"
+          else
+            echo "إنشاء مفتاح التوقيع الثابت لأول مرة (سيُحفظ في المستودع ويُعاد استخدامه دائماً)"
+            keytool -genkeypair -v -keystore "$KS" -storetype PKCS12 \
+              -alias "$KS_ALIAS" -keyalg RSA -keysize 2048 -validity 36500 \
+              -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "$KS_DNAME"
+            NEW_KS=1
+          fi
+          # التحقق من أن كلمة المرور والاسم المستعار يفتحان المفتاح
+          keytool -list -keystore "$KS" -storepass "$KS_PASS" -alias "$KS_ALIAS" | tail -3
+          echo "KS_FILE=$KS" >> "$GITHUB_ENV"
+          echo "new_ks=$NEW_KS" >> "$GITHUB_OUTPUT"
+
+      - name: Commit generated keystore (first run only)
+        if: steps.keystore.outputs.new_ks == '1'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add signing/mihrab-release.keystore
+          git commit -m "chore: add fixed signing keystore for in-place APK updates"
+          git push origin HEAD:${{ github.ref_name }}
+
+      - name: Set versionCode from run number and configure release signing
+        run: |
+          G="android/app/build.gradle"
+          RUN="${{ github.run_number }}"
+
+          # رقم الإصدار يرتفع تلقائياً مع كل تشغيل
+          sed -i -E "s/versionCode [0-9]+/versionCode ${RUN}/" "$G"
+          sed -i -E "s/versionName \"[^\"]*\"/versionName \"3.0.${RUN}\"/" "$G"
+
+          # ربط نوع البناء release بإعداد التوقيع (قبل إدراج signingConfigs حتى لا يتكرر التطابق)
+          sed -i -E 's/^([[:space:]]*)release \{/\1release {\n\1    signingConfig signingConfigs.release/' "$G"
+
+          # تعريف التوقيع داخل كتلة android (القيم من متغيرات البيئة، لا كلمات سر داخل الملف)
+          sed -i '0,/^android {/s//android {\n    signingConfigs {\n        release {\n            storeFile file(System.getenv("KS_FILE"))\n            storePassword System.getenv("KS_PASS")\n            keyAlias System.getenv("KS_ALIAS")\n            keyPassword System.getenv("KS_PASS")\n        }\n    }/' "$G"
+
+          grep -q "versionCode ${RUN}" "$G" || { echo "فشل ضبط versionCode"; exit 1; }
+          grep -q "signingConfigs.release" "$G" || { echo "فشل ربط التوقيع"; exit 1; }
+          grep -nE "versionCode|versionName|signingConfig" "$G"
+
+      - name: Build signed Release APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../Mihrab.apk
+          ./gradlew assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../Mihrab.apk
+
+      - name: Verify APK signature
+        run: |
+          APKSIGNER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner | sort | tail -1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs Mihrab.apk | tee cert.txt
+            { echo "### توقيع الـ APK"; grep -E "SHA-256|Signer #1" cert.txt; echo "- versionCode = ${{ github.run_number }}"; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "apksigner غير موجود، تم تخطي التحقق"
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -98,3 +295,4 @@ jobs:
           tag_name: v3.0.0
           name: تطبيق مِحْرَاب - الإصدار النهائي V3.0
           files: Mihrab.apk
+          make_latest: true
