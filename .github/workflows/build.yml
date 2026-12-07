@@ -29,8 +29,10 @@ jobs:
       - name: Install dependencies and Add Android
         run: |
           npm install
+          npm ls @capacitor/app
           npx cap add android
           npx cap sync android
+          grep -ri "capacitor-app" android/capacitor.settings.gradle
 
       - name: Add Permissions to AndroidManifest
         run: |
