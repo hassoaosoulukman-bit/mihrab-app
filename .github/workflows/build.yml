@@ -30,14 +30,53 @@ jobs:
         run: |
           npm install
           npm ls @capacitor/app
+          npm ls @capacitor/local-notifications
           npx cap add android
           npx cap sync android
           grep -ri "capacitor-app" android/capacitor.settings.gradle
+          grep -ri "capacitor-local-notifications" android/capacitor.settings.gradle
 
       - name: Add Permissions to AndroidManifest
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/>\n    <uses-permission android:name="android.permission.WAKE_LOCK" \/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" \/>\n    <uses-permission android:name="android.permission.VIBRATE" \/>/' $MANIFEST
+
+      - name: Ensure Adhan Background Permissions in AndroidManifest
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          for PERM in POST_NOTIFICATIONS SCHEDULE_EXACT_ALARM USE_EXACT_ALARM RECEIVE_BOOT_COMPLETED WAKE_LOCK VIBRATE; do
+            if ! grep -q "android.permission.$PERM\"" "$MANIFEST"; then
+              sed -i "s|<uses-permission android:name=\"android.permission.INTERNET\" />|&\n    <uses-permission android:name=\"android.permission.$PERM\" />|" "$MANIFEST"
+            fi
+          done
+          grep "uses-permission" "$MANIFEST"
+
+      - name: Bundle Adhan Notification Sounds (res/raw)
+        run: |
+          RAW="android/app/src/main/res/raw"
+          mkdir -p "$RAW"
+          # الصيغة: اسم_المورد|الرابط الأساسي|الرابط الاحتياطي
+          # أسماء الموارد مطابقة تماماً لمفاتيح MUEZZIN_LIBRARY في ibadah.js
+          while IFS='|' read -r NAME URL FALLBACK; do
+            [ -z "$NAME" ] && continue
+            OUT="$RAW/$NAME.mp3"
+            curl -fL --retry 3 --connect-timeout 20 -o "$OUT" "$URL" || curl -fL --retry 3 --connect-timeout 20 -o "$OUT" "$FALLBACK" || true
+            if [ ! -s "$OUT" ] || [ "$(wc -c < "$OUT")" -lt 20000 ]; then
+              echo "تحذير: تعذر تنزيل صوت $NAME — سيُستخدم صوت الإشعار الافتراضي لهذا المؤذن"
+              rm -f "$OUT"
+            else
+              echo "تم تضمين $NAME.mp3"
+            fi
+          done <<'EOF'
+          makkah_mulla|https://cdn.aladhan.com/audio/adhans/a1.mp3|https://www.islamcan.com/audio/adhan/azan1.mp3
+          madinah_bukhari|https://cdn.aladhan.com/audio/adhans/a2.mp3|https://www.islamcan.com/audio/adhan/azan2.mp3
+          alaqsa|https://cdn.aladhan.com/audio/adhans/a3.mp3|https://www.islamcan.com/audio/adhan/azan3.mp3
+          alafasy|https://cdn.aladhan.com/audio/adhans/a4.mp3|https://www.islamcan.com/audio/adhan/azan4.mp3
+          fajr_madinah|https://cdn.aladhan.com/audio/adhans/a7.mp3|https://www.islamcan.com/audio/adhan/azan9.mp3
+          zahrani_makkah|https://cdn.aladhan.com/audio/adhans/a9.mp3|https://www.islamcan.com/audio/adhan/azan1.mp3
+          turkish_istanbul|https://cdn.aladhan.com/audio/adhans/a11.mp3|https://www.islamcan.com/audio/adhan/azan11.mp3
+          EOF
+          ls -la "$RAW"
 
       - name: Build Debug APK
         run: |
