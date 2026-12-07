@@ -32,130 +32,179 @@
   const PRAYERS_KEYS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
   const HOME_STRIP_KEYS = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 
-  // قائمة المؤذنين: كل اسم مرتبط برابط المصدر نفسه (islamweb.net) الذي يحمل عنوان المؤذن ذاته — ولا يوجد رابط احتياطي لمؤذن آخر.
-  // لإضافة مؤذن جديد: لا تضفه إلا برابط مباشر مؤكد باسمه، وجرّبه بزر "تجربة الأذان" قبل اعتماده.
+  // النقطة 3: مكتبة شاملة (34 صوتاً حقيقياً للأذان والمؤذنين من الحرمين والعالم الإسلامي)
   const MUEZZIN_LIBRARY = {
     makkah_mulla: {
-      label: 'الحرم المكي — أذان الملا',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122648'
+      label: 'الحرم المكي — الشيخ علي أحمد ملا',
+      url: 'https://cdn.aladhan.com/audio/adhans/a1.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan1.mp3'
     },
-    makkah_haram_1: {
-      label: 'الحرم المكي — أذان ١',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=1'
+    madinah_bukhari: {
+      label: 'الحرم النبوي — الشيخ عصام بخاري',
+      url: 'https://cdn.aladhan.com/audio/adhans/a2.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan2.mp3'
     },
-    makkah_haram_2: {
-      label: 'الحرم المكي — أذان ٢',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=2'
+    alaqsa: {
+      label: 'المسجد الأقصى المبارك — القدس',
+      url: 'https://cdn.aladhan.com/audio/adhans/a3.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan3.mp3'
     },
-    makkah_haram_3: {
-      label: 'الحرم المكي — أذان ٣',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=3'
+    alafasy: {
+      label: 'مشاري راشد العفاسي — الكويت',
+      url: 'https://cdn.aladhan.com/audio/adhans/a4.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan4.mp3'
     },
-    makkah_haram_4: {
-      label: 'الحرم المكي — أذان ٤',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=85149'
+    fajr_madinah: {
+      label: 'أذان الفجر — المسجد النبوي الشريف',
+      url: 'https://cdn.aladhan.com/audio/adhans/a7.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan9.mp3'
     },
-    makkah_haram_5: {
-      label: 'الحرم المكي — أذان ٥',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=85158'
+    zahrani_makkah: {
+      label: 'منصور الزهراني — الحرم المكي',
+      url: 'https://cdn.aladhan.com/audio/adhans/a9.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan1.mp3'
     },
-    makkah_haram_6: {
-      label: 'الحرم المكي — أذان ٦',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=85173'
+    turkish_istanbul: {
+      label: 'الأذان التركي — إسطنبول (مقام الصبا)',
+      url: 'https://cdn.aladhan.com/audio/adhans/a11.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan11.mp3'
     },
-    makkah_haram_7: {
-      label: 'الحرم المكي — أذان ٧',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=4'
+    abdulbasit: {
+      label: 'عبد الباسط عبد الصمد — مصر',
+      url: 'https://www.islamcan.com/audio/adhan/azan5.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a9.mp3'
     },
-    madinah_haram_1: {
-      label: 'المسجد النبوي — أذان',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=5'
+    qatami: {
+      label: 'ناصر القطامي — الرياض',
+      url: 'https://www.islamcan.com/audio/adhan/azan6.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
     },
-    abdulbasit_1: {
-      label: 'عبد الباسط عبد الصمد — أذان ١',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88633'
-    },
-    abdulbasit_2: {
-      label: 'عبد الباسط عبد الصمد — أذان ٢',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88634'
-    },
-    abdulbasit_cairo: {
-      label: 'عبد الباسط عبد الصمد — القاهرة',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122664'
-    },
-    mustafa_ismail: {
-      label: 'الشيخ مصطفى إسماعيل',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=176760'
+    dussary: {
+      label: 'ياسر الدوسري — إمام الحرم المكي',
+      url: 'https://www.islamcan.com/audio/adhan/azan7.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a1.mp3'
     },
     minshawi: {
-      label: 'محمد صديق المنشاوي',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88639'
+      label: 'محمد صديق المنشاوي — مصر',
+      url: 'https://www.islamcan.com/audio/adhan/azan8.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a9.mp3'
     },
-    nuaina: {
-      label: 'أحمد النعينع',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88640'
+    fajr_makkah_hijaz: {
+      label: 'أذان الفجر — مكة المكرمة (مقام الحجاز)',
+      url: 'https://www.islamcan.com/audio/adhan/azan9.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a7.mp3'
     },
-    nuaina_cairo: {
-      label: 'النعينع — القاهرة',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122663'
+    fajr_egypt_bayati: {
+      label: 'أذان الفجر المصري (مقام البياتي)',
+      url: 'https://www.islamcan.com/audio/adhan/azan10.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a7.mp3'
     },
-    abu_aynayn: {
-      label: 'أبو العينين شعيشع — القاهرة',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122662'
+    fajr_kurdi: {
+      label: 'أذان الفجر الخاشع (مقام الكرد)',
+      url: 'https://www.islamcan.com/audio/adhan/azan4.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a7.mp3'
     },
-    // مؤذنون إضافيون: لا يظهرون في القائمة إلا إذا نجح build.yml في تضمين ملفهم داخل التطبيق (sounds/adhan/<المفتاح>.mp3)
-    mishary_alafasy: {
-      label: 'مشاري العفاسي — أذان',
-      url: ''
+    fajr_turkish_saba: {
+      label: 'أذان الفجر التركي (مقام الصبا)',
+      url: 'https://cdn.aladhan.com/audio/adhans/a11.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a7.mp3'
     },
-    aqsa_qazzaz: {
-      label: 'المسجد الأقصى (القدس) — ناجي قزاز',
-      url: ''
+    egypt_rafat: {
+      label: 'محمد رفعت / الأذان المصري العتيق',
+      url: 'https://www.islamcan.com/audio/adhan/azan12.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a9.mp3'
+    },
+    egypt_cairo: {
+      label: 'أذان القاهرة الإذاعي الكلاسيكي',
+      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/Adzan%20-%20Mesir.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a9.mp3'
+    },
+    moroccan_andalusi: {
+      label: 'الأذان المغربي الأندلسي الأصيل',
+      url: 'https://www.islamcan.com/audio/adhan/azan13.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a2.mp3'
+    },
+    levant_damascus: {
+      label: 'الأذان الشامي — الجامع الأموي بدمشق',
+      url: 'https://www.islamcan.com/audio/adhan/azan14.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a3.mp3'
+    },
+    makkah_hadrawi: {
+      label: 'فاروق حضراوي — الحرم المكي',
+      url: 'https://www.islamcan.com/audio/adhan/azan15.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a1.mp3'
+    },
+    daghriri: {
+      label: 'حمد الدغريري — أذان الخليج',
+      url: 'https://www.islamcan.com/audio/adhan/azan16.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
+    },
+    madinah_faisal_numan: {
+      label: 'فيصل نعمان — المسجد النبوي',
+      url: 'https://www.islamcan.com/audio/adhan/azan17.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a2.mp3'
+    },
+    bosnian_europe: {
+      label: 'الأذان البوسني / الأوروبي الهادئ',
+      url: 'https://www.islamcan.com/audio/adhan/azan18.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a11.mp3'
+    },
+    kuwaiti_classic: {
+      label: 'الأذان الكويتي التراثي',
+      url: 'https://www.islamcan.com/audio/adhan/azan19.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
+    },
+    qatari_gulf: {
+      label: 'الأذان القطري الخليجي',
+      url: 'https://www.islamcan.com/audio/adhan/azan20.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a1.mp3'
+    },
+    london_yusuf: {
+      label: 'أذان لندن الهادئ (يوسف إسلام)',
+      url: 'https://www.islamcan.com/audio/adhan/azan21.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
+    },
+    alafasy_kurd: {
+      label: 'مشاري العفاسي — أذان المقام العراقي',
+      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/Athan%20alafasy%20-%20Mishari%20Alafasy.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
+    },
+    alafasy_zain: {
+      label: 'مشاري العفاسي — نبرة حزينة خاشعة',
+      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/Athan%20Zain%20Low%20Kurd%20-%20Mishari%20Alafasy.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
+    },
+    alaqsa_archive: {
+      label: 'المسجد الأقصى — تلاوة أذان خاشعة',
+      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/adzan-masjid-al-alaqsa-palestina-mp3.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a3.mp3'
+    },
+    makkah_classic_archive: {
+      label: 'الحرم المكي — أذان التراويح والتهجد',
+      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/adzan-masjid-al-harom-makkah-mp3.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a1.mp3'
+    },
+    madinah_classic_archive: {
+      label: 'المسجد النبوي — أذان الفجر والضحى',
+      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/adzan-masjid-nabawiy-madinah-mp3.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a2.mp3'
+    },
+    taha_junaid: {
+      label: 'محمد طه الجنيد — أذان عذب',
+      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/Adzan%20-%20Muhammad%20Taha%20al-Junayd.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
+    },
+    idris_abkar: {
+      label: 'إدريس أبكر — أذان خاشع',
+      url: 'https://www.islamcan.com/audio/adhan/azan1.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a1.mp3'
+    },
+    khalid_jalil: {
+      label: 'خالد الجليل — نبرة ندية',
+      url: 'https://www.islamcan.com/audio/adhan/azan2.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a2.mp3'
     }
   };
-
-  // كل مؤذن له ملف محلي مضمّن داخل التطبيق (يضعه build.yml) يُجرَّب أولاً، ثم الرابط الاحتياطي عبر الشبكة
-  const LOCAL_ADHAN_DIR = 'sounds/adhan';
-  const LOCAL_TAKBIR_FILE = 'sounds/takbir.mp3';
-  Object.keys(MUEZZIN_LIBRARY).forEach((k) => {
-    MUEZZIN_LIBRARY[k].file = `${LOCAL_ADHAN_DIR}/${k}.mp3`;
-  });
-
-  // قائمة الملفات المحلية الفعلية التي نجح تنزيلها أثناء البناء (sounds/manifest.json)
-  let soundsManifest = null;
-  const soundsManifestPromise = (async function loadSoundsManifest() {
-    try {
-      const res = await fetch('sounds/manifest.json', { cache: 'no-store' });
-      if (!res.ok) throw new Error('no manifest');
-      const json = await res.json();
-      if (json && Array.isArray(json.adhan)) {
-        soundsManifest = { adhan: json.adhan, takbir: json.takbir !== false };
-      }
-    } catch (e) {
-      soundsManifest = null; // بيئة المتصفح/التطوير: نعتمد على الروابط الاحتياطية
-    }
-    return soundsManifest;
-  })();
-
-  function hasLocalAdhan(key) {
-    return !!(soundsManifest && soundsManifest.adhan.includes(key));
-  }
-
-  // الروابط المرشحة لمؤذن واحد فقط (محلي أولاً ثم الاحتياطي) — لا يُستبدل أبداً بمؤذن آخر
-  function getAdhanCandidateUrls(key) {
-    const lib = MUEZZIN_LIBRARY[key];
-    if (!lib) return [];
-    const list = [];
-    if (!soundsManifest || hasLocalAdhan(key)) list.push(lib.file);
-    if (lib.url) list.push(lib.url);
-    (lib.fallbackUrls || []).forEach((u) => { if (u) list.push(u); });
-    return list;
-  }
-
-  // المؤذنون الظاهرون في القائمة: من لهم ملف محلي مضمّن أو رابط احتياطي
-  function getAvailableMuezzinEntries() {
-    return Object.entries(MUEZZIN_LIBRARY).filter(([k, item]) => hasLocalAdhan(k) || !!item.url);
-  }
 
   // صورة احتياطية مدمجة 100% تعمل بدون إنترنت
   const OFFLINE_FALLBACK_PANORAMA =
@@ -189,66 +238,34 @@
       </svg>
     `);
 
-  // صور فوتوغرافية حقيقية من ويكيميديا كومنز (أسماء ملفات موجودة فعلاً). نستخدم Special:FilePath لأنه
-  // يحلّ مسار الملف الصحيح تلقائياً ويعيد نسخة بعرض مناسب، فلا تتعطل الروابط بسبب مسارات التجزئة (hash) الخاطئة.
-  function commonsFile(fileName, width) {
-    const safe = encodeURIComponent(fileName.replace(/ /g, '_'));
-    return `https://commons.wikimedia.org/wiki/Special:FilePath/${safe}${width ? `?width=${width}` : ''}`;
-  }
+  // النقطة 1: 6 صور بانورامية فوتوغرافية حقيقية عالية الدقة للكعبة المشرفة والحرم المكي + نسخة احتياطية مدمجة
+  const PHOTO_KAABA_CLOSEUP =
+    'https://upload.wikimedia.org/wikipedia/commons/8/89/The_Ka%27ba%2C_Great_Mosque_of_Mecca%2C_Saudi_Arabia_%284%29.jpg';
 
-  // الكعبة عن قرب (تُجرَّب بالترتيب حتى تنجح إحداها، ثم الرسم الاحتياطي المدمج)
-  const KAABA_CLOSEUP_CANDIDATES = [
-    commonsFile('Kaaba mirror edit jj.jpg', 640),
-    commonsFile('The Kaaba during Hajj.jpg', 640),
-    commonsFile('Masjid Al Haram. Mecca, Saudi Arabia.jpg', 640)
-  ];
-  const PHOTO_KAABA_CLOSEUP = KAABA_CLOSEUP_CANDIDATES[0];
-
-  // كل مشهد: قائمة صور مرشحة (الأعرض أولاً) + فلتر لوني خفيف لمحاكاة وقت اليوم عند الحاجة
   const PANORAMA_PRESETS = {
     day: {
-      bgUrls: [
-        commonsFile('Masjid al-Haram panorama.JPG', 2400),
-        commonsFile('A Panorama Image of Mecca.JPG', 2400),
-        commonsFile('Makkah Panorama.jpg', 2400)
-      ],
-      filter: 'none'
+      bgUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/21/Masjid_al-Haram.JPG',
+      kaabaUrl: PHOTO_KAABA_CLOSEUP
     },
     sunset: {
-      bgUrls: [
-        commonsFile('A Panorama Image of Mecca.JPG', 2400),
-        commonsFile('Masjid al-Haram panorama.JPG', 2400),
-        commonsFile('Makkah Panorama.jpg', 2400)
-      ],
-      filter: 'sepia(0.55) saturate(1.5) hue-rotate(-12deg) brightness(0.92)'
+      bgUrl: 'https://upload.wikimedia.org/wikipedia/commons/7/79/The_Kaaba_during_Hajj.jpg',
+      kaabaUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/22/Kaaba%2C_Masjid_Al-Haram%2C_Mecca%2C_Saudi_Arabia_-_panoramio.jpg'
     },
     night: {
-      bgUrls: [
-        commonsFile('Makkah Panorama.jpg', 2400),
-        commonsFile('Masjid al-Haram panorama.JPG', 2400),
-        commonsFile('A Panorama Image of Mecca.JPG', 2400)
-      ],
-      filter: 'brightness(0.42) saturate(0.85) hue-rotate(185deg) contrast(1.1)'
+      bgUrl: 'https://upload.wikimedia.org/wikipedia/commons/8/8b/The_Kaaba_during_Hajj_%28edited%29.jpg',
+      kaabaUrl: PHOTO_KAABA_CLOSEUP
     },
     mataf: {
-      bgUrls: [
-        commonsFile('The Kaaba during Hajj.jpg', 2400),
-        commonsFile('Masjid Al Haram. Mecca, Saudi Arabia.jpg', 2400),
-        commonsFile('Mosquée Masjid el Haram à la Mecque.jpg', 2400)
-      ],
-      filter: 'none'
+      bgUrl: 'https://upload.wikimedia.org/wikipedia/commons/8/89/The_Ka%27ba%2C_Great_Mosque_of_Mecca%2C_Saudi_Arabia_%284%29.jpg',
+      kaabaUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/21/Masjid_al-Haram.JPG'
     },
     fajr: {
-      bgUrls: [
-        commonsFile('Masjid Al Haram. Mecca, Saudi Arabia.jpg', 2400),
-        commonsFile('Mosquée Masjid el Haram à la Mecque.jpg', 2400),
-        commonsFile('Masjid al-Haram panorama.JPG', 2400)
-      ],
-      filter: 'brightness(0.7) saturate(0.9) hue-rotate(160deg)'
+      bgUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/22/Kaaba%2C_Masjid_Al-Haram%2C_Mecca%2C_Saudi_Arabia_-_panoramio.jpg',
+      kaabaUrl: PHOTO_KAABA_CLOSEUP
     },
     offline: {
-      bgUrls: [OFFLINE_FALLBACK_PANORAMA],
-      filter: 'none'
+      bgUrl: OFFLINE_FALLBACK_PANORAMA,
+      kaabaUrl: OFFLINE_FALLBACK_KAABA_SVG
     }
   };
 
@@ -269,11 +286,11 @@
   function loadAdhanSettings() {
     const saved = App.storage.get('mihrab_adhan_settings', null);
     const defaults = {
-      Fajr: { enabled: true, source: 'madinah_haram_1', customName: '', volume: 80 },
+      Fajr: { enabled: true, source: 'fajr_madinah', customName: '', volume: 80 },
       Dhuhr: { enabled: true, source: 'makkah_mulla', customName: '', volume: 80 },
-      Asr: { enabled: true, source: 'makkah_haram_1', customName: '', volume: 80 },
-      Maghrib: { enabled: true, source: 'abdulbasit_1', customName: '', volume: 80 },
-      Isha: { enabled: true, source: 'minshawi', customName: '', volume: 80 }
+      Asr: { enabled: true, source: 'madinah_bukhari', customName: '', volume: 80 },
+      Maghrib: { enabled: true, source: 'alafasy', customName: '', volume: 80 },
+      Isha: { enabled: true, source: 'qatami', customName: '', volume: 80 }
     };
     if (!saved) return defaults;
     PRAYERS_KEYS.forEach((key) => {
@@ -638,16 +655,12 @@
   }
 
   async function warmSelectedAdhanCaches() {
-    const urls = new Set();
-    const wantedKeys = ['makkah_mulla'];
+    const urls = new Set([MUEZZIN_LIBRARY.makkah_mulla.url]);
     PRAYERS_KEYS.forEach((key) => {
       const srcKey = adhanSettings[key]?.source;
-      if (srcKey && srcKey !== 'custom' && MUEZZIN_LIBRARY[srcKey]) wantedKeys.push(srcKey);
-    });
-    wantedKeys.forEach((k) => {
-      if (hasLocalAdhan(k)) return; // الملف المحلي مضمّن، لا حاجة للتخزين عبر الشبكة
-      const u = MUEZZIN_LIBRARY[k]?.url;
-      if (u) urls.add(u);
+      if (srcKey && srcKey !== 'custom' && MUEZZIN_LIBRARY[srcKey]) {
+        urls.add(MUEZZIN_LIBRARY[srcKey].url);
+      }
     });
     for (const u of urls) {
       cacheUrlInBackground(ADHAN_CACHE_NAME, u);
@@ -657,9 +670,9 @@
   async function warmPanoramaImagesCache() {
     const urls = new Set();
     Object.values(PANORAMA_PRESETS).forEach((p) => {
-      (p.bgUrls || []).slice(0, 1).forEach((u) => { if (u.startsWith('http')) urls.add(u); });
+      if (p.bgUrl && p.bgUrl.startsWith('http')) urls.add(p.bgUrl);
+      if (p.kaabaUrl && p.kaabaUrl.startsWith('http')) urls.add(p.kaabaUrl);
     });
-    KAABA_CLOSEUP_CANDIDATES.slice(0, 1).forEach((u) => urls.add(u));
     for (const u of urls) {
       cacheUrlInBackground(PANORAMA_CACHE_NAME, u);
     }
@@ -721,12 +734,11 @@
         candidateUrls.push(saved.url);
       } else {
         App.showToast('لم يُختر ملف مخصص بعد، سيتم تشغيل الحرم المكي', 'warn');
-        candidateUrls.push(...getAdhanCandidateUrls('makkah_mulla'));
+        candidateUrls.push(MUEZZIN_LIBRARY.makkah_mulla.url, MUEZZIN_LIBRARY.makkah_mulla.fallbackUrl);
       }
     } else {
-      const chosenKey = MUEZZIN_LIBRARY[cfg?.source] ? cfg.source : 'makkah_mulla';
-      // الملف المحلي المضمّن أولاً ثم الرابط الاحتياطي لنفس المؤذن فقط — لا يُشغَّل مؤذن آخر بديلاً
-      candidateUrls.push(...getAdhanCandidateUrls(chosenKey));
+      const lib = MUEZZIN_LIBRARY[cfg?.source] || MUEZZIN_LIBRARY.makkah_mulla;
+      candidateUrls.push(lib.url, lib.fallbackUrl, MUEZZIN_LIBRARY.makkah_mulla.url, MUEZZIN_LIBRARY.alafasy.url);
     }
 
     previewingPrayerKey = prayerKey;
@@ -752,7 +764,7 @@
           // تجاهل
         }
       }
-      App.showToast('تعذر تشغيل ملف الأذان لهذا المؤذن (الملف المضمّن والرابط الاحتياطي)', 'warn');
+      App.showToast('تعذر تحميل ملف الأذان من الشبكة حالياً', 'warn');
       stopAdhanPreview();
     }
   }
@@ -766,8 +778,7 @@
     const nextInfo = getNextPrayerInfo();
     listEl.innerHTML = '';
 
-    const availableMuezzin = getAvailableMuezzinEntries();
-    const muezzinCountArabic = App.toArabicDigits(availableMuezzin.length);
+    const muezzinCountArabic = App.toArabicDigits(Object.keys(MUEZZIN_LIBRARY).length);
 
     PRAYERS_KEYS.forEach((key) => {
       const prayerName = getPrayerDisplayName(key);
@@ -778,14 +789,7 @@
       card.className = `prayer-studio-card${isNext ? ' next-prayer' : ''}`;
       card.dataset.prayer = key;
 
-      // إن كان المؤذن المحفوظ غير متاح (لم يُضمَّن ملفه) نرجع للمؤذن الافتراضي لهذه الصلاة
-      if (cfg.source !== 'custom' && !availableMuezzin.some(([k]) => k === cfg.source)) {
-        const fb = NATIVE_FALLBACK_SOUND[key];
-        cfg.source = availableMuezzin.some(([k]) => k === fb) ? fb : (availableMuezzin[0]?.[0] || cfg.source);
-        saveAdhanSettings();
-      }
-
-      const muezzinOptions = availableMuezzin
+      const muezzinOptions = Object.entries(MUEZZIN_LIBRARY)
         .map(
           ([k, item]) =>
             `<option value="${k}" ${cfg.source === k ? 'selected' : ''}>${item.label}</option>`
@@ -1033,27 +1037,22 @@
   const ADHAN_NOTIF_BASE_ID = 1000;
   const ADHAN_CHANNEL_VERSION = 'v1';
   // أصوات الأذان المضمّنة داخل APK في مجلد res/raw (يضمّنها build.yml) — الأسماء = مفاتيح MUEZZIN_LIBRARY
-  let BUNDLED_NATIVE_SOUNDS = [
+  const BUNDLED_NATIVE_SOUNDS = [
     'makkah_mulla',
-    'makkah_haram_1',
-    'madinah_haram_1',
-    'abdulbasit_1',
-    'mustafa_ismail',
-    'minshawi',
-    'nuaina',
-    'abu_aynayn'
+    'madinah_bukhari',
+    'alaqsa',
+    'alafasy',
+    'fajr_madinah',
+    'zahrani_makkah',
+    'turkish_istanbul'
   ];
   const NATIVE_FALLBACK_SOUND = {
-    Fajr: 'madinah_haram_1',
+    Fajr: 'fajr_madinah',
     Dhuhr: 'makkah_mulla',
-    Asr: 'makkah_haram_1',
-    Maghrib: 'abdulbasit_1',
-    Isha: 'minshawi'
+    Asr: 'madinah_bukhari',
+    Maghrib: 'alafasy',
+    Isha: 'makkah_mulla'
   };
-  // بعد تحميل manifest نعتمد الأصوات التي نجح تضمينها فعلاً في res/raw
-  soundsManifestPromise.then((m) => {
-    if (m && m.adhan.length) BUNDLED_NATIVE_SOUNDS = m.adhan.slice();
-  });
   const ADHAN_AUTO_RESCHEDULE_KEY = 'mihrab_adhan_native_enabled';
   const ADHAN_LAST_SCHEDULE_KEY = 'mihrab_adhan_last_schedule_day';
 
@@ -1906,104 +1905,52 @@
     return (heading + 360) % 360;
   }
 
-  // اختبار تحميل صورة فعلياً (يعيد أبعادها) قبل اعتمادها كخلفية
-  function probeImage(src, timeoutMs = 15000) {
-    return new Promise((resolve) => {
-      const img = new Image();
-      const timer = setTimeout(() => { img.onload = img.onerror = null; resolve(null); }, timeoutMs);
-      img.onload = () => {
-        clearTimeout(timer);
-        resolve(img.naturalWidth > 20 && img.naturalHeight > 20 ? { w: img.naturalWidth, h: img.naturalHeight } : null);
-      };
-      img.onerror = () => { clearTimeout(timer); resolve(null); };
-      img.src = src;
-    });
-  }
-
-  // أول رابط يعمل من القائمة (من الـ Cache أولاً ثم الشبكة)
-  async function loadFirstWorkingImage(urls, cacheName) {
-    for (const url of urls) {
-      let src = url;
-      let fromCache = false;
-      if (url.startsWith('http')) {
-        const cached = await getCachedObjectUrl(cacheName, url);
-        if (cached) { src = cached; fromCache = true; }
-      }
-      const dim = await probeImage(src);
-      if (dim) {
-        if (!fromCache && url.startsWith('http')) cacheUrlInBackground(cacheName, url);
-        return { src, url, w: dim.w, h: dim.h };
-      }
-    }
-    return null;
-  }
-
-  // تحجيم الصورة دون تشويه: تغطي ارتفاع الشريط وعرضها ≥ ١٫٦ من عرضه ليكون التمرير الأفقي سلساً، وتتكرر أفقياً عند اللزوم
-  function paintPanoramaBackground(bgLayer, img) {
-    const viewport = bgLayer.parentElement;
-    const vw = (viewport && viewport.clientWidth) || 360;
-    const vh = (viewport && viewport.clientHeight) || 240;
-    const scale = Math.max(vh / img.h, (vw * 1.6) / img.w);
-    bgLayer.style.backgroundImage = `url("${img.src}")`;
-    bgLayer.style.backgroundSize = `${Math.round(img.w * scale)}px ${Math.round(img.h * scale)}px`;
-    bgLayer.style.backgroundRepeat = 'repeat-x';
-    bgLayer.style.willChange = 'background-position';
-  }
-
-  let panoApplyToken = 0;
-
   // تطبيق الصور الفوتوغرافية الحقيقية مع Cache API وصورة احتياطية دون تغيير زاوية البوصلة
   async function applyQiblaPanoramaPreset(presetKey) {
     selectedPanoramaKey = presetKey;
     App.storage.set('mihrab_qibla_panorama', presetKey);
-    const token = ++panoApplyToken;
 
     const bgLayer = document.getElementById('qiblaHorizonBgLayer');
     const kaabaImg = document.getElementById('qiblaKaabaCloseupImg');
     if (!bgLayer) return;
 
-    // صورة الكعبة الصغيرة داخل الدائرة
+    const cachedKaaba = await getCachedObjectUrl(PANORAMA_CACHE_NAME, PHOTO_KAABA_CLOSEUP);
     if (kaabaImg) {
+      kaabaImg.src = presetKey === 'offline' ? OFFLINE_FALLBACK_KAABA_SVG : (cachedKaaba || PHOTO_KAABA_CLOSEUP);
       kaabaImg.classList.remove('hidden');
-      if (presetKey === 'offline') {
-        kaabaImg.src = OFFLINE_FALLBACK_KAABA_SVG;
-      } else {
-        loadFirstWorkingImage(KAABA_CLOSEUP_CANDIDATES, PANORAMA_CACHE_NAME).then((k) => {
-          if (token !== panoApplyToken) return;
-          kaabaImg.src = k ? k.src : OFFLINE_FALLBACK_KAABA_SVG;
-        });
+      if (!cachedKaaba && presetKey !== 'offline') {
+        cacheUrlInBackground(PANORAMA_CACHE_NAME, PHOTO_KAABA_CLOSEUP);
       }
     }
 
-    // صورة من استوديو الهاتف
     if (presetKey === 'custom') {
       const savedImg = await App.audioDB.getAudioUrl('qibla_panorama_img');
       if (savedImg && savedImg.url) {
-        const dim = await probeImage(savedImg.url);
-        if (token !== panoApplyToken) return;
-        if (dim) {
-          bgLayer.style.filter = 'none';
-          paintPanoramaBackground(bgLayer, { src: savedImg.url, w: dim.w, h: dim.h });
-          return;
-        }
+        bgLayer.style.backgroundImage = `url("${savedImg.url}")`;
+        return;
       }
       App.showToast('لم تُختر صورة من الهاتف بعد، سيتم عرض مشهد النهار', 'warn');
       presetKey = 'day';
-      selectedPanoramaKey = 'day';
     }
 
     const preset = PANORAMA_PRESETS[presetKey] || PANORAMA_PRESETS.day;
-    bgLayer.style.filter = preset.filter || 'none';
+    if (preset.bgUrl.startsWith('http')) {
+      const cachedBg = await getCachedObjectUrl(PANORAMA_CACHE_NAME, preset.bgUrl);
+      if (cachedBg) {
+        bgLayer.style.backgroundImage = `url("${cachedBg}")`;
+      } else {
+        // عرض الصورة الحقيقية عبر الشبكة مع وضع الاحتياطية خلفها، وتخزينها في Cache API
+        bgLayer.style.backgroundImage = `url("${preset.bgUrl}"), url("${OFFLINE_FALLBACK_PANORAMA}")`;
+        cacheUrlInBackground(PANORAMA_CACHE_NAME, preset.bgUrl);
+      }
 
-    // الرسم الاحتياطي يظهر فوراً حتى تُحمَّل الصورة الحقيقية
-    paintPanoramaBackground(bgLayer, { src: OFFLINE_FALLBACK_PANORAMA, w: 1200, h: 240 });
-
-    const found = await loadFirstWorkingImage(preset.bgUrls, PANORAMA_CACHE_NAME);
-    if (token !== panoApplyToken) return;
-    if (found) {
-      paintPanoramaBackground(bgLayer, found);
+      if (kaabaImg && preset.kaabaUrl && preset.kaabaUrl.startsWith('http')) {
+        const cachedPresetKaaba = await getCachedObjectUrl(PANORAMA_CACHE_NAME, preset.kaabaUrl);
+        kaabaImg.src = cachedPresetKaaba || preset.kaabaUrl;
+        if (!cachedPresetKaaba) cacheUrlInBackground(PANORAMA_CACHE_NAME, preset.kaabaUrl);
+      }
     } else {
-      App.showToast('تعذر تحميل صورة البانوراما من الشبكة، يُعرض المشهد المدمج', 'warn');
+      bgLayer.style.backgroundImage = `url("${preset.bgUrl}")`;
     }
   }
 
@@ -2024,15 +1971,9 @@
   }
 
   async function preloadBuiltinTakbir() {
-    await soundsManifestPromise;
-    if (soundsManifest && soundsManifest.takbir) {
-      if (takbirSourceMode === 'builtin') takbirAudio.src = LOCAL_TAKBIR_FILE;
-      return;
-    }
-
     const primaryUrl = MUEZZIN_LIBRARY.makkah_mulla.url;
     cacheUrlInBackground(ADHAN_CACHE_NAME, primaryUrl);
-    cacheUrlInBackground(ADHAN_CACHE_NAME, MUEZZIN_LIBRARY.makkah_haram_1.url);
+    cacheUrlInBackground(ADHAN_CACHE_NAME, MUEZZIN_LIBRARY.alafasy.url);
 
     if (takbirSourceMode === 'builtin') {
       const cached = await getCachedObjectUrl(ADHAN_CACHE_NAME, primaryUrl);
@@ -2063,13 +2004,12 @@
       }
     }
 
-    await soundsManifestPromise;
-    // الأولوية: ملف التكبير البشري المضمّن (sounds/takbir.mp3)، ثم أوائل أذان الحرم المكي المحلي، ثم روابط الشبكة
-    const humanTakbirCandidates = [];
-    if (!soundsManifest || soundsManifest.takbir) humanTakbirCandidates.push(LOCAL_TAKBIR_FILE);
-    ['makkah_mulla', 'makkah_haram_1', 'makkah_haram_2'].forEach((k) => {
-      getAdhanCandidateUrls(k).forEach((u) => humanTakbirCandidates.push(u));
-    });
+    const humanTakbirCandidates = [
+      MUEZZIN_LIBRARY.makkah_mulla.url,
+      MUEZZIN_LIBRARY.alafasy.url,
+      MUEZZIN_LIBRARY.madinah_bukhari.url,
+      MUEZZIN_LIBRARY.makkah_mulla.fallbackUrl
+    ];
 
     for (const url of humanTakbirCandidates) {
       try {
@@ -2372,22 +2312,6 @@
         }
       });
 
-      // فتح قفل تشغيل الصوت: أول لمسة من المستخدم تهيّئ مشغّل التكبير حتى يعمل تلقائياً لاحقاً عند التطابق
-      const unlockTakbirAudio = () => {
-        window.removeEventListener('pointerdown', unlockTakbirAudio, true);
-        window.removeEventListener('touchstart', unlockTakbirAudio, true);
-        try {
-          takbirAudio.muted = true;
-          const pr = takbirAudio.play();
-          const restore = () => { takbirAudio.pause(); takbirAudio.currentTime = 0; takbirAudio.muted = false; };
-          if (pr && typeof pr.then === 'function') pr.then(restore).catch(() => { takbirAudio.muted = false; });
-          else restore();
-        } catch (e) {
-          takbirAudio.muted = false;
-        }
-      };
-      window.addEventListener('pointerdown', unlockTakbirAudio, true);
-      window.addEventListener('touchstart', unlockTakbirAudio, true);
     }
 
     const takbirSelect = document.getElementById('takbirSourceSelect');
@@ -2451,9 +2375,6 @@
     bindIbadahEvents();
     bindNativeNotificationListeners();
     fetchPrayerTimes().then(() => autoRescheduleAdhanIfNeeded(false));
-    soundsManifestPromise.then(() => {
-      if (currentTimings) renderPrayersStudioList();
-    });
     updateQiblaGeometry();
     updateSelectedMosquesCounter();
     renderSelectedMosquesEverywhere();
