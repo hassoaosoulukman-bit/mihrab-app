@@ -32,177 +32,204 @@
   const PRAYERS_KEYS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
   const HOME_STRIP_KEYS = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 
-  // النقطة 3: مكتبة شاملة (34 صوتاً حقيقياً للأذان والمؤذنين من الحرمين والعالم الإسلامي)
+  // مكتبة المؤذنين: كل مفتاح = ملف صوتي واحد بعينه، واسم المؤذن في label منقول حرفياً (بين قوسين) من عنوان التسجيل
+  // في فهرس islamweb.net للأذان (audioid في الرابط). لا يُستعمل أي ملف مؤذن آخر كبديل (fallbackUrl = نفس الملف).
+  // المفاتيح = أسماء ملفات res/raw في build.yml وقائمة BUNDLED_NATIVE_SOUNDS (يجب أن تبقى متطابقة).
   const MUEZZIN_LIBRARY = {
     makkah_mulla: {
-      label: 'الحرم المكي — الشيخ علي أحمد ملا',
-      url: 'https://cdn.aladhan.com/audio/adhans/a1.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan1.mp3'
+      label: 'الحرم المكي — المؤذن الملا (Athan - Al Mulla - Mecca)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122648',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122648'
     },
-    madinah_bukhari: {
-      label: 'الحرم النبوي — الشيخ عصام بخاري',
-      url: 'https://cdn.aladhan.com/audio/adhans/a2.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan2.mp3'
+    makkah_haram_1: {
+      label: 'الحرم المكي — تسجيل ١ (Haram Athan - Mecca 1)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=1',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=1'
     },
-    alaqsa: {
-      label: 'المسجد الأقصى المبارك — القدس',
-      url: 'https://cdn.aladhan.com/audio/adhans/a3.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan3.mp3'
+    makkah_haram_2: {
+      label: 'الحرم المكي — تسجيل ٢ (Haram Athan - Mecca 2)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=2',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=2'
+    },
+    makkah_haram_3: {
+      label: 'الحرم المكي — تسجيل ٣ (Haram Athan - Mecca 3)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=3',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=3'
+    },
+    madinah_haram_1: {
+      label: 'الحرم النبوي — تسجيل ١ (Haram Athan -Medina 1)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=5',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=5'
     },
     alafasy: {
-      label: 'مشاري راشد العفاسي — الكويت',
-      url: 'https://cdn.aladhan.com/audio/adhans/a4.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan4.mp3'
+      label: 'مشاري العفاسي — ١ (Alafasy1)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=206932',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=206932'
     },
-    fajr_madinah: {
-      label: 'أذان الفجر — المسجد النبوي الشريف',
-      url: 'https://cdn.aladhan.com/audio/adhans/a7.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan9.mp3'
-    },
-    zahrani_makkah: {
-      label: 'منصور الزهراني — الحرم المكي',
-      url: 'https://cdn.aladhan.com/audio/adhans/a9.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan1.mp3'
-    },
-    turkish_istanbul: {
-      label: 'الأذان التركي — إسطنبول (مقام الصبا)',
-      url: 'https://cdn.aladhan.com/audio/adhans/a11.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan11.mp3'
-    },
-    abdulbasit: {
-      label: 'عبد الباسط عبد الصمد — مصر',
-      url: 'https://www.islamcan.com/audio/adhan/azan5.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a9.mp3'
+    alafasy_2: {
+      label: 'مشاري العفاسي — ٢ (Alafasy2)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=206933',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=206933'
     },
     qatami: {
-      label: 'ناصر القطامي — الرياض',
-      url: 'https://www.islamcan.com/audio/adhan/azan6.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
+      label: 'ناصر القطامي (Shaykh Naser Al-Qitaami)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=317311',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=317311'
     },
-    dussary: {
-      label: 'ياسر الدوسري — إمام الحرم المكي',
-      url: 'https://www.islamcan.com/audio/adhan/azan7.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a1.mp3'
+    abdulbasit: {
+      label: 'عبد الباسط عبد الصمد — ١ (Abdul Baset 1)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88633',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88633'
     },
-    minshawi: {
-      label: 'محمد صديق المنشاوي — مصر',
-      url: 'https://www.islamcan.com/audio/adhan/azan8.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a9.mp3'
+    abdulbasit_cairo: {
+      label: 'عبد الباسط عبد الصمد — القاهرة (Athan - Abdul Baset - Cairo)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122664',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122664'
     },
-    fajr_makkah_hijaz: {
-      label: 'أذان الفجر — مكة المكرمة (مقام الحجاز)',
-      url: 'https://www.islamcan.com/audio/adhan/azan9.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a7.mp3'
+    mustafa_ismail: {
+      label: 'الشيخ مصطفى إسماعيل (Mustafa Ismaaeel)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=176760',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=176760'
     },
-    fajr_egypt_bayati: {
-      label: 'أذان الفجر المصري (مقام البياتي)',
-      url: 'https://www.islamcan.com/audio/adhan/azan10.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a7.mp3'
+    menshawi: {
+      label: 'محمد صدّيق المنشاوي (Mohad. Al Menshawi)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88639',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88639'
     },
-    fajr_kurdi: {
-      label: 'أذان الفجر الخاشع (مقام الكرد)',
-      url: 'https://www.islamcan.com/audio/adhan/azan4.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a7.mp3'
+    refaat_cairo: {
+      label: 'محمد رفعت — القاهرة (Athan - Mohammed Refaat - Cairo)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122665',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122665'
     },
-    fajr_turkish_saba: {
-      label: 'أذان الفجر التركي (مقام الصبا)',
-      url: 'https://cdn.aladhan.com/audio/adhans/a11.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a7.mp3'
+    hosari_cairo: {
+      label: 'الحصري — القاهرة (Athan - Al hosari - Cairo)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122667',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122667'
     },
-    egypt_rafat: {
-      label: 'محمد رفعت / الأذان المصري العتيق',
-      url: 'https://www.islamcan.com/audio/adhan/azan12.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a9.mp3'
+    shuaisha_cairo: {
+      label: 'أبو عنين شعيشع — القاهرة (Athan - Shuaisha - Cairo)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122662',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122662'
     },
-    egypt_cairo: {
-      label: 'أذان القاهرة الإذاعي الكلاسيكي',
-      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/Adzan%20-%20Mesir.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a9.mp3'
+    ahmed_noina: {
+      label: 'أحمد نعينع (Ahmed Noina)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88640',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88640'
     },
-    moroccan_andalusi: {
-      label: 'الأذان المغربي الأندلسي الأصيل',
-      url: 'https://www.islamcan.com/audio/adhan/azan13.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a2.mp3'
+    banna_cairo: {
+      label: 'محمد البنا — القاهرة (Athan - Mohammed Al banna - Cairo)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122666',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122666'
     },
-    levant_damascus: {
-      label: 'الأذان الشامي — الجامع الأموي بدمشق',
-      url: 'https://www.islamcan.com/audio/adhan/azan14.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a3.mp3'
+    naji_qazzaz_aqsa: {
+      label: 'ناجي قزاز — المسجد الأقصى (Al-Aqsa Mosque/ Naaji Qazzaaz 1)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=7',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=7'
     },
-    makkah_hadrawi: {
-      label: 'فاروق حضراوي — الحرم المكي',
-      url: 'https://www.islamcan.com/audio/adhan/azan15.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a1.mp3'
+    imadi_qatar: {
+      label: 'أحمد العمادي — قطر (Ahmed Al Imadi - Qatar)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=283635',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=283635'
     },
-    daghriri: {
-      label: 'حمد الدغريري — أذان الخليج',
-      url: 'https://www.islamcan.com/audio/adhan/azan16.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
+    metwalli_lebanon: {
+      label: 'السيد متولي — لبنان (Athan - Al Sayed Metwalli - Lebanon)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122671',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122671'
     },
-    madinah_faisal_numan: {
-      label: 'فيصل نعمان — المسجد النبوي',
-      url: 'https://www.islamcan.com/audio/adhan/azan17.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a2.mp3'
+    abdulrazak_lebanon: {
+      label: 'عبد الرزاق صالح — لبنان (Athan - AbdulRazak Saleh - Lebanon)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122672',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122672'
     },
-    bosnian_europe: {
-      label: 'الأذان البوسني / الأوروبي الهادئ',
-      url: 'https://www.islamcan.com/audio/adhan/azan18.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a11.mp3'
+    hamdan_maliki: {
+      label: 'حمدان المالكي (Hamdan Maliki)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=202250',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=202250'
     },
-    kuwaiti_classic: {
-      label: 'الأذان الكويتي التراثي',
-      url: 'https://www.islamcan.com/audio/adhan/azan19.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
+    mahdi_beeshi: {
+      label: 'مهدي البيشي (Mahdi Al-Beeshi)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=24',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=24'
     },
-    qatari_gulf: {
-      label: 'الأذان القطري الخليجي',
-      url: 'https://www.islamcan.com/audio/adhan/azan20.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a1.mp3'
+    zuhair_taresh: {
+      label: 'زهير طريش (Zuhair Taresh)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88635',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88635'
     },
-    london_yusuf: {
-      label: 'أذان لندن الهادئ (يوسف إسلام)',
-      url: 'https://www.islamcan.com/audio/adhan/azan21.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
+    hamza_halabi: {
+      label: 'حمزة الحلبي (hamza al halabeyah)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=158740',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=158740'
     },
-    alafasy_kurd: {
-      label: 'مشاري العفاسي — أذان المقام العراقي',
-      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/Athan%20alafasy%20-%20Mishari%20Alafasy.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
+    abdulkareem_gbary: {
+      label: 'عبد الكريم جباري (abdulkareemGbary)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=192705',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=192705'
     },
-    alafasy_zain: {
-      label: 'مشاري العفاسي — نبرة حزينة خاشعة',
-      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/Athan%20Zain%20Low%20Kurd%20-%20Mishari%20Alafasy.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
+    albhloal: {
+      label: 'البهلول (Albhloal)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=197044',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=197044'
     },
-    alaqsa_archive: {
-      label: 'المسجد الأقصى — تلاوة أذان خاشعة',
-      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/adzan-masjid-al-alaqsa-palestina-mp3.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a3.mp3'
+    damardash_hail: {
+      label: 'محمد الدمرداش — جامع الملك فهد بحائل (Muhammad Ad-Damardaash - King Fahd Mosque - Hail)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=253116',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=253116'
     },
-    makkah_classic_archive: {
-      label: 'الحرم المكي — أذان التراويح والتهجد',
-      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/adzan-masjid-al-harom-makkah-mp3.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a1.mp3'
+    abu_makarim: {
+      label: 'الطفل محمد أبو المكارم (Muhammad Abu Al-Makaarim)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=253572',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=253572'
     },
-    madinah_classic_archive: {
-      label: 'المسجد النبوي — أذان الفجر والضحى',
-      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/adzan-masjid-nabawiy-madinah-mp3.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a2.mp3'
+    yasser_houri: {
+      label: 'ياسر عبد الله الحوري (Yasser AbdullahAl-Houri)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=453573',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=453573'
     },
-    taha_junaid: {
-      label: 'محمد طه الجنيد — أذان عذب',
-      url: 'https://archive.org/download/ilmoe.com-kumpulan-adzan/Adzan%20-%20Muhammad%20Taha%20al-Junayd.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
+    ahmad_batal: {
+      label: 'أحمد البطل (Ahmad Al-Batal)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=317546',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=317546'
     },
-    idris_abkar: {
-      label: 'إدريس أبكر — أذان خاشع',
-      url: 'https://www.islamcan.com/audio/adhan/azan1.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a1.mp3'
+    riyad_jazairi: {
+      label: 'رياض الجزائري (Cheikh Ryad al-Jazairi)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=317698',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=317698'
     },
-    khalid_jalil: {
-      label: 'خالد الجليل — نبرة ندية',
-      url: 'https://www.islamcan.com/audio/adhan/azan2.mp3',
-      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a2.mp3'
+    said_mahr: {
+      label: 'محمد السعيد ماهر (Muhammad al-Said Mahr)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=283980',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=283980'
+    },
+    ibrahim_jabar: {
+      label: 'إبراهيم جبر (Ibraheem Jabar)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=318148',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=318148'
+    },
+    mustapha_waleed: {
+      label: 'مصطفى وليد (Mustapha Waleed)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=284811',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=284811'
+    },
+    muhammad_tookhi: {
+      label: 'محمد التوخي (Muhammad At-Tookhi)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=253765',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=253765'
+    },
+    maroosh_morocco: {
+      label: 'كمال محمد المروش — المغرب (Kamal Muhammad Al-Maroosh (Morocco))',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=285101',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=285101'
+    },
+    adam_bousakhra: {
+      label: 'آدم بوصخرة (Adam Bousakhra)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=308318',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=308318'
+    },
+    ahmad_ali_murtadha: {
+      label: 'أحمد علي مرتضى (Ahmad Ali Murtadha)',
+      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=308842',
+      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=308842'
     }
   };
 
@@ -286,9 +313,9 @@
   function loadAdhanSettings() {
     const saved = App.storage.get('mihrab_adhan_settings', null);
     const defaults = {
-      Fajr: { enabled: true, source: 'fajr_madinah', customName: '', volume: 80 },
+      Fajr: { enabled: true, source: 'madinah_haram_1', customName: '', volume: 80 },
       Dhuhr: { enabled: true, source: 'makkah_mulla', customName: '', volume: 80 },
-      Asr: { enabled: true, source: 'madinah_bukhari', customName: '', volume: 80 },
+      Asr: { enabled: true, source: 'makkah_haram_1', customName: '', volume: 80 },
       Maghrib: { enabled: true, source: 'alafasy', customName: '', volume: 80 },
       Isha: { enabled: true, source: 'qatami', customName: '', volume: 80 }
     };
@@ -592,9 +619,8 @@
       card.classList.toggle('next-prayer', card.dataset.prayer === info.key);
     });
 
-    document.querySelectorAll('.mq-time[data-prayer]').forEach((el) => {
-      el.classList.toggle('mq-next', el.dataset.prayer === info.key);
-    });
+    // تمييز الصلاة القادمة في بطاقات المساجد يتم لكل مسجد حسب أوقاته الخاصة
+    updateMosqueNextHighlights();
 
     checkLiveAdhanTrigger();
   }
@@ -667,11 +693,12 @@
     }
   }
 
+  // تخزين مسبق لمصغّرات الصور (لا الأصول كاملة الحجم) حتى تظهر البانوراما سريعاً وبلا إنترنت لاحقاً
   async function warmPanoramaImagesCache() {
     const urls = new Set();
     Object.values(PANORAMA_PRESETS).forEach((p) => {
-      if (p.bgUrl && p.bgUrl.startsWith('http')) urls.add(p.bgUrl);
-      if (p.kaabaUrl && p.kaabaUrl.startsWith('http')) urls.add(p.kaabaUrl);
+      if (p.bgUrl && p.bgUrl.startsWith('http')) urls.add(buildWikimediaThumbCandidates(p.bgUrl, PANORAMA_THUMB_WIDTHS)[0]);
+      if (p.kaabaUrl && p.kaabaUrl.startsWith('http')) urls.add(buildWikimediaThumbCandidates(p.kaabaUrl, KAABA_THUMB_WIDTHS)[0]);
     });
     for (const u of urls) {
       cacheUrlInBackground(PANORAMA_CACHE_NAME, u);
@@ -738,7 +765,7 @@
       }
     } else {
       const lib = MUEZZIN_LIBRARY[cfg?.source] || MUEZZIN_LIBRARY.makkah_mulla;
-      candidateUrls.push(lib.url, lib.fallbackUrl, MUEZZIN_LIBRARY.makkah_mulla.url, MUEZZIN_LIBRARY.alafasy.url);
+      candidateUrls.push(lib.url, lib.fallbackUrl);
     }
 
     previewingPrayerKey = prayerKey;
@@ -1039,17 +1066,49 @@
   // أصوات الأذان المضمّنة داخل APK في مجلد res/raw (يضمّنها build.yml) — الأسماء = مفاتيح MUEZZIN_LIBRARY
   const BUNDLED_NATIVE_SOUNDS = [
     'makkah_mulla',
-    'madinah_bukhari',
-    'alaqsa',
+    'makkah_haram_1',
+    'makkah_haram_2',
+    'makkah_haram_3',
+    'madinah_haram_1',
     'alafasy',
-    'fajr_madinah',
-    'zahrani_makkah',
-    'turkish_istanbul'
+    'alafasy_2',
+    'qatami',
+    'abdulbasit',
+    'abdulbasit_cairo',
+    'mustafa_ismail',
+    'menshawi',
+    'refaat_cairo',
+    'hosari_cairo',
+    'shuaisha_cairo',
+    'ahmed_noina',
+    'banna_cairo',
+    'naji_qazzaz_aqsa',
+    'imadi_qatar',
+    'metwalli_lebanon',
+    'abdulrazak_lebanon',
+    'hamdan_maliki',
+    'mahdi_beeshi',
+    'zuhair_taresh',
+    'hamza_halabi',
+    'abdulkareem_gbary',
+    'albhloal',
+    'damardash_hail',
+    'abu_makarim',
+    'yasser_houri',
+    'ahmad_batal',
+    'riyad_jazairi',
+    'said_mahr',
+    'ibrahim_jabar',
+    'mustapha_waleed',
+    'muhammad_tookhi',
+    'maroosh_morocco',
+    'adam_bousakhra',
+    'ahmad_ali_murtadha'
   ];
   const NATIVE_FALLBACK_SOUND = {
-    Fajr: 'fajr_madinah',
+    Fajr: 'madinah_haram_1',
     Dhuhr: 'makkah_mulla',
-    Asr: 'madinah_bukhari',
+    Asr: 'makkah_haram_1',
     Maghrib: 'alafasy',
     Isha: 'makkah_mulla'
   };
@@ -1564,6 +1623,1001 @@
     return list.slice(0, 4);
   }
 
+  // ==================== ربط المساجد ببيانات Mawaqit.net الرسمية ====================
+  // كل مسجد يُربط بصفحته الرسمية على mawaqit.net (slug) فتُعرض أوقاته هو، لا أوقات موقع المستخدم.
+  // ملاحظة: بحث Mawaqit الرسمي (/api/2.0/mosque/search) صار خاصاً ويتطلب Api-Access-Token،
+  // لذلك نعتمد على المصادر العامة التي لا تحتاج مفتاحاً:
+  //   1) خريطة مساجد الدولة: /api/2.0/mosque/map/{CC} -> مطابقة بالمسافة والاسم + بحث بالاسم
+  //   2) صفحة المسجد العامة mawaqit.net/en/{slug} وفيها confData (الأوقات اليومية والتقويم والإقامة)
+  //   3) ربط يدوي بلصق رابط/معرّف صفحة المسجد
+  const MAWAQIT_BASE = 'https://mawaqit.net';
+  const MAWAQIT_TIMES_KEY = 'mihrab_mawaqit_times_v1';
+  const MAWAQIT_NEAR_KEY = 'mihrab_mawaqit_near_v1';
+  const MAWAQIT_COUNTRY_KEY = 'mihrab_mawaqit_country_v1';
+  const MAWAQIT_REFRESH_MS = 12 * 60 * 60 * 1000;
+  const MAWAQIT_RETRY_MS = 10 * 60 * 1000;
+  const MAWAQIT_NEAR_RADIUS_KM = 60;
+  const MAWAQIT_BROWSER_UA =
+    'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36';
+
+  const MOSQUE_NAME_STOP_WORDS = new Set([
+    'moschee', 'mosque', 'mosquee', 'masjid', 'mesjid', 'camii', 'cami', 'jami', 'jamii',
+    'ditib', 'igmg', 'vikz', 'islamische', 'islamischer', 'islamic', 'gemeinde', 'verein',
+    'kulturverein', 'zentrum', 'center', 'centre', 'der', 'die', 'das', 'und', 'gmbh',
+    'germany', 'deutschland', 'muslimische', 'muslim', 'the', 'of', 'el', 'al'
+  ]);
+
+  let mawaqitCountryMemo = null; // { cc, list }
+  let mawaqitCountryPromise = null; // { cc, promise }
+  const mawaqitInflight = {};
+  const mawaqitFailedAt = {};
+  let mawaqitSearchResults = [];
+  let mosqueViewsDayKey = '';
+
+  function localDateKey(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function hhmmToMinutes(hhmm) {
+    const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  }
+
+  function toCleanHHMM(value) {
+    const m = String(value == null ? '' : value).match(/(\d{1,2}):(\d{2})/);
+    if (!m) return null;
+    const h = Number(m[1]);
+    const mi = Number(m[2]);
+    if (h > 23 || mi > 59) return null;
+    return `${String(h).padStart(2, '0')}:${m[2]}`;
+  }
+
+  function minuteDelta(a, b) {
+    let d = a - b;
+    while (d > 720) d -= 1440;
+    while (d < -720) d += 1440;
+    return d;
+  }
+
+  // ---------- نقل الشبكة: CapacitorHttp الأصلي (بلا قيود CORS) ثم fetch احتياطاً ----------
+  function getCapacitorHttpPlugin() {
+    try {
+      const cap = window.Capacitor;
+      if (!cap) return null;
+      if (cap.Plugins && cap.Plugins.CapacitorHttp) return cap.Plugins.CapacitorHttp;
+      if (typeof cap.registerPlugin === 'function') return cap.registerPlugin('CapacitorHttp');
+    } catch (e) {
+      // تجاهل
+    }
+    return null;
+  }
+
+  async function mawaqitHttpGetText(url, timeoutMs = 15000) {
+    const http = getCapacitorHttpPlugin();
+    let pluginRes = null;
+    if (http && typeof http.get === 'function') {
+      try {
+        pluginRes = await http.get({
+          url,
+          headers: {
+            'User-Agent': MAWAQIT_BROWSER_UA,
+            Accept: 'text/html,application/json;q=0.9,*/*;q=0.8'
+          },
+          responseType: 'text',
+          connectTimeout: timeoutMs,
+          readTimeout: timeoutMs
+        });
+      } catch (e) {
+        pluginRes = null;
+      }
+    }
+
+    if (pluginRes && typeof pluginRes.status === 'number') {
+      if (pluginRes.status >= 200 && pluginRes.status < 300) {
+        return typeof pluginRes.data === 'string' ? pluginRes.data : JSON.stringify(pluginRes.data);
+      }
+      const err = new Error(`HTTP ${pluginRes.status}`);
+      err.status = pluginRes.status;
+      throw err;
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, {
+        headers: { Accept: 'text/html,application/json;q=0.9,*/*;q=0.8' },
+        signal: controller.signal
+      });
+      if (!res.ok) {
+        const err = new Error(`HTTP ${res.status}`);
+        err.status = res.status;
+        throw err;
+      }
+      return await res.text();
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
+  // ---------- استخراج confData من صفحة المسجد ----------
+  function sliceBalancedJsonObject(text, start) {
+    let depth = 0;
+    let inStr = false;
+    let esc = false;
+    for (let i = start; i < text.length; i++) {
+      const c = text[i];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === '\\') esc = true;
+        else if (c === '"') inStr = false;
+        continue;
+      }
+      if (c === '"') inStr = true;
+      else if (c === '{') depth++;
+      else if (c === '}') {
+        depth--;
+        if (depth === 0) return text.slice(start, i + 1);
+      }
+    }
+    return null;
+  }
+
+  function readJsStringLiteral(text, start) {
+    const quote = text[start];
+    let out = '';
+    for (let i = start + 1; i < text.length; i++) {
+      const c = text[i];
+      if (c === '\\') {
+        const n = text[i + 1];
+        if (n === undefined) return null;
+        out += n === "'" ? "'" : c + n;
+        i++;
+        continue;
+      }
+      if (c === quote) {
+        try {
+          return JSON.parse(`"${out}"`);
+        } catch (e) {
+          return null;
+        }
+      }
+      if (c === '\n') return null;
+      out += c === '"' ? '\\"' : c;
+    }
+    return null;
+  }
+
+  function extractMawaqitConfData(html) {
+    if (typeof html !== 'string') return null;
+    const re = /\bconfData\s*=\s*/g;
+    let match;
+    while ((match = re.exec(html)) !== null) {
+      const i = match.index + match[0].length;
+      if (html[i] === '{') {
+        const raw = sliceBalancedJsonObject(html, i);
+        if (raw) {
+          try {
+            const obj = JSON.parse(raw);
+            if (obj && typeof obj === 'object') return obj;
+          } catch (e) {
+            // جرّب التعريف التالي
+          }
+        }
+      } else if (html.startsWith('JSON.parse(', i)) {
+        const q = i + 11;
+        if (html[q] === '"' || html[q] === "'") {
+          const str = readJsStringLiteral(html, q);
+          if (str) {
+            try {
+              const obj = JSON.parse(str);
+              if (obj && typeof obj === 'object') return obj;
+            } catch (e) {
+              // جرّب التعريف التالي
+            }
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  // ---------- تحليل الأوقات والإقامة ----------
+  // مصفوفة اليوم: 6 قيم [فجر، شروق، ظهر، عصر، مغرب، عشاء] أو 5 قيم بلا شروق
+  function mapDayArrayToTimes(arr, shuruqFallback) {
+    if (!Array.isArray(arr)) return null;
+    const a = arr.map(toCleanHHMM);
+    let t;
+    if (arr.length >= 6) {
+      t = { Fajr: a[0], Sunrise: a[1], Dhuhr: a[2], Asr: a[3], Maghrib: a[4], Isha: a[5] };
+    } else if (arr.length === 5) {
+      t = { Fajr: a[0], Sunrise: toCleanHHMM(shuruqFallback), Dhuhr: a[1], Asr: a[2], Maghrib: a[3], Isha: a[4] };
+    } else {
+      return null;
+    }
+    return PRAYERS_KEYS.every((k) => t[k]) ? t : null;
+  }
+
+  function pickCalendarDay(cal, monthIdx, day) {
+    if (!cal || typeof cal !== 'object') return null;
+    let month;
+    if (Array.isArray(cal)) {
+      month = cal[monthIdx];
+    } else {
+      month = cal[String(monthIdx + 1)] !== undefined ? cal[String(monthIdx + 1)] : cal[monthIdx];
+    }
+    if (!month || typeof month !== 'object') return null;
+    if (Array.isArray(month)) return Array.isArray(month[day - 1]) ? month[day - 1] : null;
+    const v = month[String(day)];
+    return Array.isArray(v) ? v : null;
+  }
+
+  function resolveIqamaValue(raw, adhanHHMM) {
+    if (raw === null || raw === undefined) return null;
+    const s = String(raw).trim();
+    if (!s) return null;
+    if (/^\d{1,2}:\d{2}$/.test(s)) return toCleanHHMM(s);
+    if (/^[+-]?\d{1,3}$/.test(s)) {
+      const n = parseInt(s, 10);
+      if (!n || !adhanHHMM) return null;
+      return shiftHHMM(adhanHHMM, n);
+    }
+    return null;
+  }
+
+  function resolveMawaqitIqama(entry, times, monthIdx, day) {
+    if (!entry || entry.iqamaEnabled === false || !times) return null;
+    const sources = [];
+    const dayArr = pickCalendarDay(entry.iqamaCalendar, monthIdx, day);
+    if (Array.isArray(dayArr)) {
+      if (dayArr.length >= 6) sources.push([dayArr[0], dayArr[2], dayArr[3], dayArr[4], dayArr[5]]);
+      else if (dayArr.length === 5) sources.push(dayArr);
+    }
+    if (Array.isArray(entry.iqamaDefault) && entry.iqamaDefault.length >= 5) {
+      sources.push(entry.iqamaDefault);
+    }
+    for (const src of sources) {
+      const out = {};
+      let any = false;
+      PRAYERS_KEYS.forEach((key, i) => {
+        const v = resolveIqamaValue(src[i], times[key]);
+        if (v) {
+          out[key] = v;
+          any = true;
+        }
+      });
+      if (any) return out;
+    }
+    return null;
+  }
+
+  function buildMawaqitEntry(conf, slug, now) {
+    if (!conf || typeof conf !== 'object') return null;
+    const monthIdx = now.getMonth();
+    const day = now.getDate();
+
+    const calToday = mapDayArrayToTimes(pickCalendarDay(conf.calendar, monthIdx, day), conf.shuruq);
+    let times = mapDayArrayToTimes(conf.times, conf.shuruq);
+    if (!times) times = calToday;
+    if (!times) return null;
+
+    // معايرة الفرق بين تقويم السنة وأوقات اليوم (مثل التوقيت الصيفي) لاستخدام التقويم لاحقاً بلا إنترنت
+    let calOffset = null;
+    if (calToday) {
+      const deltas = PRAYERS_KEYS.map((k) => minuteDelta(hhmmToMinutes(times[k]), hhmmToMinutes(calToday[k])));
+      if (deltas.every((d) => d === deltas[0]) && Math.abs(deltas[0]) <= 120) calOffset = deltas[0];
+    }
+
+    const calJson = conf.calendar ? JSON.stringify(conf.calendar) : '';
+    const iqJson = conf.iqamaCalendar ? JSON.stringify(conf.iqamaCalendar) : '';
+
+    const entry = {
+      slug,
+      name: String(conf.name || conf.label || slug),
+      uuid: conf.uuid || null,
+      lat: Number.isFinite(Number(conf.latitude)) && conf.latitude !== null && conf.latitude !== '' ? Number(conf.latitude) : null,
+      lon: Number.isFinite(Number(conf.longitude)) && conf.longitude !== null && conf.longitude !== '' ? Number(conf.longitude) : null,
+      dateKey: localDateKey(now),
+      fetchedAt: now.getTime(),
+      tzOffset: now.getTimezoneOffset(),
+      times,
+      jumua: toCleanHHMM(conf.jumua),
+      jumuaAsDuhr: conf.jumuaAsDuhr === true,
+      iqamaEnabled: conf.iqamaEnabled !== false,
+      iqamaDefault: Array.isArray(conf.iqama) ? conf.iqama : null,
+      iqamaCalendar: iqJson && iqJson.length <= 150000 ? conf.iqamaCalendar : null,
+      calendar: calJson && calJson.length <= 150000 ? conf.calendar : null,
+      calOffset
+    };
+    entry.iqama = resolveMawaqitIqama(entry, times, monthIdx, day);
+    return entry;
+  }
+
+  // أوقات اليوم من المدخل المحفوظ: حيّة (اليوم) ثم من التقويم المعاير ثم قديمة مع تنبيه
+  function mawaqitTimesForToday(entry, now) {
+    if (!entry || !entry.times) return null;
+    const todayKey = localDateKey(now);
+    if (entry.dateKey === todayKey) {
+      return { times: entry.times, iqama: entry.iqama || null, mode: 'live', dateKey: entry.dateKey };
+    }
+
+    const sameTz = entry.tzOffset === now.getTimezoneOffset();
+    const ageOk = now.getTime() - entry.fetchedAt < 8 * 24 * 60 * 60 * 1000;
+    if (entry.calendar && entry.calOffset !== null && entry.calOffset !== undefined && sameTz && ageOk) {
+      const cal = mapDayArrayToTimes(pickCalendarDay(entry.calendar, now.getMonth(), now.getDate()), null);
+      if (cal) {
+        const shifted = {};
+        PRAYERS_KEYS.forEach((k) => {
+          shifted[k] = shiftHHMM(cal[k], entry.calOffset);
+        });
+        return {
+          times: shifted,
+          iqama: resolveMawaqitIqama(entry, shifted, now.getMonth(), now.getDate()),
+          mode: 'calendar',
+          dateKey: todayKey
+        };
+      }
+    }
+
+    return { times: entry.times, iqama: entry.iqama || null, mode: 'stale', dateKey: entry.dateKey };
+  }
+
+  // ---------- التخزين المحلي لبيانات Mawaqit ----------
+  // نسخة في الذاكرة لما جُلب في هذه الجلسة: تمنع تكرار الجلب لو تعذّر الحفظ في localStorage
+  const mawaqitSessionEntries = {};
+
+  function loadMawaqitCache() {
+    const stored = App.storage.get(MAWAQIT_TIMES_KEY, {});
+    return Object.assign({}, stored && typeof stored === 'object' ? stored : {}, mawaqitSessionEntries);
+  }
+
+  function saveMawaqitEntry(entry) {
+    mawaqitSessionEntries[entry.slug] = entry;
+    const stored = App.storage.get(MAWAQIT_TIMES_KEY, {});
+    const all = stored && typeof stored === 'object' ? stored : {};
+    all[entry.slug] = entry;
+
+    const keep = new Set(getSelectedMosquesList().map((m) => m && m.mawaqit && m.mawaqit.slug).filter(Boolean));
+    keep.add(entry.slug);
+    const cutoff = Date.now() - 3 * 24 * 60 * 60 * 1000;
+    Object.keys(all).forEach((slug) => {
+      if (!keep.has(slug) && (!all[slug] || all[slug].fetchedAt < cutoff)) delete all[slug];
+    });
+    const slugs = Object.keys(all);
+    if (slugs.length > 12) {
+      slugs
+        .filter((s) => !keep.has(s))
+        .sort((a, b) => all[a].fetchedAt - all[b].fetchedAt)
+        .slice(0, slugs.length - 12)
+        .forEach((s) => delete all[s]);
+    }
+    App.storage.set(MAWAQIT_TIMES_KEY, all);
+  }
+
+  function mawaqitNeedsRefresh(slug) {
+    if (mawaqitInflight[slug]) return false;
+    const failed = mawaqitFailedAt[slug];
+    if (failed && Date.now() - failed < MAWAQIT_RETRY_MS) return false;
+    const entry = loadMawaqitCache()[slug];
+    if (!entry) return true;
+    if (entry.dateKey !== localDateKey(new Date())) return true;
+    return Date.now() - entry.fetchedAt > MAWAQIT_REFRESH_MS;
+  }
+
+  async function refreshMawaqitEntry(slug) {
+    if (mawaqitInflight[slug]) return mawaqitInflight[slug];
+
+    const job = (async () => {
+      const urls = [`${MAWAQIT_BASE}/en/${slug}`, `${MAWAQIT_BASE}/en/m/${slug}`];
+      let lastErr = null;
+      for (const url of urls) {
+        try {
+          const html = await mawaqitHttpGetText(url, 18000);
+          const conf = extractMawaqitConfData(html);
+          if (!conf) {
+            lastErr = new Error('لم يُعثر على بيانات الأوقات في صفحة المسجد');
+            continue;
+          }
+          const entry = buildMawaqitEntry(conf, slug, new Date());
+          if (!entry) {
+            lastErr = new Error('بيانات الأوقات غير مكتملة');
+            continue;
+          }
+          saveMawaqitEntry(entry);
+          delete mawaqitFailedAt[slug];
+          return entry;
+        } catch (e) {
+          lastErr = e;
+        }
+      }
+      mawaqitFailedAt[slug] = Date.now();
+      throw lastErr || new Error('تعذر جلب صفحة المسجد من Mawaqit');
+    })();
+
+    mawaqitInflight[slug] = job;
+    try {
+      return await job;
+    } finally {
+      delete mawaqitInflight[slug];
+    }
+  }
+
+  // يجلب في الخلفية أوقات المساجد المرتبطة (إن لزم) ثم يعيد الرسم مرة واحدة
+  function ensureMawaqitDataFor(mosques) {
+    const slugs = [
+      ...new Set((mosques || []).map((m) => m && m.mawaqit && m.mawaqit.slug).filter(Boolean))
+    ];
+    const todo = slugs.filter(mawaqitNeedsRefresh);
+    if (todo.length === 0) return;
+
+    Promise.allSettled(todo.map((s) => refreshMawaqitEntry(s))).then(() => {
+      renderSelectedMosquesEverywhere();
+      renderMosquesSelectionCards();
+      renderMawaqitSearchResults(mawaqitSearchResults);
+    });
+  }
+
+  // ---------- أوقات مسجد واحد (الرسمية من Mawaqit، أو تقريبية مع تنبيه صريح) ----------
+  function getMosqueTimesInfo(m) {
+    const slug = m && m.mawaqit && m.mawaqit.slug;
+    const approx = () => currentTimings || computeOfflinePrayerTimes(App.locationState.lat, App.locationState.lon);
+
+    if (!slug) {
+      return { source: 'calc', times: approx(), iqama: null };
+    }
+
+    const entry = loadMawaqitCache()[slug];
+    const today = entry ? mawaqitTimesForToday(entry, new Date()) : null;
+    if (today && today.times) {
+      let times = today.times;
+      let iqama = today.iqama;
+      if (isFridayToday() && entry.jumua && !entry.jumuaAsDuhr) {
+        times = { ...times, Dhuhr: entry.jumua };
+        if (iqama) {
+          iqama = { ...iqama };
+          delete iqama.Dhuhr;
+        }
+      }
+      return {
+        source: 'mawaqit',
+        mode: today.mode,
+        dateKey: today.dateKey,
+        officialName: entry.name || (m.mawaqit && m.mawaqit.name) || '',
+        times,
+        iqama
+      };
+    }
+
+    if (mawaqitFailedAt[slug] && !mawaqitInflight[slug]) {
+      return { source: 'calc-failed', times: approx(), iqama: null };
+    }
+    return { source: 'mawaqit-pending', times: null, iqama: null };
+  }
+
+  function mosqueSourceBadgeHtml(info) {
+    if (info.source === 'mawaqit') {
+      const official = info.officialName ? ` — ${escapeHtml(info.officialName)}` : '';
+      if (info.mode === 'live') {
+        return `<span class="mq-src ok">✓ أوقات المسجد الرسمية من Mawaqit.net${official}</span>`;
+      }
+      if (info.mode === 'calendar') {
+        return `<span class="mq-src ok">✓ Mawaqit (من التقويم المحفوظ بلا إنترنت)${official}</span>`;
+      }
+      return `<span class="mq-src warn">⚠ Mawaqit — آخر تحديث ${escapeHtml(info.dateKey)}${official}</span>`;
+    }
+    if (info.source === 'mawaqit-pending') {
+      return '<span class="mq-src pending">⏳ جاري جلب أوقات المسجد من Mawaqit…</span>';
+    }
+    if (info.source === 'calc-failed') {
+      return '<span class="mq-src warn">⚠ تعذر جلب Mawaqit — الأوقات تقريبية (حساب الموقع)</span>';
+    }
+    return '<span class="mq-src warn">≈ أوقات تقريبية (حساب الموقع) — المسجد غير مرتبط بـ Mawaqit</span>';
+  }
+
+  function nextPrayerKeyForTimes(times) {
+    if (!times) return null;
+    const now = new Date();
+    const nowSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+    for (const key of PRAYERS_KEYS) {
+      const mins = hhmmToMinutes(times[key]);
+      if (mins !== null && mins * 60 > nowSec) return key;
+    }
+    return 'Fajr';
+  }
+
+  // تمييز الصلاة القادمة لكل مسجد حسب أوقاته هو (لا حسب أوقات المستخدم)، وتجديد البطاقات عند تغيّر اليوم
+  function updateMosqueNextHighlights() {
+    const todayKey = localDateKey(new Date());
+    if (!mosqueViewsDayKey) mosqueViewsDayKey = todayKey;
+    if (todayKey !== mosqueViewsDayKey) {
+      mosqueViewsDayKey = todayKey;
+      renderSelectedMosquesEverywhere();
+      renderMosquesSelectionCards();
+      return;
+    }
+
+    document.querySelectorAll('[data-mq-times]').forEach((card) => {
+      let times = null;
+      try {
+        times = JSON.parse(card.getAttribute('data-mq-times') || 'null');
+      } catch (e) {
+        times = null;
+      }
+      const nextKey = nextPrayerKeyForTimes(times);
+      card.querySelectorAll('.mq-time[data-prayer]').forEach((el) => {
+        el.classList.toggle('mq-next', !!nextKey && el.dataset.prayer === nextKey);
+      });
+      card.querySelectorAll('.mosque-timing-chip[data-prayer]').forEach((el) => {
+        el.classList.toggle('active', !!nextKey && el.dataset.prayer === nextKey);
+      });
+    });
+  }
+
+  function mosqueMapsUrl(m) {
+    if (Number.isFinite(m.lat) && Number.isFinite(m.lon)) {
+      return `https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lon}`;
+    }
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${m.name || ''} ${m.street || ''}`.trim())}`;
+  }
+
+  function sameMosque(a, b) {
+    if (!a || !b) return false;
+    if (a.uid && a.uid === b.uid) return true;
+    const sa = a.mawaqit && a.mawaqit.slug;
+    const sb = b.mawaqit && b.mawaqit.slug;
+    return !!sa && sa === sb;
+  }
+
+  // ---------- مطابقة المساجد (OpenStreetMap) مع مساجد Mawaqit ----------
+  function mosqueNameTokens(name) {
+    const s = String(name || '')
+      .toLowerCase()
+      .replace(/ß/g, 'ss')
+      .replace(/ı/g, 'i')
+      .normalize('NFD')
+      .replace(/[̀-ًͯ-ٰٟ]/g, '')
+      .replace(/[^a-z0-9؀-ۿ]+/g, ' ');
+    return s.split(' ').filter((t) => t.length >= 2 && !MOSQUE_NAME_STOP_WORDS.has(t));
+  }
+
+  function countSharedNameTokens(aTokens, bTokens) {
+    return aTokens.filter((t) =>
+      bTokens.some(
+        (u) => u === t || (t.length >= 4 && u.length >= 4 && (u.startsWith(t) || t.startsWith(u)))
+      )
+    ).length;
+  }
+
+  function findBestMawaqitMatch(m, candidates, usedSlugs) {
+    if (!Number.isFinite(m.lat) || !Number.isFinite(m.lon)) return null;
+    const nameTokens = mosqueNameTokens(m.name);
+    let best = null;
+    let bestScore = -Infinity;
+
+    candidates.forEach((c) => {
+      if (usedSlugs.has(c.slug)) return;
+      if (!Number.isFinite(c.lat) || !Number.isFinite(c.lon)) return;
+      const d = App.haversineDistanceKm(m.lat, m.lon, c.lat, c.lon);
+      if (d > 1.5) return;
+      const shared = countSharedNameTokens(nameTokens, mosqueNameTokens(c.name));
+      const ok = d <= 0.12 || (d <= 0.6 && shared >= 1) || (d <= 1.5 && shared >= 2);
+      if (!ok) return;
+      const score = shared * 10 - d * 5;
+      if (score > bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    });
+
+    return best;
+  }
+
+  function normalizeMawaqitMapItem(it) {
+    if (!it || typeof it !== 'object') return null;
+    const slug = String(it.slug || '').trim();
+    if (!slug) return null;
+    const lat = Number(it.lat !== undefined ? it.lat : it.latitude);
+    const lon = Number(it.lng !== undefined ? it.lng : it.lon !== undefined ? it.lon : it.longitude);
+    return {
+      slug,
+      name: String(it.name || it.label || slug),
+      address: String(it.address || ''),
+      city: String(it.city || ''),
+      lat: Number.isFinite(lat) ? lat : null,
+      lon: Number.isFinite(lon) ? lon : null
+    };
+  }
+
+  async function getCountryCodeForLocation(lat, lon) {
+    const key = `${lat.toFixed(1)},${lon.toFixed(1)}`;
+    const cached = App.storage.get(MAWAQIT_COUNTRY_KEY, null);
+    if (cached && cached.key === key && /^[A-Z]{2}$/.test(cached.cc || '')) return cached.cc;
+
+    try {
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=3&addressdetails=1&accept-language=en&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`;
+      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (res.ok) {
+        const data = await res.json();
+        const cc = String((data && data.address && data.address.country_code) || '').toUpperCase();
+        if (/^[A-Z]{2}$/.test(cc)) {
+          App.storage.set(MAWAQIT_COUNTRY_KEY, { key, cc });
+          return cc;
+        }
+      }
+    } catch (e) {
+      // نستخدم آخر دولة معروفة
+    }
+
+    return cached && /^[A-Z]{2}$/.test(cached.cc || '') ? cached.cc : null;
+  }
+
+  async function loadMawaqitCountryList(cc) {
+    if (mawaqitCountryMemo && mawaqitCountryMemo.cc === cc) return mawaqitCountryMemo.list;
+    if (mawaqitCountryPromise && mawaqitCountryPromise.cc === cc) return mawaqitCountryPromise.promise;
+
+    const promise = (async () => {
+      const text = await mawaqitHttpGetText(`${MAWAQIT_BASE}/api/2.0/mosque/map/${cc}`, 30000);
+      const json = JSON.parse(text);
+      const arr = Array.isArray(json)
+        ? json
+        : Array.isArray(json && json.data)
+          ? json.data
+          : Array.isArray(json && json.mosques)
+            ? json.mosques
+            : [];
+      const list = arr.map(normalizeMawaqitMapItem).filter(Boolean);
+      if (list.length === 0) throw new Error('قائمة مساجد Mawaqit فارغة');
+      mawaqitCountryMemo = { cc, list };
+      return list;
+    })();
+
+    mawaqitCountryPromise = { cc, promise };
+    try {
+      return await promise;
+    } finally {
+      mawaqitCountryPromise = null;
+    }
+  }
+
+  // مساجد Mawaqit ضمن 60 كم حول المستخدم (مخزّنة محلياً لتعمل بلا إنترنت)
+  async function getMawaqitNearby(lat, lon) {
+    const cached = App.storage.get(MAWAQIT_NEAR_KEY, null);
+    const cachedOk =
+      cached &&
+      Array.isArray(cached.list) &&
+      Number.isFinite(cached.lat) &&
+      Number.isFinite(cached.lon) &&
+      App.haversineDistanceKm(cached.lat, cached.lon, lat, lon) < 3;
+
+    if (cachedOk && Date.now() - cached.ts < 7 * 24 * 60 * 60 * 1000) return cached.list;
+
+    try {
+      const cc = await getCountryCodeForLocation(lat, lon);
+      if (!cc) throw new Error('تعذر تحديد الدولة');
+      const all = await loadMawaqitCountryList(cc);
+      const near = all.filter(
+        (c) =>
+          Number.isFinite(c.lat) &&
+          Number.isFinite(c.lon) &&
+          App.haversineDistanceKm(lat, lon, c.lat, c.lon) <= MAWAQIT_NEAR_RADIUS_KM
+      );
+      App.storage.set(MAWAQIT_NEAR_KEY, { ts: Date.now(), lat, lon, cc, list: near });
+      return near;
+    } catch (e) {
+      return cachedOk ? cached.list : [];
+    }
+  }
+
+  function mosqueFromMawaqitItem(item, userLat, userLon) {
+    const hasCoords = Number.isFinite(item.lat) && Number.isFinite(item.lon);
+    return {
+      uid: `mw_${item.slug}`,
+      name: item.name || item.slug,
+      street: [item.address, item.city].filter(Boolean).join(' • '),
+      lat: hasCoords ? item.lat : null,
+      lon: hasCoords ? item.lon : null,
+      distKm: hasCoords ? App.haversineDistanceKm(userLat, userLon, item.lat, item.lon) : null,
+      direction: hasCoords
+        ? App.bearingToArabicDirection(App.bearingDegrees(userLat, userLon, item.lat, item.lon))
+        : '',
+      mawaqit: { slug: item.slug, name: item.name || '' }
+    };
+  }
+
+  // يدمج مساجد OSM مع مساجد Mawaqit: يربط المتطابقة ويضيف المسجّل منها في Mawaqit فقط
+  function mergeMosquesWithMawaqit(osmList, nearby, userLat, userLon) {
+    if (!nearby || nearby.length === 0) return osmList;
+
+    const used = new Set();
+    const merged = osmList.map((m) => {
+      const hit = findBestMawaqitMatch(m, nearby, used);
+      if (!hit) return m;
+      used.add(hit.slug);
+      return { ...m, mawaqit: { slug: hit.slug, name: hit.name } };
+    });
+
+    const mawaqitOnly = nearby
+      .filter((c) => !used.has(c.slug))
+      .map((c) => mosqueFromMawaqitItem(c, userLat, userLon))
+      .filter((m) => Number.isFinite(m.distKm) && m.distKm <= 30)
+      .sort((a, b) => a.distKm - b.distKm)
+      .slice(0, Math.max(0, 8 - merged.length));
+
+    return [...merged, ...mawaqitOnly].sort((a, b) => a.distKm - b.distKm);
+  }
+
+  // يربط المساجد المثبتة سابقاً (التي بلا ربط) بمساجد Mawaqit القريبة تلقائياً
+  function autoLinkSelectedMosques(nearby) {
+    const list = getSelectedMosquesList();
+    if (!list.length || !nearby || !nearby.length) return;
+
+    const used = new Set(list.map((m) => m && m.mawaqit && m.mawaqit.slug).filter(Boolean));
+    let changed = false;
+    const next = list.map((sel) => {
+      if (sel.mawaqit && sel.mawaqit.slug) return sel;
+      const hit = findBestMawaqitMatch(sel, nearby, used);
+      if (!hit) return sel;
+      used.add(hit.slug);
+      changed = true;
+      return { ...sel, mawaqit: { slug: hit.slug, name: hit.name } };
+    });
+
+    if (changed) {
+      selectedMosques = next.slice(0, 2);
+      App.storage.set('mihrab_selected_mosques_v5', selectedMosques);
+    }
+  }
+
+  // ---------- ربط يدوي: رابط أو معرّف صفحة المسجد ----------
+  function parseMawaqitSlug(input) {
+    const s = String(input || '').trim();
+    if (!s) return null;
+    let path = s;
+    const urlMatch = s.match(/mawaqit\.net\/([^?#\s]*)/i);
+    if (urlMatch) path = urlMatch[1];
+    const parts = path.split('/').filter(Boolean);
+
+    let slug = null;
+    const mIdx = parts.indexOf('m');
+    if (mIdx >= 0 && parts[mIdx + 1]) slug = parts[mIdx + 1];
+    else if (parts.length >= 2 && /^[a-z]{2}(?:-[a-z]{2})?$/i.test(parts[0])) slug = parts[1];
+    else if (parts.length === 1) slug = parts[0];
+
+    if (!slug) return null;
+    try {
+      slug = decodeURIComponent(slug);
+    } catch (e) {
+      return null;
+    }
+    return /^[A-Za-z0-9][A-Za-z0-9._-]{1,150}$/.test(slug) ? slug : null;
+  }
+
+  async function linkSelectedMosqueToMawaqit(uid, rawInput) {
+    const slug = parseMawaqitSlug(rawInput);
+    if (!slug) {
+      App.showToast('الصق رابط صفحة المسجد من mawaqit.net (مثال: mawaqit.net/en/m/اسم-المسجد)', 'warn');
+      return;
+    }
+
+    App.showToast('جاري التحقق من صفحة المسجد في Mawaqit...', 'info');
+    try {
+      const entry = await refreshMawaqitEntry(slug);
+      const link = { slug, name: entry.name || '', manual: true };
+
+      selectedMosques = getSelectedMosquesList()
+        .map((sel) => (sel.uid === uid ? { ...sel, mawaqit: link } : sel))
+        .slice(0, 2);
+      App.storage.set('mihrab_selected_mosques_v5', selectedMosques);
+      foundIslamicMosques = foundIslamicMosques.map((m) => (m.uid === uid ? { ...m, mawaqit: link } : m));
+
+      renderSelectedMosquesEverywhere();
+      renderMosquesSelectionCards();
+      App.showToast(`تم الربط بـ Mawaqit: ${entry.name || slug}`, 'success');
+    } catch (err) {
+      App.showToast('تعذر قراءة أوقات هذا المسجد من Mawaqit، تأكد من الرابط والاتصال', 'warn');
+    }
+  }
+
+  // ---------- بحث المساجد داخل Mawaqit (بالاسم أو برابط الصفحة) ----------
+  function searchMawaqitList(list, query, userLat, userLon) {
+    const qTokens = mosqueNameTokens(query);
+    const rawTokens = String(query || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .split(/[^a-z0-9؀-ۿ]+/)
+      .filter((t) => t.length >= 2);
+    const tokens = qTokens.length ? qTokens : rawTokens;
+    if (!tokens.length) return [];
+
+    return list
+      .map((c) => {
+        const hay = mosqueNameTokens(`${c.name} ${c.city} ${c.address}`).join(' ');
+        const hayRaw = `${c.name} ${c.city} ${c.address}`
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[̀-ͯ]/g, '');
+        const hit = tokens.every((t) => hay.includes(t) || hayRaw.includes(t));
+        const dist =
+          Number.isFinite(c.lat) && Number.isFinite(c.lon)
+            ? App.haversineDistanceKm(userLat, userLon, c.lat, c.lon)
+            : 99999;
+        return { c, hit, dist };
+      })
+      .filter((x) => x.hit)
+      .sort((a, b) => a.dist - b.dist)
+      .map((x) => x.c);
+  }
+
+  function ensureMawaqitSearchUi() {
+    ensureMosquePairStyles();
+    if (document.getElementById('mawaqitSearchCard')) return;
+    const view = document.getElementById('view-mosques');
+    if (!view) return;
+
+    const card = document.createElement('div');
+    card.id = 'mawaqitSearchCard';
+    card.className = 'card mq-search-card';
+    card.innerHTML = `
+      <span class="badge-emerald">Mawaqit.net</span>
+      <h3 class="card-title-gold">ابحث عن مسجدك في Mawaqit</h3>
+      <p class="small-muted">اكتب اسم المسجد أو مدينته (مثال: Mevlana Lippstadt) أو الصق رابط صفحة المسجد من mawaqit.net لعرض أوقاته الرسمية.</p>
+      <div class="mq-search-row">
+        <input id="mawaqitSearchInput" class="mq-search-input" type="search" dir="auto" autocomplete="off" placeholder="اسم المسجد أو رابط mawaqit.net" />
+        <button id="mawaqitSearchBtn" class="btn-royal-gold btn-sm" type="button">بحث</button>
+      </div>
+      <div id="mawaqitSearchStatus" class="small-muted mq-search-status"></div>
+      <div id="mawaqitSearchResults" class="mosques-result-list"></div>
+    `;
+
+    const header = view.querySelector('.mosques-header-card');
+    if (header) {
+      header.insertAdjacentElement('afterend', card);
+    } else {
+      view.insertBefore(card, view.firstChild);
+    }
+
+    const input = card.querySelector('#mawaqitSearchInput');
+    const btn = card.querySelector('#mawaqitSearchBtn');
+    if (btn) btn.addEventListener('click', runMawaqitSearch);
+    if (input) {
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          runMawaqitSearch();
+        }
+      });
+    }
+  }
+
+  async function runMawaqitSearch() {
+    const input = document.getElementById('mawaqitSearchInput');
+    const statusEl = document.getElementById('mawaqitSearchStatus');
+    const resultsEl = document.getElementById('mawaqitSearchResults');
+    if (!input || !statusEl || !resultsEl) return;
+
+    const q = input.value.trim();
+    if (!q) {
+      App.showToast('اكتب اسم المسجد أو الصق رابطه من mawaqit.net', 'info');
+      return;
+    }
+
+    const { lat, lon } = App.locationState;
+    mawaqitSearchResults = [];
+    resultsEl.innerHTML = '';
+    statusEl.textContent = 'جاري البحث في Mawaqit...';
+
+    try {
+      const looksLikeLink = /mawaqit\.net/i.test(q) || /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+){2,}$/.test(q);
+      if (looksLikeLink) {
+        const slug = parseMawaqitSlug(q);
+        if (!slug) throw new Error('رابط غير صالح');
+        const entry = await refreshMawaqitEntry(slug);
+        const hasCoords = Number.isFinite(entry.lat) && Number.isFinite(entry.lon);
+        const item = {
+          slug,
+          name: entry.name,
+          address: '',
+          city: '',
+          lat: hasCoords ? entry.lat : null,
+          lon: hasCoords ? entry.lon : null
+        };
+        statusEl.textContent = '';
+        renderMawaqitSearchResults([mosqueFromMawaqitItem(item, lat, lon)]);
+        return;
+      }
+
+      const cc = await getCountryCodeForLocation(lat, lon);
+      if (!cc) throw new Error('تعذر تحديد الدولة من موقعك');
+      const list = await loadMawaqitCountryList(cc);
+      const matches = searchMawaqitList(list, q, lat, lon).slice(0, 12);
+      if (matches.length === 0) {
+        statusEl.textContent =
+          'لا توجد نتائج لهذا الاسم. جرّب جزءاً أقصر من الاسم، أو افتح صفحة المسجد في mawaqit.net والصق رابطها هنا.';
+        return;
+      }
+      statusEl.textContent = '';
+      renderMawaqitSearchResults(matches.map((c) => mosqueFromMawaqitItem(c, lat, lon)));
+    } catch (err) {
+      statusEl.textContent =
+        'تعذر الاتصال بـ Mawaqit أو قراءة الصفحة. تحقق من الإنترنت، أو افتح صفحة المسجد في mawaqit.net والصق رابطها هنا.';
+    }
+  }
+
+  function renderMawaqitSearchResults(list) {
+    mawaqitSearchResults = Array.isArray(list) ? list : [];
+    const box = document.getElementById('mawaqitSearchResults');
+    if (!box) return;
+
+    const picked = getSelectedMosquesList();
+    box.innerHTML = '';
+
+    mawaqitSearchResults.forEach((m) => {
+      const isSelected = picked.some((sel) => sameMosque(sel, m));
+      const info = getMosqueTimesInfo(m);
+      const hasTimes = info.source === 'mawaqit' && info.times;
+
+      const strip = hasTimes
+        ? `<div class="mosque-timings-strip">${PRAYERS_KEYS.map(
+            (key) => `
+              <div class="mosque-timing-chip" data-prayer="${key}">
+                <span>${getPrayerDisplayName(key)}</span>
+                <strong>${escapeHtml(info.times[key])}</strong>
+                ${info.iqama && info.iqama[key] ? `<small class="mq-iq">إقامة ${escapeHtml(info.iqama[key])}</small>` : ''}
+              </div>`
+          ).join('')}</div>`
+        : '';
+
+      const dist = Number.isFinite(m.distKm)
+        ? `<span class="mosque-distance-badge">يبعد ${formatDistanceArabic(m.distKm)} • ${escapeHtml(m.direction)}</span>`
+        : '';
+
+      const card = document.createElement('article');
+      card.className = `mosque-card${isSelected ? ' selected-for-adhan' : ''}`;
+      if (hasTimes) card.setAttribute('data-mq-times', JSON.stringify(info.times));
+      card.innerHTML = `
+        <div class="mosque-rank-row">
+          <span class="mosque-rank-badge">Mawaqit.net</span>
+          ${dist}
+        </div>
+        <div>
+          <h3 class="mosque-name">${escapeHtml(m.name)}</h3>
+          <p class="mosque-address">${escapeHtml(m.street || m.mawaqit.slug)}</p>
+        </div>
+        ${hasTimes ? mosqueSourceBadgeHtml(info) : ''}
+        ${strip}
+        <div class="mosque-actions-row">
+          <button type="button" class="mosque-pin-btn ${isSelected ? 'pinned' : ''}">
+            ${isSelected ? '✓ مثبت في الرئيسية والأذان (إلغاء)' : '📌 تثبيت في الرئيسية والأذان'}
+          </button>
+          <a class="btn-royal-gold btn-sm" href="${escapeHtml(mosqueMapsUrl(m))}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">
+            🗺️ فتح الاتجاهات
+          </a>
+        </div>
+      `;
+
+      const pinBtn = card.querySelector('.mosque-pin-btn');
+      if (pinBtn) {
+        pinBtn.addEventListener('click', () => {
+          toggleMosqueSelection(m);
+          renderMawaqitSearchResults(mawaqitSearchResults);
+        });
+      }
+      box.appendChild(card);
+    });
+
+    updateMosqueNextHighlights();
+  }
+
+  function bindMosqueLinkForms(container) {
+    container.querySelectorAll('.mq-link-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const wrap = btn.closest('.mq-link');
+        const input = wrap ? wrap.querySelector('.mq-link-input') : null;
+        linkSelectedMosqueToMawaqit(btn.getAttribute('data-uid'), input ? input.value : '');
+      });
+    });
+  }
+
   function getSelectedMosquesList() {
     return Array.isArray(selectedMosques) ? selectedMosques : [];
   }
@@ -1586,7 +2640,7 @@
 
   function toggleMosqueSelection(mosque) {
     const current = [...getSelectedMosquesList()];
-    const idx = current.findIndex((item) => item.uid === mosque.uid);
+    const idx = current.findIndex((item) => sameMosque(item, mosque));
 
     if (idx >= 0) {
       current.splice(idx, 1);
@@ -1634,6 +2688,18 @@
       .mq-time.mq-next { background: rgba(212,175,55,0.22); outline: 1px solid rgba(212,175,55,0.7); color: #d4af37; }
       .mq-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
       .mq-nav { font-size: 0.76rem; text-decoration: none; color: #d4af37; border: 1px solid rgba(212,175,55,0.5); padding: 4px 12px; border-radius: 999px; }
+      .mq-src { display: inline-block; font-size: 0.7rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; margin: 0 0 8px; line-height: 1.7; }
+      .mq-src.ok { background: rgba(46,160,90,0.18); color: #5fd38d; }
+      .mq-src.warn { background: rgba(230,160,40,0.16); color: #f0b860; }
+      .mq-src.pending { background: rgba(255,255,255,0.08); opacity: 0.85; }
+      .mq-iq { display: block; font-size: 0.6rem; opacity: 0.8; white-space: nowrap; direction: rtl; }
+      .mq-link { margin-top: 8px; font-size: 0.74rem; }
+      .mq-link summary { cursor: pointer; color: #d4af37; }
+      .mq-link-row, .mq-search-row { display: flex; gap: 6px; margin-top: 6px; align-items: center; }
+      .mq-link-input, .mq-search-input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(212,175,55,0.4); background: rgba(255,255,255,0.06); color: inherit; font-size: 0.82rem; font-family: inherit; }
+      .mq-link-btn { padding: 7px 14px; border-radius: 10px; border: 1px solid rgba(212,175,55,0.6); background: rgba(212,175,55,0.18); color: #d4af37; font-weight: 800; font-family: inherit; cursor: pointer; }
+      .mq-link-hint { margin: 6px 0 0; font-size: 0.68rem; opacity: 0.7; }
+      .mq-search-status:empty { display: none; }
       @media (min-width: 760px) { .mq-pair { grid-template-columns: 1fr 1fr; } }
     `;
     document.head.appendChild(st);
@@ -1685,8 +2751,7 @@
     const picked = getSelectedMosquesList().slice(0, 2);
 
     const { lat, lon } = App.locationState;
-    const timings = currentTimings || computeOfflinePrayerTimes(lat, lon);
-    const nextInfo = getNextPrayerInfo();
+    ensureMawaqitDataFor(picked);
 
     const cards = [0, 1].map((idx) => {
       const m = picked[idx];
@@ -1701,37 +2766,58 @@
         `;
       }
 
-      const distKm = App.haversineDistanceKm(lat, lon, m.lat, m.lon);
-      const dir = App.bearingToArabicDirection(App.bearingDegrees(lat, lon, m.lat, m.lon));
-      const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lon}`;
+      const hasCoords = Number.isFinite(m.lat) && Number.isFinite(m.lon);
+      const distHtml = hasCoords
+        ? `<span class="mq-dist">${formatDistanceArabic(App.haversineDistanceKm(lat, lon, m.lat, m.lon))} • ${App.bearingToArabicDirection(App.bearingDegrees(lat, lon, m.lat, m.lon))}</span>`
+        : '';
+      const mapsUrl = mosqueMapsUrl(m);
+
+      // أوقات هذا المسجد نفسه (Mawaqit الرسمية) وليست أوقات موقع المستخدم
+      const info = getMosqueTimesInfo(m);
+      const nextKey = nextPrayerKeyForTimes(info.times);
 
       const timesHtml = PRAYERS_KEYS.map((key) => {
-        const isNext = nextInfo && nextInfo.key === key;
+        const t = info.times ? info.times[key] : null;
+        const iq = info.iqama && info.iqama[key] ? info.iqama[key] : null;
         return `
-          <div class="mq-time${isNext ? ' mq-next' : ''}" data-prayer="${key}">
+          <div class="mq-time${nextKey === key ? ' mq-next' : ''}" data-prayer="${key}">
             <span>${getPrayerDisplayName(key)}</span>
-            <strong>${escapeHtml(timings[key])}</strong>
+            <strong>${escapeHtml(t || '--:--')}</strong>
+            ${iq ? `<small class="mq-iq">إقامة ${escapeHtml(iq)}</small>` : ''}
           </div>
         `;
       }).join('');
 
+      const isLinked = !!(m.mawaqit && m.mawaqit.slug);
+      const timesAttr = info.times ? ` data-mq-times="${escapeHtml(JSON.stringify(info.times))}"` : '';
+
       return `
-        <div class="mq-card">
+        <div class="mq-card" data-mq-uid="${escapeHtml(m.uid)}"${timesAttr}>
           <div class="mq-top">
             <span class="mq-rank">${rankLabel}</span>
-            <span class="mq-dist">${formatDistanceArabic(distKm)} • ${dir}</span>
+            ${distHtml}
           </div>
           <h4 class="mq-name">${escapeHtml(m.name)}</h4>
           ${m.street ? `<p class="mq-addr">${escapeHtml(m.street)}</p>` : ''}
+          ${mosqueSourceBadgeHtml(info)}
           <div class="mq-times">${timesHtml}</div>
+          <details class="mq-link">
+            <summary>${isLinked ? '🔗 تغيير مسجد Mawaqit المرتبط' : '🔗 ربط يدوي بـ Mawaqit'}</summary>
+            <div class="mq-link-row">
+              <input class="mq-link-input" type="text" dir="ltr" autocomplete="off" placeholder="mawaqit.net/en/m/..." />
+              <button type="button" class="mq-link-btn" data-uid="${escapeHtml(m.uid)}">ربط</button>
+            </div>
+            <p class="mq-link-hint">افتح صفحة مسجدك في mawaqit.net وانسخ رابطها هنا لعرض أوقاته الرسمية.</p>
+          </details>
           <div class="mq-actions">
-            <a class="mq-nav" href="${mapsUrl}" target="_blank" rel="noopener noreferrer">🗺️ الاتجاهات</a>
+            <a class="mq-nav" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener noreferrer">🗺️ الاتجاهات</a>
           </div>
         </div>
       `;
     }).join('');
 
     container.innerHTML = `<div class="mq-pair">${cards}</div>`;
+    bindMosqueLinkForms(container);
   }
 
   // عرض كلا المسجدين المثبتين معاً في الواجهة الرئيسية وفي شاشة الأذان
@@ -1747,41 +2833,49 @@
     const resultEl = document.getElementById('mosquesResultList');
     if (!resultEl || foundIslamicMosques.length === 0) return;
 
-    const { lat, lon } = App.locationState;
-    const timings = currentTimings || computeOfflinePrayerTimes(lat, lon);
-    const nextInfo = getNextPrayerInfo();
     const picked = getSelectedMosquesList();
 
     resultEl.innerHTML = '';
+    ensureMawaqitDataFor(foundIslamicMosques.slice(0, 6));
 
     foundIslamicMosques.forEach((m, idx) => {
-      const isSelected = picked.some((item) => item.uid === m.uid);
+      const isSelected = picked.some((item) => sameMosque(item, m));
       const card = document.createElement('article');
       card.className = `mosque-card${isSelected ? ' selected-for-adhan' : ''}`;
 
+      // أوقات هذا المسجد نفسه (Mawaqit الرسمية) وليست أوقات موقع المستخدم
+      const info = getMosqueTimesInfo(m);
+      if (info.times) card.setAttribute('data-mq-times', JSON.stringify(info.times));
+      const nextKey = nextPrayerKeyForTimes(info.times);
+
       const timingsStrip = PRAYERS_KEYS.map((key) => {
-        const isNext = nextInfo && nextInfo.key === key;
+        const t = info.times ? info.times[key] : null;
+        const iq = info.iqama && info.iqama[key] ? info.iqama[key] : null;
         return `
-          <div class="mosque-timing-chip ${isNext ? 'active' : ''}">
+          <div class="mosque-timing-chip ${nextKey === key ? 'active' : ''}" data-prayer="${key}">
             <span>${getPrayerDisplayName(key)}</span>
-            <strong>${timings[key]}</strong>
+            <strong>${escapeHtml(t || '--:--')}</strong>
+            ${iq ? `<small class="mq-iq">إقامة ${escapeHtml(iq)}</small>` : ''}
           </div>
         `;
       }).join('');
 
-      const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lon}`;
+      const mapsUrl = mosqueMapsUrl(m);
+      const hasCoords = Number.isFinite(m.lat) && Number.isFinite(m.lon);
+      const addressText = m.street || (hasCoords ? `الإحداثيات: ${m.lat.toFixed(5)}, ${m.lon.toFixed(5)}` : '');
 
       card.innerHTML = `
         <div class="mosque-rank-row">
           <span class="mosque-rank-badge">مسجد إسلامي #${App.toArabicDigits(idx + 1)}</span>
-          <span class="mosque-distance-badge">يبعد ${formatDistanceArabic(m.distKm)} • ${m.direction}</span>
+          <span class="mosque-distance-badge">يبعد ${formatDistanceArabic(m.distKm)} • ${escapeHtml(m.direction)}</span>
         </div>
 
         <div>
-          <h3 class="mosque-name">${m.name}</h3>
-          <p class="mosque-address">${m.street || `الإحداثيات: ${m.lat.toFixed(5)}, ${m.lon.toFixed(5)}`}</p>
+          <h3 class="mosque-name">${escapeHtml(m.name)}</h3>
+          <p class="mosque-address">${escapeHtml(addressText)}</p>
         </div>
 
+        ${mosqueSourceBadgeHtml(info)}
         <div class="mosque-timings-strip">${timingsStrip}</div>
 
         <div class="mosque-actions-row">
@@ -1789,7 +2883,7 @@
             ${isSelected ? '✓ مثبت في الرئيسية والأذان (إلغاء)' : '📌 تثبيت في الرئيسية والأذان'}
           </button>
 
-          <a class="btn-royal-gold btn-sm" href="${mapsUrl}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">
+          <a class="btn-royal-gold btn-sm" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">
             🗺️ فتح الاتجاهات
           </a>
         </div>
@@ -1821,15 +2915,39 @@
     if (resultEl) resultEl.innerHTML = '';
 
     try {
-      let elements = await queryIslamicMosquesOverpass(lat, lon, 10000);
-      let mosques = parseTopFourIslamicMosques(elements, lat, lon);
+      let mosques = [];
+      let osmFailed = false;
 
-      if (mosques.length < 4) {
-        if (statusEl) {
-          statusEl.textContent = 'توسيع نطاق البحث إلى 30 كيلومتراً لجلب أقرب 4 مساجد إسلامية...';
-        }
-        elements = await queryIslamicMosquesOverpass(lat, lon, 30000);
+      try {
+        let elements = await queryIslamicMosquesOverpass(lat, lon, 10000);
         mosques = parseTopFourIslamicMosques(elements, lat, lon);
+
+        if (mosques.length < 4) {
+          if (statusEl) {
+            statusEl.textContent = 'توسيع نطاق البحث إلى 30 كيلومتراً لجلب أقرب 4 مساجد إسلامية...';
+          }
+          elements = await queryIslamicMosquesOverpass(lat, lon, 30000);
+          mosques = parseTopFourIslamicMosques(elements, lat, lon);
+        }
+      } catch (osmErr) {
+        // لا نوقف البحث: قد تنجح مساجد Mawaqit حتى لو تعذّر OpenStreetMap
+        osmFailed = true;
+      }
+
+      // ربط المساجد ببياناتها الرسمية في Mawaqit.net (أوقات كل مسجد على حدة)
+      if (statusEl) {
+        statusEl.textContent = 'جاري ربط المساجد ببيانات Mawaqit.net الرسمية...';
+      }
+      try {
+        const nearby = await getMawaqitNearby(lat, lon);
+        mosques = mergeMosquesWithMawaqit(mosques, nearby, lat, lon);
+        autoLinkSelectedMosques(nearby);
+      } catch (mqErr) {
+        // نُبقي قائمة OpenStreetMap كما هي
+      }
+
+      if (osmFailed && mosques.length === 0) {
+        throw new Error('تعذر جلب المساجد');
       }
 
       foundIslamicMosques = mosques;
@@ -1842,7 +2960,12 @@
       }
 
       if (selectedMosques === null) {
-        saveSelectedMosquesList(mosques.slice(0, 2));
+        // الاختيار التلقائي الأول: نفضّل المساجد المرتبطة بـ Mawaqit لأن أوقاتها رسمية
+        const autoPick = [
+          ...mosques.filter((m) => m.mawaqit && m.mawaqit.slug),
+          ...mosques.filter((m) => !(m.mawaqit && m.mawaqit.slug))
+        ].slice(0, 2);
+        saveSelectedMosquesList(autoPick);
       } else {
         updateSelectedMosquesCounter();
         renderSelectedMosquesEverywhere();
@@ -1905,23 +3028,209 @@
     return (heading + 360) % 360;
   }
 
+  // ---------- تحميل صور البانوراما بموثوقية ----------
+  // الأسباب المحتملة لعدم ظهور الصور سابقاً: تحميل ملفات ويكيميديا الأصلية كاملة الحجم (ثقيلة وقد تفشل في WebView)،
+  // وبلا أي تحقق من نجاح التحميل أو بديل عند الفشل. الآن: مصغّرات بأحجام قياسية ثم الأصل، مع تحقق فعلي،
+  // وشريط بانورامي متصل بلا فواصل، والمشهد المدمج يبقى ظاهراً كخلفية آمنة.
+  const PANORAMA_THUMB_WIDTHS = [1280, 960, 500];
+  const KAABA_THUMB_WIDTHS = [500, 330, 250];
+  const PANORAMA_LOAD_TIMEOUT_MS = 12000;
+  const panoramaResolvedMap = new Map();
+  const kaabaResolvedMap = new Map();
+  let panoramaApplyToken = 0;
+  let panoramaFailToastShown = false;
+
+  // روابط ويكيميديا الأصلية => مصغّرات بأحجام مسموحة ثم الرابط الأصلي كآخر محاولة
+  function buildWikimediaThumbCandidates(url, widths) {
+    const m = /^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/(?!thumb\/)([0-9a-f]\/[0-9a-f]{2})\/([^/?#]+)$/i.exec(url || '');
+    if (!m) return [url];
+    const dir = m[1];
+    const file = m[2];
+    return [
+      ...widths.map((w) => `https://upload.wikimedia.org/wikipedia/commons/thumb/${dir}/${file}/${w}px-${file}`),
+      url
+    ];
+  }
+
+  function loadImageProbe(url, timeoutMs) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      let done = false;
+      let timer = null;
+      const finish = (ok) => {
+        if (done) return;
+        done = true;
+        if (timer) clearTimeout(timer);
+        img.onload = null;
+        img.onerror = null;
+        resolve(ok);
+      };
+      timer = setTimeout(() => finish(false), timeoutMs);
+      img.onload = () => finish(img.naturalWidth > 0);
+      img.onerror = () => finish(false);
+      img.src = url;
+    });
+  }
+
+  // يرجع { blob, reachedServer }: reachedServer=false عند خطأ شبكة/CORS (فنجرّب تحميل الصورة مباشرة)
+  async function fetchImageBlob(url, timeoutMs) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { mode: 'cors', signal: controller.signal });
+      if (!res.ok) return { blob: null, reachedServer: true };
+      const blob = await res.blob();
+      const looksLikeImage = blob && blob.size > 0 && (!blob.type || blob.type.startsWith('image/'));
+      return { blob: looksLikeImage ? blob : null, reachedServer: true };
+    } catch (e) {
+      return { blob: null, reachedServer: false };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function readBlobFromPanoramaCache(url) {
+    if (!('caches' in window) || !url || !url.startsWith('http')) return null;
+    try {
+      const cache = await caches.open(PANORAMA_CACHE_NAME);
+      const match = await cache.match(url);
+      if (!match) return null;
+      const blob = await match.blob();
+      return blob && blob.size > 0 ? blob : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function putBlobInPanoramaCache(url, blob) {
+    if (!('caches' in window)) return;
+    try {
+      const cache = await caches.open(PANORAMA_CACHE_NAME);
+      await cache.put(url, new Response(blob, { headers: { 'Content-Type': blob.type || 'image/jpeg' } }));
+    } catch (e) {
+      // تجاهل: التخزين اختياري
+    }
+  }
+
+  // شريط بانورامي متصل: الصورة + نسخة معكوسة أفقياً فتتكرر بلا فاصل ظاهر أثناء دوران الهاتف
+  async function buildSeamlessPanoramaUrl(blob) {
+    try {
+      if (typeof createImageBitmap !== 'function') return null;
+      const bmp = await createImageBitmap(blob);
+      const H = 360;
+      const W = Math.max(1, Math.round(bmp.width * (H / bmp.height)));
+      if (W * 2 > 8000) {
+        if (bmp.close) bmp.close();
+        return null;
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = W * 2;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        if (bmp.close) bmp.close();
+        return null;
+      }
+      ctx.drawImage(bmp, 0, 0, W, H);
+      ctx.save();
+      ctx.translate(W * 2, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(bmp, 0, 0, W, H);
+      ctx.restore();
+      if (bmp.close) bmp.close();
+      const out = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+      return out ? URL.createObjectURL(out) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function resolvePanoramaBackgroundUrl(originalUrl) {
+    if (panoramaResolvedMap.has(originalUrl)) return panoramaResolvedMap.get(originalUrl);
+
+    const candidates = buildWikimediaThumbCandidates(originalUrl, PANORAMA_THUMB_WIDTHS);
+    for (const url of candidates) {
+      let blob = await readBlobFromPanoramaCache(url);
+      let reachedServer = true;
+
+      if (!blob) {
+        const fetched = await fetchImageBlob(url, PANORAMA_LOAD_TIMEOUT_MS);
+        blob = fetched.blob;
+        reachedServer = fetched.reachedServer;
+        if (blob) putBlobInPanoramaCache(url, blob);
+      }
+
+      if (blob) {
+        const seamless = await buildSeamlessPanoramaUrl(blob);
+        const finalUrl = seamless || URL.createObjectURL(blob);
+        panoramaResolvedMap.set(originalUrl, finalUrl);
+        return finalUrl;
+      }
+
+      // خطأ شبكة/CORS في fetch: نجرّب تحميل الصورة مباشرة كعنصر img (لا يحتاج CORS)
+      if (!reachedServer && (await loadImageProbe(url, PANORAMA_LOAD_TIMEOUT_MS))) {
+        panoramaResolvedMap.set(originalUrl, url);
+        return url;
+      }
+    }
+    return null;
+  }
+
+  async function applyKaabaCloseupImage(kaabaImg, kaabaUrl, token) {
+    if (!kaabaImg) return;
+    kaabaImg.classList.remove('hidden');
+
+    if (!kaabaUrl || !kaabaUrl.startsWith('http')) {
+      kaabaImg.src = kaabaUrl || OFFLINE_FALLBACK_KAABA_SVG;
+      return;
+    }
+
+    if (kaabaResolvedMap.has(kaabaUrl)) {
+      kaabaImg.src = kaabaResolvedMap.get(kaabaUrl);
+      return;
+    }
+
+    const candidates = buildWikimediaThumbCandidates(kaabaUrl, KAABA_THUMB_WIDTHS);
+    for (const url of candidates) {
+      const cached = await getCachedObjectUrl(PANORAMA_CACHE_NAME, url);
+      if (token !== panoramaApplyToken) return;
+      if (cached) {
+        kaabaResolvedMap.set(kaabaUrl, cached);
+        kaabaImg.src = cached;
+        return;
+      }
+    }
+
+    for (const url of candidates) {
+      const ok = await loadImageProbe(url, PANORAMA_LOAD_TIMEOUT_MS);
+      if (token !== panoramaApplyToken) return;
+      if (ok) {
+        kaabaResolvedMap.set(kaabaUrl, url);
+        kaabaImg.src = url;
+        cacheUrlInBackground(PANORAMA_CACHE_NAME, url);
+        return;
+      }
+    }
+
+    kaabaImg.src = OFFLINE_FALLBACK_KAABA_SVG;
+  }
+
   // تطبيق الصور الفوتوغرافية الحقيقية مع Cache API وصورة احتياطية دون تغيير زاوية البوصلة
   async function applyQiblaPanoramaPreset(presetKey) {
     selectedPanoramaKey = presetKey;
     App.storage.set('mihrab_qibla_panorama', presetKey);
+    const token = ++panoramaApplyToken;
 
     const bgLayer = document.getElementById('qiblaHorizonBgLayer');
     const kaabaImg = document.getElementById('qiblaKaabaCloseupImg');
     if (!bgLayer) return;
 
-    const cachedKaaba = await getCachedObjectUrl(PANORAMA_CACHE_NAME, PHOTO_KAABA_CLOSEUP);
-    if (kaabaImg) {
-      kaabaImg.src = presetKey === 'offline' ? OFFLINE_FALLBACK_KAABA_SVG : (cachedKaaba || PHOTO_KAABA_CLOSEUP);
-      kaabaImg.classList.remove('hidden');
-      if (!cachedKaaba && presetKey !== 'offline') {
-        cacheUrlInBackground(PANORAMA_CACHE_NAME, PHOTO_KAABA_CLOSEUP);
-      }
-    }
+    // صورة الكعبة القريبة: لمشهد "بدون إنترنت" تبقى الرسمة المدمجة، وغيره من المشهد أو الصورة الافتراضية
+    const kaabaTarget =
+      presetKey === 'offline'
+        ? OFFLINE_FALLBACK_KAABA_SVG
+        : (PANORAMA_PRESETS[presetKey] && PANORAMA_PRESETS[presetKey].kaabaUrl) || PHOTO_KAABA_CLOSEUP;
+    applyKaabaCloseupImage(kaabaImg, kaabaTarget, token);
 
     if (presetKey === 'custom') {
       const savedImg = await App.audioDB.getAudioUrl('qibla_panorama_img');
@@ -1934,23 +3243,27 @@
     }
 
     const preset = PANORAMA_PRESETS[presetKey] || PANORAMA_PRESETS.day;
-    if (preset.bgUrl.startsWith('http')) {
-      const cachedBg = await getCachedObjectUrl(PANORAMA_CACHE_NAME, preset.bgUrl);
-      if (cachedBg) {
-        bgLayer.style.backgroundImage = `url("${cachedBg}")`;
-      } else {
-        // عرض الصورة الحقيقية عبر الشبكة مع وضع الاحتياطية خلفها، وتخزينها في Cache API
-        bgLayer.style.backgroundImage = `url("${preset.bgUrl}"), url("${OFFLINE_FALLBACK_PANORAMA}")`;
-        cacheUrlInBackground(PANORAMA_CACHE_NAME, preset.bgUrl);
-      }
-
-      if (kaabaImg && preset.kaabaUrl && preset.kaabaUrl.startsWith('http')) {
-        const cachedPresetKaaba = await getCachedObjectUrl(PANORAMA_CACHE_NAME, preset.kaabaUrl);
-        kaabaImg.src = cachedPresetKaaba || preset.kaabaUrl;
-        if (!cachedPresetKaaba) cacheUrlInBackground(PANORAMA_CACHE_NAME, preset.kaabaUrl);
-      }
-    } else {
+    if (!preset.bgUrl.startsWith('http')) {
       bgLayer.style.backgroundImage = `url("${preset.bgUrl}")`;
+      return;
+    }
+
+    const known = panoramaResolvedMap.get(preset.bgUrl);
+    if (known) {
+      bgLayer.style.backgroundImage = `url("${known}")`;
+      return;
+    }
+
+    // المشهد المدمج يظهر فوراً كخلفية آمنة، ثم تُستبدل به الصورة الحقيقية بعد التأكد من تحميلها
+    bgLayer.style.backgroundImage = `url("${OFFLINE_FALLBACK_PANORAMA}")`;
+    const resolved = await resolvePanoramaBackgroundUrl(preset.bgUrl);
+    if (token !== panoramaApplyToken) return;
+
+    if (resolved) {
+      bgLayer.style.backgroundImage = `url("${resolved}")`;
+    } else if (!panoramaFailToastShown && App.getCurrentTab() === 'qibla') {
+      panoramaFailToastShown = true;
+      App.showToast('تعذر تحميل صورة البانوراما الآن، يُعرض المشهد المدمج. تحقق من الإنترنت ثم أعد فتح تبويب القبلة', 'warn');
     }
   }
 
@@ -1983,53 +3296,231 @@
     }
   }
 
+  // ---------- فتح قفل الصوت في Android WebView من أول لمسة ----------
+  // WebView يمنع play() التلقائي (مثل التكبير عند تطابق القبلة الذي يأتي من حدث مستشعر لا من لمسة).
+  // الحل: عند أول لمسة حقيقية نشغّل عنصر الصوت نفسه صامتاً لحظة ثم نوقفه، فيصبح مفتوحاً للتشغيل التلقائي لاحقاً.
+  let audioUnlocked = false;
+  let audioUnlockPromise = null;
+  let audioUnlockContext = null;
+  let silentWavUrl = null;
+  let takbirPendingPlay = false;
+  let takbirPendingAt = 0;
+  let takbirBlockedToastShown = false;
+  const AUDIO_UNLOCK_EVENTS = ['touchend', 'pointerup', 'click', 'keydown', 'mouseup'];
+
+  function getSilentWavUrl() {
+    if (silentWavUrl) return silentWavUrl;
+    const sampleCount = 800; // 0.1 ثانية صمت (8 بت، 8000 هرتز)
+    const buffer = new ArrayBuffer(44 + sampleCount);
+    const view = new DataView(buffer);
+    const writeText = (offset, text) => {
+      for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+    };
+    writeText(0, 'RIFF');
+    view.setUint32(4, 36 + sampleCount, true);
+    writeText(8, 'WAVE');
+    writeText(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, 8000, true);
+    view.setUint32(28, 8000, true);
+    view.setUint16(32, 1, true);
+    view.setUint16(34, 8, true);
+    writeText(36, 'data');
+    view.setUint32(40, sampleCount, true);
+    new Uint8Array(buffer, 44).fill(128);
+    silentWavUrl = URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+    return silentWavUrl;
+  }
+
+  function onAudioUnlockGesture() {
+    unlockAudioFromGesture();
+  }
+
+  function installAudioUnlockOnFirstGesture() {
+    AUDIO_UNLOCK_EVENTS.forEach((ev) => {
+      document.addEventListener(ev, onAudioUnlockGesture, { capture: true, passive: true });
+    });
+  }
+
+  function removeAudioUnlockListeners() {
+    AUDIO_UNLOCK_EVENTS.forEach((ev) => {
+      document.removeEventListener(ev, onAudioUnlockGesture, { capture: true });
+    });
+  }
+
+  function unlockAudioFromGesture() {
+    if (audioUnlocked || audioUnlockPromise) return audioUnlockPromise;
+
+    audioUnlockPromise = (async () => {
+      let ok = false;
+
+      // 1) تهيئة عنصر صوت التكبير نفسه (أول خطوة وبشكل متزامن داخل اللمسة)
+      if (takbirAudio.paused) {
+        const prevSrc = takbirAudio.src;
+        const prevMuted = takbirAudio.muted;
+        try {
+          takbirAudio.muted = true;
+          takbirAudio.src = getSilentWavUrl();
+          await takbirAudio.play();
+          takbirAudio.pause();
+          takbirAudio.currentTime = 0;
+          ok = true;
+        } catch (e) {
+          ok = false;
+        }
+        takbirAudio.muted = prevMuted;
+        if (prevSrc) {
+          takbirAudio.src = prevSrc;
+        } else {
+          takbirAudio.removeAttribute('src');
+        }
+      } else {
+        ok = true; // يعمل الآن فعلاً، أي أنه غير محجوب
+      }
+
+      // 2) تفعيل سياق Web Audio (يستفيد منه أي صوت لاحق)
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) {
+          if (!audioUnlockContext) audioUnlockContext = new Ctx();
+          if (audioUnlockContext.state === 'suspended') await audioUnlockContext.resume();
+          const src = audioUnlockContext.createBufferSource();
+          src.buffer = audioUnlockContext.createBuffer(1, 1, 22050);
+          src.connect(audioUnlockContext.destination);
+          src.start(0);
+        }
+      } catch (e) {
+        // تجاهل: عنصر الصوت هو الأساس
+      }
+
+      if (ok) {
+        audioUnlocked = true;
+        removeAudioUnlockListeners();
+        // تكبير كان محجوباً قبل اللمسة والهاتف ما زال قرب القبلة: شغّله الآن
+        if (takbirPendingPlay && takbirHysteresisLocked && Date.now() - takbirPendingAt < 20000) {
+          takbirPendingPlay = false;
+          playHumanTakbirSound(false);
+        }
+      }
+    })();
+
+    const current = audioUnlockPromise;
+    current.then(
+      () => {
+        if (audioUnlockPromise === current) audioUnlockPromise = null;
+      },
+      () => {
+        if (audioUnlockPromise === current) audioUnlockPromise = null;
+      }
+    );
+    return current;
+  }
+
+  function playAudioWithTimeout(audio, timeoutMs) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('play timeout')), timeoutMs);
+      const result = audio.play();
+      if (result && typeof result.then === 'function') {
+        result.then(
+          () => {
+            clearTimeout(timer);
+            resolve();
+          },
+          (err) => {
+            clearTimeout(timer);
+            reject(err);
+          }
+        );
+      } else {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+  }
+
+  // يرجع: 'ok' تم التشغيل، 'blocked' محجوب من WebView (يلزم لمسة)، 'failed' فشل المصدر فقط
+  async function tryPlayTakbirUrl(url, useCache) {
+    try {
+      const cached = useCache ? await getCachedObjectUrl(ADHAN_CACHE_NAME, url) : null;
+      takbirAudio.src = cached || url;
+      takbirAudio.currentTime = 0;
+      await playAudioWithTimeout(takbirAudio, 9000);
+      if (useCache && !cached) cacheUrlInBackground(ADHAN_CACHE_NAME, url);
+      return 'ok';
+    } catch (e) {
+      return e && e.name === 'NotAllowedError' ? 'blocked' : 'failed';
+    }
+  }
+
   // إعادة صوت التكبير البشري الحقيقي ("الله أكبر، الله أكبر") بدلاً من النغمة الإلكترونية
   async function playHumanTakbirSound(isManualTest = false) {
+    // إن كانت تهيئة القفل جارية في اللمسة نفسها ننتظر انتهاءها قبل التشغيل
+    if (audioUnlockPromise) {
+      try {
+        await audioUnlockPromise;
+      } catch (e) {
+        // تجاهل
+      }
+    }
+
     if (takbirStopTimeout) {
       clearTimeout(takbirStopTimeout);
       takbirStopTimeout = null;
     }
 
+    let blocked = false;
+
     if (takbirSourceMode === 'custom') {
       const custom = await App.audioDB.getAudioUrl('qibla_takbir');
       if (custom && custom.url) {
-        takbirAudio.src = custom.url;
-        takbirAudio.currentTime = 0;
-        try {
-          await takbirAudio.play();
-          return;
-        } catch (e) {
-          // الانتقال للتكبير البشري المدمج
-        }
+        const result = await tryPlayTakbirUrl(custom.url, false);
+        if (result === 'ok') return;
+        if (result === 'blocked') blocked = true;
+        // وإلا الانتقال للتكبير البشري المدمج
       }
     }
 
     const humanTakbirCandidates = [
       MUEZZIN_LIBRARY.makkah_mulla.url,
       MUEZZIN_LIBRARY.alafasy.url,
-      MUEZZIN_LIBRARY.madinah_bukhari.url,
+      MUEZZIN_LIBRARY.madinah_haram_1.url,
       MUEZZIN_LIBRARY.makkah_mulla.fallbackUrl
     ];
 
-    for (const url of humanTakbirCandidates) {
-      try {
-        const cached = await getCachedObjectUrl(ADHAN_CACHE_NAME, url);
-        takbirAudio.src = cached || url;
-        takbirAudio.currentTime = 0;
-        await takbirAudio.play();
-        if (!cached) cacheUrlInBackground(ADHAN_CACHE_NAME, url);
-
-        // إيقاف تلقائي مهذب بعد نطق التكبيرتين الأوليين ("الله أكبر، الله أكبر")
-        takbirStopTimeout = setTimeout(() => {
-          if (!takbirAudio.paused) {
-            takbirAudio.pause();
-            takbirAudio.currentTime = 0;
-          }
-        }, 6500);
-        return;
-      } catch (e) {
+    if (!blocked) {
+      for (const url of humanTakbirCandidates) {
+        const result = await tryPlayTakbirUrl(url, true);
+        if (result === 'ok') {
+          // إيقاف تلقائي مهذب بعد نطق التكبيرتين الأوليين ("الله أكبر، الله أكبر")
+          takbirStopTimeout = setTimeout(() => {
+            if (!takbirAudio.paused) {
+              takbirAudio.pause();
+              takbirAudio.currentTime = 0;
+            }
+          }, 6500);
+          return;
+        }
+        if (result === 'blocked') {
+          blocked = true;
+          break;
+        }
         // تجربة المصدر البشري التالي
       }
+    }
+
+    if (blocked) {
+      // الصوت ما زال مقفولاً: نعيد تفعيل مستمعي اللمس ونشغّل التكبير فور أول لمسة
+      audioUnlocked = false;
+      installAudioUnlockOnFirstGesture();
+      takbirPendingPlay = true;
+      takbirPendingAt = Date.now();
+      if (!takbirBlockedToastShown) {
+        takbirBlockedToastShown = true;
+        App.showToast('المس الشاشة مرة واحدة لتفعيل صوت التكبير، وسيعمل تلقائياً بعدها عند تطابق القبلة', 'info');
+      }
+      return;
     }
 
     // بديل صوتي بشري ناطق في حال انقطاع الشبكة وعدم التخزين المسبق
@@ -2372,11 +3863,13 @@
   }
 
   function initIbadahModule() {
+    installAudioUnlockOnFirstGesture();
     bindIbadahEvents();
     bindNativeNotificationListeners();
     fetchPrayerTimes().then(() => autoRescheduleAdhanIfNeeded(false));
     updateQiblaGeometry();
     updateSelectedMosquesCounter();
+    ensureMawaqitSearchUi();
     renderSelectedMosquesEverywhere();
     applyQiblaPanoramaPreset(selectedPanoramaKey);
     refreshTakbirCustomLabel();
