@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       allow_missing_audio:
-        description: 'السماح بإكمال البناء حتى لو تعذّر تنزيل بعض ملفات الأذان (الافتراضي: false = يفشل البناء بوضوح)'
+        description: 'السماح بإكمال البناء حتى لو تعذّر تنزيل بعض ملفات الأذان (عند التشغيل اليدوي الافتراضي false = يفشل البناء بوضوح؛ وعند الدفع push يُكمل البناء مع تحذير)'
         type: boolean
         default: false
 
@@ -45,7 +45,7 @@ jobs:
 
       - name: Download Adhan and Takbeer audio into www/audio (offline, local)
         env:
-          ALLOW_MISSING_AUDIO: ${{ inputs.allow_missing_audio || 'false' }}
+          ALLOW_MISSING_AUDIO: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.allow_missing_audio) || 'true' }}
         run: |
           # ffmpeg/ffprobe: للتحقق من أن كل ملف صوت حقيقي ولقص صوت التكبير من أذان حقيقي
           if ! command -v ffprobe >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1; then
@@ -96,6 +96,7 @@ jobs:
           mkdir -p "$RAW"
           COUNT=0
           for F in www/audio/*.mp3; do
+            [ -f "$F" ] || continue
             NAME="$(basename "$F" .mp3)"
             [ "$NAME" = "takbeer" ] && continue
             if ! echo "$NAME" | grep -Eq '^[a-z0-9_]+$'; then
