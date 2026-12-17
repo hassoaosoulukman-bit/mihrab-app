@@ -4,6 +4,11 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      allow_missing_audio:
+        description: 'السماح بإكمال البناء حتى لو تعذّر تنزيل بعض ملفات الأذان (الافتراضي: false = يفشل البناء بوضوح)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -38,6 +43,29 @@ jobs:
           npm ls @capacitor/app
           npm ls @capacitor/local-notifications
 
+      - name: Download Adhan and Takbeer audio into www/audio (offline, local)
+        env:
+          ALLOW_MISSING_AUDIO: ${{ inputs.allow_missing_audio || 'false' }}
+        run: |
+          # ffmpeg/ffprobe: للتحقق من أن كل ملف صوت حقيقي ولقص صوت التكبير من أذان حقيقي
+          if ! command -v ffprobe >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
+          # يقرأ المؤذنين الـ39 من MUEZZIN_LIBRARY في www/ibadah.js ويحفظ كل ملف باسم مفتاحه: www/audio/{المفتاح}.mp3
+          # + www/audio/takbeer.mp3 + www/audio/manifest.json (يقرؤها التطبيق ليشغّل الصوت محلياً بلا إنترنت)
+          node .github/scripts/fetch-audio.js
+          ls -la www/audio | head -60
+          du -sh www/audio
+
+      - name: Upload audio report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mihrab-Audio-Report
+          path: audio-report.json
+          if-no-files-found: ignore
+
       - name: Add Android and Sync
         run: |
           npx cap add android
@@ -62,61 +90,24 @@ jobs:
 
       - name: Bundle Adhan Notification Sounds (res/raw)
         run: |
+          # أصوات إشعارات الأذان الأصلية (تعمل والتطبيق مغلق): نفس الملفات المحلية التي نزّلتها الخطوة السابقة،
+          # بأسماء المفاتيح نفسها المعتمدة في MUEZZIN_LIBRARY و BUNDLED_NATIVE_SOUNDS (أحرف صغيرة وأرقام وشرطة سفلية فقط)
           RAW="android/app/src/main/res/raw"
           mkdir -p "$RAW"
-          UA="Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
-          OK_LIST=""
-          FAIL_LIST=""
-
-          # يقبل الملف فقط إن كان صوتاً حقيقياً (وليس صفحة خطأ HTML) وحجمه معقول
-          is_real_audio() {
-            local f="$1"
-            [ -s "$f" ] || return 1
-            [ "$(wc -c < "$f")" -ge 20000 ] || return 1
-            case "$(file -b --mime-type "$f")" in
-              audio/*|application/ogg) return 0 ;;
-              *) return 1 ;;
-            esac
-          }
-
-          # اسم_المورد = مفتاح MUEZZIN_LIBRARY في ibadah.js | الرابط الأساسي ثم الاحتياطي (لنفس المؤذن حصراً، لا بديل من مؤذن آخر)
-          # الروابط منسوخة حرفياً من ibadah.js
-          while IFS='|' read -r NAME URLS; do
-            [ -z "$NAME" ] && continue
-            OUT="$RAW/$NAME.mp3"
-            TMPF="$(mktemp)"
-            GOT=0
-            for URL in $URLS; do
-              rm -f "$TMPF"
-              curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 180 -A "$UA" -o "$TMPF" "$URL" || true
-              if is_real_audio "$TMPF"; then
-                mv "$TMPF" "$OUT"
-                echo "OK    $NAME  <-  $URL  ($(wc -c < "$OUT") bytes)"
-                GOT=1
-                break
-              fi
-            done
-            rm -f "$TMPF"
-            if [ "$GOT" = "1" ]; then
-              OK_LIST="$OK_LIST $NAME"
-            else
-              echo "::warning::تعذر تنزيل صوت $NAME — سيُستخدم صوت الإشعار الافتراضي لهذا المؤذن"
-              FAIL_LIST="$FAIL_LIST $NAME"
+          COUNT=0
+          for F in www/audio/*.mp3; do
+            NAME="$(basename "$F" .mp3)"
+            [ "$NAME" = "takbeer" ] && continue
+            if ! echo "$NAME" | grep -Eq '^[a-z0-9_]+$'; then
+              echo "::error::اسم مورد غير صالح في Android: $NAME"
+              exit 1
             fi
-          done <<'EOF'
-          makkah_mulla|https://cdn.aladhan.com/audio/adhans/a1.mp3 https://www.islamcan.com/audio/adhan/azan1.mp3
-          madinah_bukhari|https://cdn.aladhan.com/audio/adhans/a2.mp3 https://www.islamcan.com/audio/adhan/azan2.mp3
-          alaqsa|https://cdn.aladhan.com/audio/adhans/a3.mp3 https://www.islamcan.com/audio/adhan/azan3.mp3
-          alafasy|https://cdn.aladhan.com/audio/adhans/a4.mp3 https://www.islamcan.com/audio/adhan/azan4.mp3
-          fajr_madinah|https://cdn.aladhan.com/audio/adhans/a7.mp3 https://www.islamcan.com/audio/adhan/azan9.mp3
-          zahrani_makkah|https://cdn.aladhan.com/audio/adhans/a9.mp3 https://www.islamcan.com/audio/adhan/azan1.mp3
-          turkish_istanbul|https://cdn.aladhan.com/audio/adhans/a11.mp3 https://www.islamcan.com/audio/adhan/azan11.mp3
-          EOF
-
+            cp "$F" "$RAW/$NAME.mp3"
+            COUNT=$((COUNT + 1))
+          done
           {
             echo "### أصوات الأذان في res/raw"
-            echo "- نجح:${OK_LIST:- لا شيء}"
-            echo "- فشل:${FAIL_LIST:- لا شيء}"
+            echo "- عدد الملفات المنسوخة: $COUNT"
           } >> "$GITHUB_STEP_SUMMARY"
           ls -la "$RAW"
 
