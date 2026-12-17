@@ -223,6 +223,41 @@
 
   let RECITERS_LIST = [...EVERYAYAH_RECITERS];
 
+  // ==================== القراء المضافون من المكتبة العالمية (قائمة دائمة، بيانات صغيرة فقط بلا أي ملفات صوتية) ====================
+  const CUSTOM_RECITERS_KEY = 'mihrab_custom_reciters_v1';
+
+  function readCustomReciters() {
+    const saved = App.storage.get(CUSTOM_RECITERS_KEY, []);
+    if (!Array.isArray(saved)) return [];
+    return saved.filter(
+      (r) => r && typeof r.id === 'string' && typeof r.name === 'string' && r.source === 'mp3quran' && r.server
+    );
+  }
+
+  function writeCustomReciters(list) {
+    App.storage.set(CUSTOM_RECITERS_KEY, list);
+  }
+
+  // يضيف القراء المحفوظين إلى RECITERS_LIST إن لم يكونوا موجودين فيها (بعد أي استبدال للقائمة)
+  function mergeCustomRecitersIntoList() {
+    const present = new Set(RECITERS_LIST.map((r) => r.id));
+    readCustomReciters().forEach((r) => {
+      if (present.has(r.id)) return;
+      present.add(r.id);
+      RECITERS_LIST.push({
+        id: r.id,
+        name: r.name,
+        source: 'mp3quran',
+        folder: '',
+        server: r.server,
+        surahList: r.surahList || '',
+        customOnly: true
+      });
+    });
+  }
+
+  mergeCustomRecitersIntoList();
+
   const DAILY_AYAH_POOL = [
     '2:152', '2:186', '2:255', '2:286', '3:8', '3:139', '3:159', '3:173',
     '3:200', '5:2', '6:54', '7:56', '7:156', '8:46', '9:40', '9:51',
@@ -261,6 +296,13 @@
   let currentQuranSrc = '';
   let reciterSwitchToken = 0;
 
+  // مزامنة التظليل للقراء الذين لهم ملف واحد لكامل السورة (mp3quran)
+  let pendingFullSurahAyahIndex = -1;
+  let fullSurahTimingTable = null; // { surah, reciterId, bounds: [ثوانٍ لبداية كل آية] } من توقيتات الآيات الرسمية
+  let fullSurahEstimateCache = null; // { key, bounds } تقدير بنسبة طول الحروف عند غياب التوقيتات
+  const ayahTimingFetchCache = new Map();
+  let ayahTimingRequestKey = '';
+
   let barsHideTimer = null;
   let barsVisible = false;
   let hudHideTimer = null;
@@ -293,6 +335,7 @@
     const cachedFull = App.storage.get('mihrab_unlimited_reciters_v5', null);
     if (Array.isArray(cachedFull) && cachedFull.length > 60) {
       RECITERS_LIST = cachedFull;
+      mergeCustomRecitersIntoList();
       populateFullRecitersSelect();
     }
 
@@ -373,6 +416,7 @@
       } catch (e) {
         // تجاهل في حال تجاوز سعة التخزين المحلي
       }
+      mergeCustomRecitersIntoList();
       populateFullRecitersSelect();
       const searchInput = document.getElementById('reciterSearchInput');
       if (searchInput && searchInput.value.trim()) {
@@ -1797,6 +1841,20 @@
 
     activeAyahIndex = index;
     pendingSeekTime = Number(startSecond) || 0;
+    pendingFullSurahAyahIndex = -1;
+
+    // تلاوة كاملة للسورة: عند اختيار آية معيّنة نقفز إلى بدايتها بدل البدء من أول السورة
+    const isSameFullSource = ayah.isFullSurahAudio && currentQuranSrc === ayah.audio;
+    let fullSurahJumpNow = -1;
+    if (ayah.isFullSurahAudio && pendingSeekTime === 0 && index > 0) {
+      if (isSameFullSource && Number.isFinite(quranAudio.duration) && quranAudio.duration > 0 && quranAudio.readyState >= 1) {
+        fullSurahJumpNow = getFullSurahAyahStartSecond(index, quranAudio.duration);
+      } else {
+        pendingFullSurahAyahIndex = index;
+      }
+    } else if (ayah.isFullSurahAudio && pendingSeekTime === 0 && index === 0 && isSameFullSource && quranAudio.readyState >= 1) {
+      fullSurahJumpNow = 0;
+    }
 
     const targetPageIdx = findPageIndexForAyah(index);
     if (targetPageIdx !== currentPageIndex) {
@@ -1815,6 +1873,12 @@
     if (currentQuranSrc !== ayah.audio) {
       quranAudio.src = ayah.audio;
       currentQuranSrc = ayah.audio;
+    }
+
+    if (fullSurahJumpNow >= 0) {
+      try {
+        quranAudio.currentTime = Math.min(fullSurahJumpNow, Math.max(0, (quranAudio.duration || fullSurahJumpNow) - 0.3));
+      } catch (e) { /* تجاهل */ }
     }
 
     try {
@@ -1839,6 +1903,181 @@
     }
   }
 
+  // ==================== مزامنة التظليل والتمرير مع التلاوة الكاملة للسورة (القراء الجدد) ====================
+  // القراء القدامى (everyayah) لكل آية ملف مستقل فتتغير الآية المظلّلة عند انتهاء ملفها.
+  // القراء الجدد (mp3quran) لهم ملف واحد للسورة كلها، فنحدد الآية الحالية من زمن التشغيل:
+  //   1) توقيتات الآيات الرسمية من mp3quran إن توفرت وصحّت (دقيقة)
+  //   2) وإلا تقدير بنسبة طول حروف كل آية (تقريبي)
+  function getMp3QuranReciterNumericId(reciterId) {
+    const m = String(reciterId || '').match(/^mp3q\.(\d+)_/);
+    return m ? m[1] : '';
+  }
+
+  function buildEstimatedAyahBounds(duration) {
+    const key = `${currentSurahNum}|${currentReciterId}|${Math.round(duration)}|${currentAyahs.length}`;
+    if (fullSurahEstimateCache && fullSurahEstimateCache.key === key) {
+      return fullSurahEstimateCache.bounds;
+    }
+
+    const hasBasmalaIntro = currentSurahNum !== 1 && currentSurahNum !== 9;
+    const introSec = hasBasmalaIntro ? Math.min(6, duration * 0.04) : 0;
+    const outroSec = Math.min(4, duration * 0.01);
+    const content = Math.max(1, duration - introSec - outroSec);
+
+    const weights = currentAyahs.map((a) => Math.max(1, stripArabicMarksForLength(a.text).replace(/\s/g, '').length) + 6);
+    const total = weights.reduce((s, w) => s + w, 0) || 1;
+
+    const bounds = [];
+    let acc = 0;
+    for (let i = 0; i < weights.length; i++) {
+      bounds.push(i === 0 ? 0 : introSec + (acc / total) * content);
+      acc += weights[i];
+    }
+
+    fullSurahEstimateCache = { key, bounds };
+    return bounds;
+  }
+
+  function getFullSurahBounds(duration) {
+    if (
+      fullSurahTimingTable &&
+      fullSurahTimingTable.surah === currentSurahNum &&
+      fullSurahTimingTable.reciterId === currentReciterId &&
+      fullSurahTimingTable.bounds.length === currentAyahs.length
+    ) {
+      return fullSurahTimingTable.bounds;
+    }
+    return buildEstimatedAyahBounds(duration);
+  }
+
+  function computeFullSurahAyahIndex(currentTime, duration) {
+    const bounds = getFullSurahBounds(duration);
+    let idx = 0;
+    for (let i = 0; i < bounds.length; i++) {
+      if (currentTime + 0.05 >= bounds[i]) idx = i;
+      else break;
+    }
+    return idx;
+  }
+
+  function getFullSurahAyahStartSecond(ayahIndex, duration) {
+    const bounds = getFullSurahBounds(duration);
+    const start = bounds[ayahIndex];
+    return Number.isFinite(start) ? Math.max(0, start) : 0;
+  }
+
+  // يحوّل ردّ توقيتات mp3quran إلى بداية كل آية بالثواني؛ يرفض أي بيانات لا تنطبق على مدة الملف الفعلي
+  function parseAyahTimingPayload(json, totalAyahs, duration) {
+    const rows = Array.isArray(json) ? json : Array.isArray(json && json.ayat_timing) ? json.ayat_timing : null;
+    if (!rows || rows.length === 0) return null;
+
+    const startMap = new Map();
+    let maxEnd = 0;
+    rows.forEach((row) => {
+      if (!row) return;
+      const ayah = Number(row.ayah);
+      const st = Number(row.start_time);
+      const en = Number(row.end_time);
+      if (!Number.isFinite(ayah) || !Number.isFinite(st) || !Number.isFinite(en)) return;
+      if (ayah >= 1 && ayah <= totalAyahs) startMap.set(ayah, st);
+      if (en > maxEnd) maxEnd = en;
+    });
+    if (startMap.size !== totalAyahs || maxEnd <= 0) return null;
+
+    // الوحدة: ملّي ثانية أم ثوانٍ؟
+    const divisor = maxEnd / duration > 20 ? 1000 : 1;
+    const lastEndSec = maxEnd / divisor;
+    if (lastEndSec < duration * 0.8 || lastEndSec > duration * 1.12) return null;
+
+    const bounds = [];
+    let prev = -1;
+    for (let a = 1; a <= totalAyahs; a++) {
+      const sec = startMap.get(a) / divisor;
+      if (sec < prev) return null;
+      prev = sec;
+      bounds.push(a === 1 ? 0 : sec);
+    }
+    return bounds;
+  }
+
+  async function ensureFullSurahTimings() {
+    const active = currentAyahs[Math.max(0, activeAyahIndex)];
+    if (!active || !active.isFullSurahAudio) return;
+    const reciter = getReciterObj(currentReciterId);
+    if (!reciter || reciter.source !== 'mp3quran') return;
+    const numericId = getMp3QuranReciterNumericId(reciter.id);
+    const duration = quranAudio.duration;
+    if (!numericId || !Number.isFinite(duration) || duration <= 0) return;
+
+    const surah = currentSurahNum;
+    const reciterId = currentReciterId;
+    const totalAyahs = currentAyahs.length;
+    if (
+      fullSurahTimingTable &&
+      fullSurahTimingTable.surah === surah &&
+      fullSurahTimingTable.reciterId === reciterId &&
+      fullSurahTimingTable.bounds.length === totalAyahs
+    ) {
+      return;
+    }
+
+    const cacheKey = `${numericId}|${surah}|${Math.round(duration)}`;
+    if (ayahTimingRequestKey === cacheKey) return;
+    ayahTimingRequestKey = cacheKey;
+
+    let bounds = ayahTimingFetchCache.get(cacheKey);
+    if (bounds === undefined) {
+      bounds = null;
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10000);
+        try {
+          const res = await fetch(
+            `https://mp3quran.net/api/v3/ayat_timing?surah=${surah}&read=${encodeURIComponent(numericId)}`,
+            { signal: controller.signal }
+          );
+          if (res.ok) {
+            const json = await res.json();
+            bounds = parseAyahTimingPayload(json, totalAyahs, duration);
+          }
+        } finally {
+          clearTimeout(timer);
+        }
+        ayahTimingFetchCache.set(cacheKey, bounds);
+      } catch (e) {
+        // خطأ شبكة مؤقت: لا نخزّن نتيجة سلبية، ونبقى على التقدير حالياً
+        ayahTimingRequestKey = '';
+        return;
+      }
+    }
+
+    if (!bounds) return;
+    if (surah !== currentSurahNum || reciterId !== currentReciterId || totalAyahs !== currentAyahs.length) return;
+    fullSurahTimingTable = { surah, reciterId, bounds };
+    syncFullSurahHighlight();
+  }
+
+  // يحدّث الآية المظلّلة والتمرير حسب زمن التشغيل الحالي (للتلاوة الكاملة فقط)
+  function syncFullSurahHighlight() {
+    if (tafsirOpen) return;
+    const current = currentAyahs[activeAyahIndex];
+    if (!current || !current.isFullSurahAudio) return;
+
+    const duration = quranAudio.duration;
+    if (!Number.isFinite(duration) || duration <= 0) return;
+
+    const idx = computeFullSurahAyahIndex(quranAudio.currentTime || 0, duration);
+    if (idx === activeAyahIndex || !currentAyahs[idx]) return;
+
+    activeAyahIndex = idx;
+    if (!isReadingSurahMode) return;
+    const pageIdx = findPageIndexForAyah(idx);
+    if (pageIdx !== currentPageIndex) {
+      renderMushafPage(pageIdx, true);
+    }
+    highlightActiveAyahOnPage(idx, true);
+  }
+
   function setupQuranAudioEvents() {
     quranAudio.addEventListener('loadedmetadata', () => {
       const durEl = document.getElementById('playerDuration');
@@ -1848,6 +2087,17 @@
         quranAudio.currentTime = Math.min(pendingSeekTime, Math.max(0, quranAudio.duration - 0.3));
         pendingSeekTime = 0;
         pendingApproxFraction = null;
+        pendingFullSurahAyahIndex = -1;
+      } else if (
+        pendingFullSurahAyahIndex > 0 &&
+        Number.isFinite(quranAudio.duration) &&
+        quranAudio.duration > 0
+      ) {
+        // قفزة لبداية الآية المطلوبة في التلاوة الكاملة (بالتوقيتات الرسمية إن توفرت وإلا بالتقدير)
+        const jumpTo = getFullSurahAyahStartSecond(pendingFullSurahAyahIndex, quranAudio.duration);
+        pendingFullSurahAyahIndex = -1;
+        pendingApproxFraction = null;
+        quranAudio.currentTime = Math.min(jumpTo, Math.max(0, quranAudio.duration - 0.3));
       } else if (
         pendingApproxFraction !== null &&
         Number.isFinite(quranAudio.duration) &&
@@ -1860,6 +2110,8 @@
           Math.max(0, quranAudio.duration - 0.3)
         );
       }
+
+      ensureFullSurahTimings();
     });
 
     quranAudio.addEventListener('timeupdate', () => {
@@ -1875,6 +2127,8 @@
       if (seekBar && dur > 0) {
         seekBar.value = String((cur / dur) * 100);
       }
+
+      syncFullSurahHighlight();
 
       const now = Date.now();
       if (now - lastProgressSaveTime >= 1000) {
@@ -2100,13 +2354,23 @@
     return matches;
   }
 
+  function escapeReciterHtml(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
   function populateFullRecitersSelect() {
     const sel = document.getElementById('reciterSelect');
     if (!sel) return;
     if (!RECITERS_LIST.some((r) => r.id === currentReciterId)) {
       currentReciterId = RECITERS_LIST[0].id;
     }
-    sel.innerHTML = RECITERS_LIST.map((r) => `<option value="${r.id}">${r.name}</option>`).join('');
+    sel.innerHTML = RECITERS_LIST.map(
+      (r) => `<option value="${escapeReciterHtml(r.id)}">${escapeReciterHtml(r.name)}</option>`
+    ).join('');
     sel.value = currentReciterId;
 
     const label = document.querySelector('label[for="reciterSelect"]');
@@ -2798,6 +3062,256 @@
     window.addEventListener('pagehide', () => persistResumeState(false));
   }
 
+  // ==================== إضافة قارئ من المكتبة العالمية (MP3Quran) — بحث حي بلا تنزيل أي ملف ====================
+  let globalCatalog = null; // في الذاكرة فقط، لا يُحفظ على الجهاز
+  let globalCatalogPromise = null;
+  let globalPanelStylesInjected = false;
+
+  function injectGlobalReciterStyles() {
+    if (globalPanelStylesInjected) return;
+    globalPanelStylesInjected = true;
+    const st = document.createElement('style');
+    st.id = 'globalReciterStyles';
+    st.textContent = `
+      .global-reciter-open-btn{width:100%;margin:10px 0 4px;padding:12px 14px;border-radius:14px;border:1px solid var(--border-gold, rgba(212,175,55,.5));background:var(--bg-elevated, rgba(255,255,255,.06));color:var(--gold-primary, #d4af37);font:inherit;font-weight:700;cursor:pointer;text-align:center}
+      .global-reciter-panel{margin:8px 0 6px;padding:10px;border-radius:14px;border:1px solid var(--border-gold, rgba(212,175,55,.5));background:var(--bg-card-solid, #14202b)}
+      .global-reciter-panel.hidden{display:none}
+      .global-reciter-status{margin:8px 2px;font-size:.85rem;color:var(--text-muted, #9aa7b2)}
+      .global-reciter-results{max-height:320px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;-webkit-overflow-scrolling:touch}
+      .global-reciter-row{padding:10px;border-radius:12px;border:1px solid var(--border-gold, rgba(212,175,55,.35));background:var(--bg-elevated, rgba(255,255,255,.05))}
+      .global-reciter-name{color:var(--text-main, #fff);font-weight:700;font-size:.95rem}
+      .global-reciter-meta{color:var(--text-muted, #9aa7b2);font-size:.8rem;margin-top:2px}
+      .global-reciter-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+      .global-reciter-actions button{padding:7px 12px;border-radius:10px;border:1px solid var(--border-gold, rgba(212,175,55,.5));background:transparent;color:var(--gold-primary, #d4af37);font:inherit;font-size:.85rem;cursor:pointer}
+      .global-reciter-actions button.added{opacity:.75;cursor:default}
+    `;
+    document.head.appendChild(st);
+  }
+
+  function fetchGlobalCatalog() {
+    if (globalCatalog) return Promise.resolve(globalCatalog);
+    if (globalCatalogPromise) return globalCatalogPromise;
+
+    globalCatalogPromise = (async () => {
+      let json = null;
+      try {
+        const res = await fetch(MP3QURAN_API);
+        if (res.ok) json = await res.json();
+      } catch (e) {
+        json = null;
+      }
+      if (!json && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp) {
+        try {
+          const res = await window.Capacitor.Plugins.CapacitorHttp.get({ url: MP3QURAN_API });
+          json = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+        } catch (e) {
+          json = null;
+        }
+      }
+      if (!json || !Array.isArray(json.reciters)) {
+        globalCatalogPromise = null;
+        throw new Error('catalog');
+      }
+
+      const rows = [];
+      json.reciters.forEach((rec) => {
+        if (!rec || !Array.isArray(rec.moshaf)) return;
+        rec.moshaf.forEach((m) => {
+          if (!m || !m.server) return;
+          const surahSet = parseMp3QuranSurahList(m.surah_list);
+          rows.push({
+            id: `mp3q.${rec.id}_${m.id}`,
+            reciterName: String(rec.name || ''),
+            moshafName: String(m.name || ''),
+            server: m.server.endsWith('/') ? m.server : `${m.server}/`,
+            surahList: m.surah_list || '',
+            surahCount: surahSet ? surahSet.size : Number(m.surah_total) || 0,
+            norm: App.normalizeArabic(`${rec.name || ''} ${m.name || ''}`)
+          });
+        });
+      });
+      globalCatalog = rows;
+      return rows;
+    })();
+    return globalCatalogPromise;
+  }
+
+  function isReciterInCustomList(id) {
+    return readCustomReciters().some((r) => r.id === id);
+  }
+
+  function addGlobalReciterToPermanentList(row) {
+    const list = readCustomReciters();
+    if (!list.some((r) => r.id === row.id)) {
+      list.push({
+        id: row.id,
+        name: row.moshafName ? `${row.reciterName} (${row.moshafName})` : row.reciterName,
+        source: 'mp3quran',
+        folder: '',
+        server: row.server,
+        surahList: row.surahList
+      });
+      writeCustomReciters(list);
+    }
+    mergeCustomRecitersIntoList();
+    populateFullRecitersSelect();
+  }
+
+  function removeGlobalReciterFromPermanentList(id) {
+    if (id === currentReciterId) {
+      App.showToast('لا يمكن إزالة القارئ الذي يُستخدم حالياً، بدّل القارئ أولاً', 'warn');
+      return false;
+    }
+    writeCustomReciters(readCustomReciters().filter((r) => r.id !== id));
+    const idx = RECITERS_LIST.findIndex((r) => r.id === id && r.customOnly);
+    if (idx >= 0) RECITERS_LIST.splice(idx, 1);
+    populateFullRecitersSelect();
+    return true;
+  }
+
+  function renderGlobalReciterResults() {
+    const input = document.getElementById('globalReciterSearchInput');
+    const box = document.getElementById('globalReciterResults');
+    const status = document.getElementById('globalReciterStatus');
+    const clearBtn = document.getElementById('btnClearGlobalReciterSearch');
+    if (!input || !box || !status) return;
+
+    const q = input.value.trim();
+    if (clearBtn) clearBtn.classList.toggle('hidden', q.length === 0);
+    box.innerHTML = '';
+
+    if (!globalCatalog) return;
+    if (!q) {
+      status.textContent = `اكتب اسم القارئ للبحث في ${App.toArabicDigits(globalCatalog.length)} مصحفاً من مكتبة MP3Quran`;
+      return;
+    }
+
+    const norm = App.normalizeArabic(q);
+    const words = norm.split(/\s+/).filter(Boolean);
+    const matches = globalCatalog.filter((r) => words.every((w) => r.norm.includes(w))).slice(0, 60);
+
+    if (matches.length === 0) {
+      status.textContent = 'لا يوجد قارئ مطابق — جرّب اسماً آخر';
+      return;
+    }
+    status.textContent = `النتائج: ${App.toArabicDigits(matches.length)}`;
+
+    const frag = document.createDocumentFragment();
+    matches.forEach((row) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'global-reciter-row';
+
+      const name = document.createElement('div');
+      name.className = 'global-reciter-name';
+      name.textContent = row.reciterName;
+      wrap.appendChild(name);
+
+      const meta = document.createElement('div');
+      meta.className = 'global-reciter-meta';
+      meta.textContent = `${row.moshafName || 'مصحف'}${row.surahCount ? ` • ${App.toArabicDigits(row.surahCount)} سورة` : ''}`;
+      wrap.appendChild(meta);
+
+      const actions = document.createElement('div');
+      actions.className = 'global-reciter-actions';
+
+      const added = isReciterInCustomList(row.id);
+      const addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      if (added) {
+        addBtn.textContent = '✓ مضاف';
+        addBtn.className = 'added';
+        addBtn.disabled = true;
+      } else {
+        addBtn.textContent = '➕ إضافة لقائمتي الدائمة';
+        addBtn.addEventListener('click', () => {
+          addGlobalReciterToPermanentList(row);
+          App.showToast(`تمت إضافة ${row.reciterName} إلى قائمتك الدائمة`, 'success');
+          renderGlobalReciterResults();
+        });
+      }
+      actions.appendChild(addBtn);
+
+      const playBtn = document.createElement('button');
+      playBtn.type = 'button';
+      playBtn.textContent = '▶ تشغيل بصوته';
+      playBtn.addEventListener('click', () => {
+        if (!RECITERS_LIST.some((r) => r.id === row.id)) {
+          // للتجربة فقط: نضيفه مؤقتاً في الذاكرة دون حفظ دائم
+          RECITERS_LIST.push({
+            id: row.id,
+            name: row.moshafName ? `${row.reciterName} (${row.moshafName})` : row.reciterName,
+            source: 'mp3quran',
+            folder: '',
+            server: row.server,
+            surahList: row.surahList,
+            customOnly: true,
+            temporary: true
+          });
+          populateFullRecitersSelect();
+        }
+        selectNewReciterAndPlayImmediately(row.id);
+      });
+      actions.appendChild(playBtn);
+
+      if (added) {
+        const rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.textContent = 'إزالة';
+        rmBtn.addEventListener('click', () => {
+          if (removeGlobalReciterFromPermanentList(row.id)) renderGlobalReciterResults();
+        });
+        actions.appendChild(rmBtn);
+      }
+
+      wrap.appendChild(actions);
+      frag.appendChild(wrap);
+    });
+    box.appendChild(frag);
+  }
+
+  async function openGlobalReciterPanel() {
+    const panel = document.getElementById('globalReciterPanel');
+    const btn = document.getElementById('btnOpenGlobalReciters');
+    const status = document.getElementById('globalReciterStatus');
+    const input = document.getElementById('globalReciterSearchInput');
+    if (!panel) return;
+
+    const willOpen = panel.classList.contains('hidden');
+    panel.classList.toggle('hidden', !willOpen);
+    if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    if (!willOpen) return;
+
+    if (input) input.focus();
+    if (globalCatalog) {
+      renderGlobalReciterResults();
+      return;
+    }
+    if (status) status.textContent = 'جاري الاتصال بمكتبة MP3Quran...';
+    try {
+      await fetchGlobalCatalog();
+      renderGlobalReciterResults();
+    } catch (e) {
+      if (status) status.textContent = 'تعذّر الاتصال بالمكتبة. تحقق من الإنترنت ثم أعد فتح اللوحة.';
+    }
+  }
+
+  function bindGlobalReciterPanel() {
+    const btn = document.getElementById('btnOpenGlobalReciters');
+    const input = document.getElementById('globalReciterSearchInput');
+    const clearBtn = document.getElementById('btnClearGlobalReciterSearch');
+    if (!btn || !input) return;
+    injectGlobalReciterStyles();
+    btn.addEventListener('click', openGlobalReciterPanel);
+    input.addEventListener('input', renderGlobalReciterResults);
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        input.value = '';
+        renderGlobalReciterResults();
+        input.focus();
+      });
+    }
+  }
+
   function initQuranModule() {
     renderSurahDropdown('');
     renderSurahIndexGrid('');
@@ -2809,6 +3323,7 @@
     applyMushafPaperStyle(currentPaperStyle, currentPaperStyle !== 'dark');
     setupQuranAudioEvents();
     bindEvents();
+    bindGlobalReciterPanel();
 
     const saved = getSavedResume();
     updateResumeBadges(saved);

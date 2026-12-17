@@ -185,6 +185,19 @@
 
           <div id="reciterSearchResults" class="reciter-search-results hidden"></div>
 
+          <button id="btnOpenGlobalReciters" class="global-reciter-open-btn" type="button" aria-expanded="false" aria-controls="globalReciterPanel">
+            🌍 إضافة قارئ من المكتبة العالمية (250+ قارئ)
+          </button>
+
+          <div id="globalReciterPanel" class="global-reciter-panel hidden">
+            <div class="input-with-clear">
+              <input id="globalReciterSearchInput" class="luxury-input" type="search" enterkeyhint="search" placeholder="ابحث في مكتبة MP3Quran: مثال علاء عقل، الحصري..." autocomplete="off" />
+              <button id="btnClearGlobalReciterSearch" class="clear-input-btn hidden" type="button" aria-label="مسح">✕</button>
+            </div>
+            <div id="globalReciterStatus" class="global-reciter-status"></div>
+            <div id="globalReciterResults" class="global-reciter-results"></div>
+          </div>
+
           <div class="quran-selectors-row">
             <div class="select-group">
               <label for="surahSelect">فتح سورة مباشرة</label>

@@ -233,6 +233,62 @@
     }
   };
 
+  // ==================== الصوت المحلي داخل التطبيق (www/audio/) ====================
+  // يُنزّل build.yml أصوات المؤذنين الـ39 وصوت التكبير أثناء البناء ويحفظها في www/audio/{المفتاح}.mp3 مع manifest.json،
+  // فتُشغَّل من داخل التطبيق فوراً وبلا إنترنت. الروابط البعيدة في MUEZZIN_LIBRARY تبقى احتياطاً فقط
+  // (مثل المعاينة في المتصفح حيث لا يوجد المجلد المحلي).
+  const LOCAL_AUDIO_DIR = 'audio/';
+  const LOCAL_TAKBEER_FILE = `${LOCAL_AUDIO_DIR}takbeer.mp3`;
+  let localAudioManifest = null; // { adhan: Set(مفاتيح), takbeer: boolean } أو null إن لم يوجد manifest
+
+  async function loadLocalAudioManifest() {
+    try {
+      const res = await fetch(`${LOCAL_AUDIO_DIR}manifest.json`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && Array.isArray(data.adhan)) {
+        localAudioManifest = { adhan: new Set(data.adhan), takbeer: data.takbeer === true };
+      }
+    } catch (e) {
+      localAudioManifest = null;
+    }
+  }
+  const localAudioReady = loadLocalAudioManifest();
+
+  function localAdhanUrl(key) {
+    return `${LOCAL_AUDIO_DIR}${key}.mp3`;
+  }
+
+  // true = الملف المحلي موجود، false = غير موجود، null = غير معروف (لا manifest، نجرّبه ثم نعود للرابط البعيد)
+  function isLocalAdhanKnown(key) {
+    if (!localAudioManifest) return null;
+    return localAudioManifest.adhan.has(key);
+  }
+
+  function isLocalTakbeerKnown() {
+    if (!localAudioManifest) return null;
+    return localAudioManifest.takbeer === true;
+  }
+
+  // روابط تشغيل أذان مؤذن: المحلي أولاً ثم البعيد كاحتياط
+  function getAdhanUrlCandidates(key) {
+    const realKey = MUEZZIN_LIBRARY[key] ? key : 'makkah_mulla';
+    const lib = MUEZZIN_LIBRARY[realKey];
+    const out = [];
+    if (isLocalAdhanKnown(realKey) !== false) out.push(localAdhanUrl(realKey));
+    out.push(lib.url);
+    if (lib.fallbackUrl && lib.fallbackUrl !== lib.url) out.push(lib.fallbackUrl);
+    return out;
+  }
+
+  // تخزين الصوت البعيد مسبقاً لا معنى له إن كان الملف موجوداً محلياً
+  function cacheAdhanRemoteIfNeeded(key) {
+    const lib = MUEZZIN_LIBRARY[key];
+    if (!lib || !lib.url) return;
+    if (isLocalAdhanKnown(key) === true) return;
+    cacheUrlInBackground(ADHAN_CACHE_NAME, lib.url);
+  }
+
   // صورة احتياطية مدمجة 100% تعمل بدون إنترنت
   const OFFLINE_FALLBACK_PANORAMA =
     'data:image/svg+xml;utf8,' +
@@ -681,10 +737,13 @@
   }
 
   async function warmSelectedAdhanCaches() {
-    const urls = new Set([MUEZZIN_LIBRARY.makkah_mulla.url]);
+    await localAudioReady;
+    const urls = new Set();
+    // الأصوات الموجودة محلياً داخل التطبيق لا تحتاج أي تخزين مسبق من الشبكة
+    if (isLocalAdhanKnown('makkah_mulla') !== true) urls.add(MUEZZIN_LIBRARY.makkah_mulla.url);
     PRAYERS_KEYS.forEach((key) => {
       const srcKey = adhanSettings[key]?.source;
-      if (srcKey && srcKey !== 'custom' && MUEZZIN_LIBRARY[srcKey]) {
+      if (srcKey && srcKey !== 'custom' && MUEZZIN_LIBRARY[srcKey] && isLocalAdhanKnown(srcKey) !== true) {
         urls.add(MUEZZIN_LIBRARY[srcKey].url);
       }
     });
@@ -755,17 +814,19 @@
     // تطبيق درجة الصوت المختارة لهذه الصلاة (عند التجربة وعند وقت الأذان الفعلي)
     adhanAudio.volume = getPrayerVolumeFraction(prayerKey);
 
+    // نعرف أولاً أي الملفات المحلية موجودة (manifest) قبل اختيار الروابط
+    await localAudioReady;
+
     if (cfg && cfg.source === 'custom') {
       const saved = await App.audioDB.getAudioUrl(`adhan_${prayerKey}`);
       if (saved && saved.url) {
         candidateUrls.push(saved.url);
       } else {
         App.showToast('لم يُختر ملف مخصص بعد، سيتم تشغيل الحرم المكي', 'warn');
-        candidateUrls.push(MUEZZIN_LIBRARY.makkah_mulla.url, MUEZZIN_LIBRARY.makkah_mulla.fallbackUrl);
+        candidateUrls.push(...getAdhanUrlCandidates('makkah_mulla'));
       }
     } else {
-      const lib = MUEZZIN_LIBRARY[cfg?.source] || MUEZZIN_LIBRARY.makkah_mulla;
-      candidateUrls.push(lib.url, lib.fallbackUrl);
+      candidateUrls.push(...getAdhanUrlCandidates(cfg?.source));
     }
 
     previewingPrayerKey = prayerKey;
@@ -791,7 +852,13 @@
           // تجاهل
         }
       }
-      App.showToast('تعذر تحميل ملف الأذان من الشبكة حالياً', 'warn');
+      const localKey = MUEZZIN_LIBRARY[cfg?.source] ? cfg.source : 'makkah_mulla';
+      App.showToast(
+        isLocalAdhanKnown(localKey) === true
+          ? 'تعذر تشغيل ملف الأذان المحلي، أعد تثبيت التطبيق من أحدث إصدار'
+          : 'تعذر تحميل ملف الأذان من الشبكة حالياً',
+        'warn'
+      );
       stopAdhanPreview();
     }
   }
@@ -919,7 +986,7 @@
         saveAdhanSettings();
         const lib = MUEZZIN_LIBRARY[sel.value];
         if (lib && lib.url) {
-          cacheUrlInBackground(ADHAN_CACHE_NAME, lib.url);
+          cacheAdhanRemoteIfNeeded(sel.value);
         }
         App.showToast(`تم اختيار المؤذن: ${lib?.label || 'ملف مخصص'}`, 'success');
       });
@@ -1031,7 +1098,7 @@
         refreshDisplayedTimesAfterOffsetChange();
 
         const lib = MUEZZIN_LIBRARY[adhanSettings[key].source];
-        if (lib && lib.url) cacheUrlInBackground(ADHAN_CACHE_NAME, lib.url);
+        if (lib && lib.url) cacheAdhanRemoteIfNeeded(adhanSettings[key].source);
 
         const originalText = btn.textContent;
         btn.disabled = true;
@@ -1635,7 +1702,7 @@
   const MAWAQIT_NEAR_KEY = 'mihrab_mawaqit_near_v1';
   const MAWAQIT_COUNTRY_KEY = 'mihrab_mawaqit_country_v1';
   const MAWAQIT_REFRESH_MS = 12 * 60 * 60 * 1000;
-  const MAWAQIT_RETRY_MS = 10 * 60 * 1000;
+  const MAWAQIT_RETRY_MS = 2 * 60 * 1000;
   const MAWAQIT_NEAR_RADIUS_KM = 60;
   const MAWAQIT_BROWSER_UA =
     'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36';
@@ -1651,6 +1718,7 @@
   let mawaqitCountryPromise = null; // { cc, promise }
   const mawaqitInflight = {};
   const mawaqitFailedAt = {};
+  const mawaqitLastError = {};
   let mawaqitSearchResults = [];
   let mosqueViewsDayKey = '';
 
@@ -1692,7 +1760,8 @@
     return null;
   }
 
-  async function mawaqitHttpGetText(url, timeoutMs = 15000) {
+  // نقل عام: CapacitorHttp الأصلي أولاً (بلا CORS) ثم fetch احتياطاً
+  async function httpGetText(url, timeoutMs = 15000) {
     const http = getCapacitorHttpPlugin();
     let pluginRes = null;
     if (http && typeof http.get === 'function') {
@@ -1739,6 +1808,43 @@
     }
   }
 
+  async function mawaqitHttpGetText(url, timeoutMs = 15000) {
+    return httpGetText(url, timeoutMs);
+  }
+
+  // وسطاء CORS عامّون: يُجرَّبون بالتوازي مع الاتصال المباشر عند جلب صفحة المسجد،
+  // فإن حجبت Cloudflare أو WebView الاتصال المباشر نجح أحدهم
+  const MAWAQIT_CORS_PROXIES = [
+    (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+    (u) => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
+    (u) => `https://api.codetabs.com/v1/proxy/?quest=${encodeURIComponent(u)}`,
+    (u) => `https://thingproxy.freeboard.io/fetch/${u}`
+  ];
+
+  // يُرجع نتيجة أول مهمة تنجح، ويرفض فقط إذا فشلت كلها (متوافق مع WebView القديم بلا Promise.any)
+  function firstSuccessful(tasks) {
+    return new Promise((resolve, reject) => {
+      let pending = tasks.length;
+      const errors = [];
+      if (pending === 0) {
+        reject(new Error('لا توجد مصادر للجلب'));
+        return;
+      }
+      tasks.forEach((run, i) => {
+        Promise.resolve()
+          .then(run)
+          .then(resolve, (err) => {
+            errors[i] = err;
+            pending -= 1;
+            if (pending === 0) {
+              const msgs = errors.filter(Boolean).map((e) => (e && e.message) || String(e));
+              reject(new Error(msgs.slice(0, 3).join(' | ') || 'فشل الجلب'));
+            }
+          });
+      });
+    });
+  }
+
   // ---------- استخراج confData من صفحة المسجد ----------
   function sliceBalancedJsonObject(text, start) {
     let depth = 0;
@@ -1753,8 +1859,8 @@
         continue;
       }
       if (c === '"') inStr = true;
-      else if (c === '{') depth++;
-      else if (c === '}') {
+      else if (c === '{' || c === '[') depth++;
+      else if (c === '}' || c === ']') {
         depth--;
         if (depth === 0) return text.slice(start, i + 1);
       }
@@ -1787,8 +1893,8 @@
     return null;
   }
 
-  function extractMawaqitConfData(html) {
-    if (typeof html !== 'string') return null;
+  // الطريقة 1: تعريف confData = {...} أو confData = JSON.parse('...') كما في صفحة المسجد
+  function extractConfFromAssignment(html) {
     const re = /\bconfData\s*=\s*/g;
     let match;
     while ((match = re.exec(html)) !== null) {
@@ -1819,6 +1925,93 @@
       }
     }
     return null;
+  }
+
+  function decodeBasicHtmlEntities(text) {
+    return text
+      .replace(/&quot;/g, '"')
+      .replace(/&#0*34;/g, '"')
+      .replace(/&#0*39;/g, "'")
+      .replace(/&amp;/g, '&');
+  }
+
+  // الطريقة 2 (احتياطية): قراءة حقول الأوقات مباشرة من النص حتى لو تعذّر تحليل كائن confData كاملاً
+  function extractConfFromFields(html) {
+    const timesMatch = html.match(/"times"\s*:\s*(\[[^\]]*\])/);
+    if (!timesMatch) return null;
+    let times;
+    try {
+      times = JSON.parse(timesMatch[1]);
+    } catch (e) {
+      return null;
+    }
+    if (!Array.isArray(times) || times.filter((t) => toCleanHHMM(t)).length < 5) return null;
+
+    const conf = { times };
+    const strField = (name) => {
+      const m = html.match(new RegExp(`"${name}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`));
+      if (!m) return null;
+      try {
+        return JSON.parse(`"${m[1]}"`);
+      } catch (e) {
+        return m[1];
+      }
+    };
+    const shuruq = strField('shuruq');
+    if (shuruq) conf.shuruq = shuruq;
+    const jumua = strField('jumua');
+    if (jumua) conf.jumua = jumua;
+    const name = strField('name');
+    if (name) conf.name = name;
+    const uuid = strField('uuid');
+    if (uuid) conf.uuid = uuid;
+    const lat = html.match(/"latitude"\s*:\s*"?(-?\d+(?:\.\d+)?)"?/);
+    const lon = html.match(/"longitude"\s*:\s*"?(-?\d+(?:\.\d+)?)"?/);
+    if (lat) conf.latitude = Number(lat[1]);
+    if (lon) conf.longitude = Number(lon[1]);
+    if (/"jumuaAsDuhr"\s*:\s*true/.test(html)) conf.jumuaAsDuhr = true;
+    if (/"iqamaEnabled"\s*:\s*false/.test(html)) conf.iqamaEnabled = false;
+
+    const grabStructure = (key) => {
+      const m = html.match(new RegExp(`"${key}"\\s*:\\s*(?=[\\[{])`));
+      if (!m) return null;
+      const raw = sliceBalancedJsonObject(html, m.index + m[0].length);
+      if (!raw) return null;
+      try {
+        return JSON.parse(raw);
+      } catch (e) {
+        return null;
+      }
+    };
+    const iqama = grabStructure('iqama');
+    if (Array.isArray(iqama)) conf.iqama = iqama;
+    const calendar = grabStructure('calendar');
+    if (calendar && typeof calendar === 'object') conf.calendar = calendar;
+    const iqamaCalendar = grabStructure('iqamaCalendar');
+    if (iqamaCalendar && typeof iqamaCalendar === 'object') conf.iqamaCalendar = iqamaCalendar;
+    return conf;
+  }
+
+  function extractMawaqitConfData(html) {
+    if (typeof html !== 'string' || !html) return null;
+
+    const direct = extractConfFromAssignment(html);
+    if (direct && Array.isArray(direct.times)) return direct;
+
+    const fromFields = extractConfFromFields(html);
+    if (fromFields) return fromFields;
+
+    // أحياناً تصل الصفحة بعلامات اقتباس مشفّرة (&quot;) عبر بعض الوسطاء
+    if (html.indexOf('&quot;') !== -1) {
+      const decoded = decodeBasicHtmlEntities(html);
+      const d1 = extractConfFromAssignment(decoded);
+      if (d1 && Array.isArray(d1.times)) return d1;
+      const d2 = extractConfFromFields(decoded);
+      if (d2) return d2;
+    }
+
+    // كائن confData موجود لكن بلا times (نعيده ليُستخدم تقويمه إن وُجد)
+    return direct || null;
   }
 
   // ---------- تحليل الأوقات والإقامة ----------
@@ -1890,6 +2083,16 @@
     return null;
   }
 
+  function mawaqitTimesAreSane(t) {
+    if (!t) return false;
+    const f = hhmmToMinutes(t.Fajr);
+    const d = hhmmToMinutes(t.Dhuhr);
+    const a = hhmmToMinutes(t.Asr);
+    const m = hhmmToMinutes(t.Maghrib);
+    if (f === null || d === null || a === null || m === null) return false;
+    return f < d && d < a && a < m;
+  }
+
   function buildMawaqitEntry(conf, slug, now) {
     if (!conf || typeof conf !== 'object') return null;
     const monthIdx = now.getMonth();
@@ -1897,7 +2100,8 @@
 
     const calToday = mapDayArrayToTimes(pickCalendarDay(conf.calendar, monthIdx, day), conf.shuruq);
     let times = mapDayArrayToTimes(conf.times, conf.shuruq);
-    if (!times) times = calToday;
+    // حماية من بيانات مشوّهة: الفجر < الظهر < العصر < المغرب، وإلا نلجأ لتقويم اليوم
+    if (!mawaqitTimesAreSane(times)) times = mawaqitTimesAreSane(calToday) ? calToday : null;
     if (!times) return null;
 
     // معايرة الفرق بين تقويم السنة وأوقات اليوم (مثل التوقيت الصيفي) لاستخدام التقويم لاحقاً بلا إنترنت
@@ -2007,29 +2211,34 @@
     if (mawaqitInflight[slug]) return mawaqitInflight[slug];
 
     const job = (async () => {
-      const urls = [`${MAWAQIT_BASE}/en/${slug}`, `${MAWAQIT_BASE}/en/m/${slug}`];
+      // لكل رابط للصفحة: اتصال مباشر (CapacitorHttp) + 4 وسطاء CORS بالتوازي، ويُقبل أول ردّ فيه أوقات صحيحة
+      const pageUrls = [`${MAWAQIT_BASE}/en/m/${slug}`, `${MAWAQIT_BASE}/en/${slug}`];
       let lastErr = null;
-      for (const url of urls) {
-        try {
-          const html = await mawaqitHttpGetText(url, 18000);
+      for (const pageUrl of pageUrls) {
+        const routes = [
+          () => mawaqitHttpGetText(pageUrl, 15000),
+          ...MAWAQIT_CORS_PROXIES.map((makeUrl) => () => httpGetText(makeUrl(pageUrl), 20000))
+        ];
+        const tasks = routes.map((fetchHtml) => async () => {
+          const html = await fetchHtml();
           const conf = extractMawaqitConfData(html);
-          if (!conf) {
-            lastErr = new Error('لم يُعثر على بيانات الأوقات في صفحة المسجد');
-            continue;
-          }
-          const entry = buildMawaqitEntry(conf, slug, new Date());
-          if (!entry) {
-            lastErr = new Error('بيانات الأوقات غير مكتملة');
-            continue;
-          }
+          if (!conf) throw new Error('لم يُعثر على بيانات الأوقات في صفحة المسجد');
+          const built = buildMawaqitEntry(conf, slug, new Date());
+          if (!built) throw new Error('بيانات الأوقات غير مكتملة');
+          return built;
+        });
+        try {
+          const entry = await firstSuccessful(tasks);
           saveMawaqitEntry(entry);
           delete mawaqitFailedAt[slug];
+          delete mawaqitLastError[slug];
           return entry;
         } catch (e) {
           lastErr = e;
         }
       }
       mawaqitFailedAt[slug] = Date.now();
+      mawaqitLastError[slug] = (lastErr && lastErr.message) || 'تعذر جلب صفحة المسجد من Mawaqit';
       throw lastErr || new Error('تعذر جلب صفحة المسجد من Mawaqit');
     })();
 
@@ -2053,6 +2262,31 @@
       renderSelectedMosquesEverywhere();
       renderMosquesSelectionCards();
       renderMawaqitSearchResults(mawaqitSearchResults);
+    });
+  }
+
+  // زر "إعادة المحاولة" داخل شارة الفشل (مستمع واحد مفوَّض يخدم كل البطاقات)
+  function bindMawaqitRetryHandler() {
+    if (document.getElementById('mihrabMawaqitRetryStyle')) return;
+    const st = document.createElement('style');
+    st.id = 'mihrabMawaqitRetryStyle';
+    st.textContent = `
+      .mq-retry { margin-inline-start: 6px; padding: 1px 10px; border-radius: 999px; border: 1px solid rgba(212,175,55,0.6); background: rgba(212,175,55,0.16); color: #d4af37; font-size: 0.68rem; font-weight: 800; font-family: inherit; cursor: pointer; }
+    `;
+    document.head.appendChild(st);
+
+    document.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-mq-retry]') : null;
+      if (!btn) return;
+      e.preventDefault();
+      const slug = btn.getAttribute('data-mq-retry');
+      if (!slug) return;
+      delete mawaqitFailedAt[slug];
+      delete mawaqitLastError[slug];
+      App.showToast('جاري إعادة جلب أوقات المسجد من Mawaqit...', 'info');
+      // إعادة الرسم تُظهر حالة "جاري الجلب" وتُطلق الجلب عبر ensureMawaqitDataFor
+      renderSelectedMosquesEverywhere();
+      renderMosquesSelectionCards();
     });
   }
 
@@ -2087,8 +2321,9 @@
       };
     }
 
+    // المسجد مرتبط بـ Mawaqit لكن الجلب فشل: لا نعرض أوقاتاً فلكية تقريبية تحت اسمه (كانت تضلّل المستخدم)
     if (mawaqitFailedAt[slug] && !mawaqitInflight[slug]) {
-      return { source: 'calc-failed', times: approx(), iqama: null };
+      return { source: 'mawaqit-failed', times: null, iqama: null, slug, error: mawaqitLastError[slug] || '' };
     }
     return { source: 'mawaqit-pending', times: null, iqama: null };
   }
@@ -2107,8 +2342,9 @@
     if (info.source === 'mawaqit-pending') {
       return '<span class="mq-src pending">⏳ جاري جلب أوقات المسجد من Mawaqit…</span>';
     }
-    if (info.source === 'calc-failed') {
-      return '<span class="mq-src warn">⚠ تعذر جلب Mawaqit — الأوقات تقريبية (حساب الموقع)</span>';
+    if (info.source === 'mawaqit-failed') {
+      const reason = escapeHtml(String(info.error || '').slice(0, 160));
+      return `<span class="mq-src warn" title="${reason}">⚠ تعذر جلب الأوقات الرسمية من Mawaqit (لن تُعرض أوقات تقريبية بدلاً منها) <button type="button" class="mq-retry" data-mq-retry="${escapeHtml(info.slug || '')}">↻ إعادة المحاولة</button></span>`;
     }
     return '<span class="mq-src warn">≈ أوقات تقريبية (حساب الموقع) — المسجد غير مرتبط بـ Mawaqit</span>';
   }
@@ -3000,6 +3236,20 @@
   let selectedPanoramaKey = App.storage.get('mihrab_qibla_panorama', 'day');
   let takbirStopTimeout = null;
 
+  function normalizeDegrees(deg) {
+    return ((deg % 360) + 360) % 360;
+  }
+
+  // استيفاء دائري بين زاويتين (بلا قفزة عند 0°/360°)
+  function circularLerpDegrees(a, b, t) {
+    const d = ((b - a + 540) % 360) - 180;
+    return normalizeDegrees(a + d * t);
+  }
+
+  // اتجاه الهاتف بالنسبة للشمال المغناطيسي من زوايا الحساس المطلق (alpha, beta, gamma):
+  //  - الهاتف مسطّح أو مائل: اتجاه الحافة العليا للهاتف على المستوى الأفقي (لا تتأثر بالدوران الجانبي gamma)
+  //  - الهاتف قائم (وضع الكاميرا): اتجاه ظهر الهاتف على المستوى الأفقي
+  //  - بين الوضعين: استيفاء دائري ناعم بدل القفزة المفاجئة القديمة عند عتبة 45°
   function computeTiltCompensatedHeading(alphaDeg, betaDeg, gammaDeg) {
     const d2r = Math.PI / 180;
     const alpha = (alphaDeg || 0) * d2r;
@@ -3013,19 +3263,249 @@
     const cG = Math.cos(gamma);
     const sG = Math.sin(gamma);
 
-    let Vx = 0;
-    let Vy = 0;
+    const topHeading = normalizeDegrees((Math.atan2(-sA * cB, cA * cB) * 180) / Math.PI);
 
-    if (Math.abs(betaDeg || 0) > 45 || Math.abs(gammaDeg || 0) > 45) {
-      Vx = -cA * sG - sA * sB * cG;
-      Vy = -sA * sG + cA * sB * cG;
-    } else {
-      Vx = -sA * cB;
-      Vy = cA * cB;
+    const backX = -cA * sG - sA * sB * cG;
+    const backY = -sA * sG + cA * sB * cG;
+    const backHeading = normalizeDegrees((Math.atan2(backX, backY) * 180) / Math.PI);
+
+    // 1 = مسطّح تماماً، 0 = قائم تماماً
+    const flatness = Math.abs(cB * cG);
+    // الحافة العليا لا تتأثر بالدوران الجانبي فنعتمدها حتى يصبح الهاتف شبه قائم، ثم ننتقل تدريجياً لظهر الهاتف
+    if (flatness >= 0.45) return topHeading;
+    if (flatness <= 0.15) return backHeading;
+    const t = (flatness - 0.15) / 0.3;
+    return circularLerpDegrees(backHeading, topHeading, t * t * (3 - 2 * t));
+  }
+
+  // ---------- تصحيح اتجاه البوصلة: الشمال الحقيقي (الانحراف المغناطيسي) + معايرة يدوية ----------
+  // الحساس المطلق في أندرويد يقيس بالنسبة للشمال المغناطيسي، بينما زاوية القبلة تُحسب بالنسبة للشمال الحقيقي،
+  // فيلزم إضافة الانحراف المغناطيسي (موجب = شرق) ثم المعايرة اليدوية لتصحيح انحياز حساس الهاتف نفسه.
+  const COMPASS_OFFSET_KEY = 'mihrab_compass_manual_offset_v1';
+  const MAG_DECLINATION_KEY = 'mihrab_mag_declination_v1';
+  const COMPASS_OFFSET_LIMIT = 45;
+  const MAG_DECL_MAX_AGE_MS = 45 * 24 * 60 * 60 * 1000;
+  const MAG_DECL_NEAR_KM = 80;
+  const MAG_DECL_FALLBACK_KM = 300;
+
+  function clampCompassOffset(value) {
+    const n = Math.round(Number(value));
+    if (!Number.isFinite(n)) return 0;
+    return Math.max(-COMPASS_OFFSET_LIMIT, Math.min(COMPASS_OFFSET_LIMIT, n));
+  }
+
+  let compassManualOffset = clampCompassOffset(App.storage.get(COMPASS_OFFSET_KEY, 0));
+  let magDeclination = null; // درجات؛ الشمال الحقيقي = المغناطيسي + الانحراف
+  let magDeclinationSource = '';
+  let magDeclinationInflight = false;
+  let rawSensorHeading = null; // الاتجاه كما قرأه الحساس قبل أي تصحيح
+  let rawSensorIsAbsolute = false;
+
+  // زاوية دوران الشاشة (0 في الوضع العمودي): اتجاه "أعلى الشاشة" وليس أعلى جسم الهاتف
+  function getScreenOrientationAngle() {
+    try {
+      if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
+        return window.screen.orientation.angle;
+      }
+      if (typeof window.orientation === 'number') return window.orientation;
+    } catch (e) {
+      // تجاهل
+    }
+    return 0;
+  }
+
+  // الاتجاه النهائي المعروض: القراءة + (الانحراف المغناطيسي إن كانت القراءة مطلقة) + المعايرة اليدوية
+  function applyHeadingCorrections(rawHeading, isAbsolute) {
+    const decl = isAbsolute && Number.isFinite(magDeclination) ? magDeclination : 0;
+    return normalizeDegrees(rawHeading + decl + compassManualOffset);
+  }
+
+  // يعيد حساب الاتجاه المستهدف فوراً بعد تغيّر الانحراف أو المعايرة بدل انتظار قراءة جديدة
+  function reapplyHeadingCorrections() {
+    if (rawSensorHeading === null) return;
+    targetHeading = applyHeadingCorrections(rawSensorHeading, rawSensorIsAbsolute);
+  }
+
+  function updateCompassCalibrationUi() {
+    const offsetEl = document.getElementById('compassOffsetValue');
+    if (offsetEl) {
+      offsetEl.textContent = `${compassManualOffset > 0 ? '+' : ''}${compassManualOffset}°`;
+    }
+    const declEl = document.getElementById('compassDeclinationText');
+    if (declEl) {
+      if (Number.isFinite(magDeclination)) {
+        const d = Math.round(magDeclination * 10) / 10;
+        declEl.textContent = `الانحراف المغناطيسي المطبّق: ${d > 0 ? '+' : ''}${d}° ${d >= 0 ? 'شرقاً' : 'غرباً'}${magDeclinationSource ? ` (${magDeclinationSource})` : ''}`;
+      } else {
+        declEl.textContent = 'الانحراف المغناطيسي: غير متاح بعد (يُحدَّد عند توفر الإنترنت) — استخدم المعايرة اليدوية';
+      }
+    }
+  }
+
+  function setCompassManualOffset(value) {
+    compassManualOffset = clampCompassOffset(value);
+    App.storage.set(COMPASS_OFFSET_KEY, compassManualOffset);
+    reapplyHeadingCorrections();
+    updateCompassCalibrationUi();
+  }
+
+  function setMagDeclination(value, source) {
+    if (!Number.isFinite(value) || Math.abs(value) > 60) return;
+    magDeclination = value;
+    magDeclinationSource = source || '';
+    reapplyHeadingCorrections();
+    updateCompassCalibrationUi();
+  }
+
+  // يستخرج قيمة declination من ردّ JSON أو XML أيّاً كان شكله
+  function parseDeclinationPayload(text) {
+    if (typeof text !== 'string' || !text) return null;
+    const pick = (node, depth) => {
+      if (!node || typeof node !== 'object' || depth > 8) return null;
+      if (Object.prototype.hasOwnProperty.call(node, 'declination')) {
+        const v = node.declination;
+        if (typeof v === 'number' && Number.isFinite(v)) return v;
+        if (typeof v === 'string' && Number.isFinite(parseFloat(v))) return parseFloat(v);
+        if (v && typeof v === 'object' && Number.isFinite(parseFloat(v.value))) return parseFloat(v.value);
+      }
+      const children = Array.isArray(node) ? node : Object.values(node);
+      for (const child of children) {
+        const hit = pick(child, depth + 1);
+        if (hit !== null) return hit;
+      }
+      return null;
+    };
+    try {
+      const hit = pick(JSON.parse(text), 0);
+      if (hit !== null && Math.abs(hit) <= 60) return hit;
+    } catch (e) {
+      // ليس JSON: نجرّب XML/نص
+    }
+    const m = text.match(/<declination[^>]*>\s*(?:<value>)?\s*(-?\d+(?:\.\d+)?)/i);
+    if (m && Math.abs(parseFloat(m[1])) <= 60) return parseFloat(m[1]);
+    return null;
+  }
+
+  // يجلب الانحراف المغناطيسي لموقع المستخدم من نموذج WMM/IGRF (خدمات BGS ثم NOAA) ويخزّنه محلياً
+  async function fetchMagneticDeclination(lat, lon) {
+    const d = new Date();
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const la = lat.toFixed(4);
+    const lo = lon.toFixed(4);
+    const sources = [
+      {
+        name: 'WMM2025 — BGS',
+        url: `https://geomag.bgs.ac.uk/web_service/GMModels/wmm/2025?latitude=${la}&longitude=${lo}&altitude=0&date=${iso}&format=json`
+      },
+      {
+        name: 'IGRF-14 — BGS',
+        url: `https://geomag.bgs.ac.uk/web_service/GMModels/igrf/14?latitude=${la}&longitude=${lo}&altitude=0&date=${iso}&format=json`
+      },
+      {
+        name: 'WMM — NOAA',
+        url: `https://www.ngdc.noaa.gov/geomag-web/calculators/calculateDeclination?lat1=${la}&lon1=${lo}&key=zNEw7&resultFormat=json`
+      }
+    ];
+    for (const src of sources) {
+      try {
+        const text = await httpGetText(src.url, 12000);
+        const value = parseDeclinationPayload(text);
+        if (value !== null) return { value, source: src.name };
+      } catch (e) {
+        // جرّب المصدر التالي
+      }
+    }
+    return null;
+  }
+
+  async function ensureMagneticDeclination(force) {
+    const loc = App.locationState || {};
+    const lat = Number(loc.lat);
+    const lon = Number(loc.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+
+    const cached = App.storage.get(MAG_DECLINATION_KEY, null);
+    const cachedValid = !!(cached && Number.isFinite(cached.value) && Number.isFinite(cached.lat) && Number.isFinite(cached.lon));
+    const cachedDist = cachedValid ? App.haversineDistanceKm(cached.lat, cached.lon, lat, lon) : Infinity;
+    const cachedFresh = cachedValid && cachedDist <= MAG_DECL_NEAR_KM && Date.now() - cached.ts < MAG_DECL_MAX_AGE_MS;
+
+    if (cachedFresh && !force) {
+      setMagDeclination(cached.value, `${cached.source || 'WMM'} · محفوظ`);
+      return;
+    }
+    if (magDeclinationInflight) return;
+
+    // بينما يُجلب المحدَّث نعرض آخر قيمة قريبة (الانحراف يتغير ببطء مع المسافة)
+    if (cachedValid && cachedDist <= MAG_DECL_FALLBACK_KM && !Number.isFinite(magDeclination)) {
+      setMagDeclination(cached.value, `${cached.source || 'WMM'} · محفوظ`);
     }
 
-    const heading = (Math.atan2(Vx, Vy) * 180) / Math.PI;
-    return (heading + 360) % 360;
+    magDeclinationInflight = true;
+    try {
+      const result = await fetchMagneticDeclination(lat, lon);
+      if (result) {
+        App.storage.set(MAG_DECLINATION_KEY, { value: result.value, source: result.source, lat, lon, ts: Date.now() });
+        setMagDeclination(result.value, result.source);
+      }
+    } finally {
+      magDeclinationInflight = false;
+    }
+  }
+
+  // لوحة المعايرة اليدوية (تُضاف برمجياً تحت شريط حالة المستشعر دون المساس بأي عنصر موجود)
+  function ensureCompassCalibrationUi() {
+    if (document.getElementById('compassManualCalib')) return;
+    const banner = document.getElementById('qiblaCalibrationAlert');
+    if (!banner || !banner.parentNode) return;
+
+    if (!document.getElementById('mihrabCompassCalibStyle')) {
+      const st = document.createElement('style');
+      st.id = 'mihrabCompassCalibStyle';
+      st.textContent = `
+        .compass-calib-card { border: 1px solid rgba(212,175,55,0.35); border-radius: 16px; padding: 12px; margin: 10px 0; background: rgba(255,255,255,0.04); }
+        .compass-calib-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+        .compass-calib-title { font-weight: 800; font-size: 0.9rem; color: #d4af37; }
+        .compass-calib-controls { display: flex; align-items: center; gap: 6px; direction: ltr; }
+        .compass-calib-btn { min-width: 40px; padding: 6px 10px; border-radius: 10px; border: 1px solid rgba(212,175,55,0.6); background: rgba(212,175,55,0.16); color: #d4af37; font-weight: 800; font-family: inherit; cursor: pointer; }
+        .compass-calib-value { min-width: 52px; text-align: center; font-size: 1.05rem; font-weight: 800; direction: ltr; }
+        .compass-calib-reset { padding: 6px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.25); background: transparent; color: inherit; font-family: inherit; font-size: 0.78rem; cursor: pointer; }
+        .compass-calib-hint { margin: 8px 0 0; font-size: 0.72rem; opacity: 0.75; line-height: 1.7; }
+      `;
+      document.head.appendChild(st);
+    }
+
+    const card = document.createElement('div');
+    card.id = 'compassManualCalib';
+    card.className = 'compass-calib-card';
+    card.innerHTML = `
+      <div class="compass-calib-row">
+        <span class="compass-calib-title">🎯 دقة البوصلة</span>
+        <span id="compassDeclinationText" class="small-muted"></span>
+      </div>
+      <div class="compass-calib-row" style="margin-top:8px;">
+        <span class="small-muted">معايرة يدوية (درجات)</span>
+        <div class="compass-calib-controls">
+          <button type="button" class="compass-calib-btn" data-step="-5">−5</button>
+          <button type="button" class="compass-calib-btn" data-step="-1">−1</button>
+          <strong id="compassOffsetValue" class="compass-calib-value">0°</strong>
+          <button type="button" class="compass-calib-btn" data-step="1">+1</button>
+          <button type="button" class="compass-calib-btn" data-step="5">+5</button>
+          <button type="button" id="compassOffsetReset" class="compass-calib-reset">إعادة ضبط</button>
+        </div>
+      </div>
+      <p class="compass-calib-hint">تُضاف القيمة إلى «اتجاه الهاتف» المعروض. إن كان يعرض أكثر من الاتجاه الصحيح بـ ١٠° فاضغط (−١) عشر مرات، وإن كان يعرض أقل فاضغط (+١). تُحفظ المعايرة تلقائياً.</p>
+    `;
+    banner.insertAdjacentElement('afterend', card);
+
+    card.querySelectorAll('.compass-calib-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setCompassManualOffset(compassManualOffset + Number(btn.getAttribute('data-step')));
+      });
+    });
+    const resetBtn = card.querySelector('#compassOffsetReset');
+    if (resetBtn) resetBtn.addEventListener('click', () => setCompassManualOffset(0));
+
+    updateCompassCalibrationUi();
   }
 
   // ---------- تحميل صور البانوراما بموثوقية ----------
@@ -3283,7 +3763,37 @@
     }
   }
 
+  // مصادر صوت التكبير البشري بالترتيب: ملف التكبير المحلي، ثم أذان المؤذنين محلياً، ثم الروابط البعيدة (احتياط فقط)
+  // trimMs = مدة الإيقاف التلقائي بعد نطق التكبيرتين الأوليين
+  function getTakbirCandidates() {
+    const list = [];
+    if (isLocalTakbeerKnown() !== false) list.push({ url: LOCAL_TAKBEER_FILE, trimMs: 8000 });
+    ['makkah_mulla', 'alafasy', 'madinah_haram_1'].forEach((k) => {
+      if (isLocalAdhanKnown(k) !== false) list.push({ url: localAdhanUrl(k), trimMs: 6500 });
+    });
+    [
+      MUEZZIN_LIBRARY.makkah_mulla.url,
+      MUEZZIN_LIBRARY.alafasy.url,
+      MUEZZIN_LIBRARY.madinah_haram_1.url,
+      MUEZZIN_LIBRARY.makkah_mulla.fallbackUrl
+    ].forEach((u) => {
+      if (!list.some((c) => c.url === u)) list.push({ url: u, trimMs: 6500 });
+    });
+    return list;
+  }
+
   async function preloadBuiltinTakbir() {
+    await localAudioReady;
+
+    // صوت التكبير المحلي موجود داخل التطبيق: نجهّزه مباشرة بلا أي شبكة
+    if (isLocalTakbeerKnown() === true) {
+      if (takbirSourceMode === 'builtin' && takbirAudio.paused) {
+        const absLocal = new URL(LOCAL_TAKBEER_FILE, document.baseURI).href;
+        if (takbirAudio.src !== absLocal) takbirAudio.src = absLocal;
+      }
+      return;
+    }
+
     const primaryUrl = MUEZZIN_LIBRARY.makkah_mulla.url;
     cacheUrlInBackground(ADHAN_CACHE_NAME, primaryUrl);
     cacheUrlInBackground(ADHAN_CACHE_NAME, MUEZZIN_LIBRARY.alafasy.url);
@@ -3482,16 +3992,12 @@
       }
     }
 
-    const humanTakbirCandidates = [
-      MUEZZIN_LIBRARY.makkah_mulla.url,
-      MUEZZIN_LIBRARY.alafasy.url,
-      MUEZZIN_LIBRARY.madinah_haram_1.url,
-      MUEZZIN_LIBRARY.makkah_mulla.fallbackUrl
-    ];
+    await localAudioReady;
+    const humanTakbirCandidates = getTakbirCandidates();
 
     if (!blocked) {
-      for (const url of humanTakbirCandidates) {
-        const result = await tryPlayTakbirUrl(url, true);
+      for (const candidate of humanTakbirCandidates) {
+        const result = await tryPlayTakbirUrl(candidate.url, true);
         if (result === 'ok') {
           // إيقاف تلقائي مهذب بعد نطق التكبيرتين الأوليين ("الله أكبر، الله أكبر")
           takbirStopTimeout = setTimeout(() => {
@@ -3499,7 +4005,7 @@
               takbirAudio.pause();
               takbirAudio.currentTime = 0;
             }
-          }, 6500);
+          }, candidate.trimMs);
           return;
         }
         if (result === 'blocked') {
@@ -3539,7 +4045,12 @@
     }
 
     if (isManualTest) {
-      App.showToast('تعذر تشغيل صوت التكبير، تحقق من اتصال الإنترنت أو اختر ملفاً من الهاتف', 'warn');
+      App.showToast(
+        isLocalTakbeerKnown() === true
+          ? 'تعذر تشغيل ملف التكبير المحلي، أعد تثبيت التطبيق من أحدث إصدار أو اختر ملفاً من الهاتف'
+          : 'تعذر تشغيل صوت التكبير، تحقق من اتصال الإنترنت أو اختر ملفاً من الهاتف',
+        'warn'
+      );
     }
   }
 
@@ -3645,13 +4156,19 @@
     if (typeof event.webkitCompassHeading === 'number' && !Number.isNaN(event.webkitCompassHeading)) {
       heading = event.webkitCompassHeading;
     } else if (typeof event.alpha === 'number' && !Number.isNaN(event.alpha)) {
-      heading = computeTiltCompensatedHeading(event.alpha, event.beta, event.gamma);
+      // نضيف زاوية دوران الشاشة كي يكون الاتجاه هو اتجاه "أعلى الشاشة" لا أعلى جسم الهاتف
+      heading = normalizeDegrees(
+        computeTiltCompensatedHeading(event.alpha, event.beta, event.gamma) + getScreenOrientationAngle()
+      );
     }
 
     if (heading !== null) {
       hasAbsoluteSensor = true;
-      if (!hasSensorReading) smoothedHeading = heading;
-      targetHeading = heading;
+      rawSensorHeading = heading;
+      rawSensorIsAbsolute = true;
+      const corrected = applyHeadingCorrections(heading, true);
+      if (!hasSensorReading) smoothedHeading = corrected;
+      targetHeading = corrected;
       hasSensorReading = true;
       updateSensorBanner(true);
     }
@@ -3668,9 +4185,15 @@
     if (Date.now() - sensorStartedAt < 1400) return;
 
     if (typeof event.alpha === 'number' && !Number.isNaN(event.alpha)) {
-      const heading = computeTiltCompensatedHeading(event.alpha, event.beta, event.gamma);
-      if (!hasSensorReading) smoothedHeading = heading;
-      targetHeading = heading;
+      const heading = normalizeDegrees(
+        computeTiltCompensatedHeading(event.alpha, event.beta, event.gamma) + getScreenOrientationAngle()
+      );
+      rawSensorHeading = heading;
+      rawSensorIsAbsolute = false;
+      // الحساس النسبي ليس مرتبطاً بالشمال المغناطيسي فلا يُطبَّق عليه الانحراف، وتبقى المعايرة اليدوية
+      const corrected = applyHeadingCorrections(heading, false);
+      if (!hasSensorReading) smoothedHeading = corrected;
+      targetHeading = corrected;
       hasSensorReading = true;
       updateSensorBanner(false);
     }
@@ -3678,6 +4201,9 @@
 
   async function startCompassSensor() {
     if (!sensorStartedAt) sensorStartedAt = Date.now();
+
+    // الانحراف المغناطيسي لموقع المستخدم (من الذاكرة المحلية فوراً، ويُحدَّث من الشبكة عند الحاجة)
+    ensureMagneticDeclination(false).catch(() => {});
 
     if (
       !compassListening &&
@@ -3870,6 +4396,8 @@
     updateQiblaGeometry();
     updateSelectedMosquesCounter();
     ensureMawaqitSearchUi();
+    bindMawaqitRetryHandler();
+    ensureCompassCalibrationUi();
     renderSelectedMosquesEverywhere();
     applyQiblaPanoramaPreset(selectedPanoramaKey);
     refreshTakbirCustomLabel();
