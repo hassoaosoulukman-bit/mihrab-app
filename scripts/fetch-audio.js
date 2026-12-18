@@ -10,7 +10,7 @@
    المخرجات:
      www/audio/{المفتاح}.mp3   لكل مؤذن
      www/audio/takbeer.mp3     صوت التكبير البشري (أول "الله أكبر، الله أكبر" من أذان حقيقي)
-     www/audio/manifest.json   قائمة ما نزل فعلاً (يقرؤها التطبيق ليعرف ما هو محلي)
+     www/audio/manifest.json   قائمة ما نزل فعلاً + remote: الرابط المباشر الذي نجح تنزيله لكل مؤذن (يقرؤها التطبيق: المحلي أولاً ثم هذا الرابط احتياطاً)
      audio-report.json         تقرير للتدقيق (خارج www فلا يدخل التطبيق)
 
    متغيرات البيئة:
@@ -348,9 +348,29 @@ async function main() {
   }
   if (!takbeer.ok) log('FAIL  takbeer.mp3  (لا يوجد أي ملف أذان نزل بنجاح ليُقصّ منه التكبير)');
 
+  // الرابط المباشر (https فقط) الذي نجح فعلاً لكل مؤذن: يستعمله التطبيق احتياطاً مضموناً لنفس المؤذن إن تعذّر الملف المحلي
+  const remote = {};
+  results
+    .filter((r) => r.ok && typeof r.url === 'string' && /^https:\/\//i.test(r.url))
+    .forEach((r) => {
+      remote[r.key] = r.url;
+    });
+
+  // تدقيق نهائي حرفاً بحرف: كل مفتاح في MUEZZIN_LIBRARY يجب أن يملك www/audio/{المفتاح}.mp3 فعلياً، والتكبير takbeer.mp3
+  const missingOnDisk = libKeys.filter((k) => !fs.existsSync(path.join(OUT_DIR, `${k}.mp3`)));
+  const takbeerOnDisk = fs.existsSync(path.join(OUT_DIR, 'takbeer.mp3'));
+  const okButMissing = okKeys.filter((k) => missingOnDisk.includes(k));
+  if (okButMissing.length) fail(`ملفات مسجّلة كناجحة لكنها غير موجودة في www/audio: [${okButMissing}]`);
+  if (takbeer.ok && !takbeerOnDisk) fail('takbeer.mp3 مسجّل كناجح لكنه غير موجود في www/audio');
+  log(`تدقيق الأسماء على القرص: ${libKeys.length - missingOnDisk.length}/${libKeys.length} ملف مطابق لمفاتيح ibadah.js + takbeer.mp3 ${takbeerOnDisk ? 'موجود' : 'غير موجود'}`);
+
   fs.writeFileSync(
     path.join(OUT_DIR, 'manifest.json'),
-    JSON.stringify({ version: 1, generatedAt: new Date().toISOString(), adhan: okKeys, takbeer: takbeer.ok }, null, 2)
+    JSON.stringify(
+      { version: 2, generatedAt: new Date().toISOString(), adhan: okKeys, takbeer: takbeer.ok, takbeerFrom: takbeer.from || null, remote },
+      null,
+      2
+    )
   );
 
   const totalBytes = results.filter((r) => r.ok).reduce((s, r) => s + r.bytes, 0);
