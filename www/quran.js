@@ -1058,18 +1058,20 @@
     }
 
     const weights = [];
+    // حصة تلاوة الآية (بصوت القارئ داخل تسجيل السورة) من زمن كل آية في التسجيل، ليبدأ صوت المفسر بعدها مباشرة
+    const reciteShares = [];
     for (let i = 1; i <= totalAyahs; i++) {
       const ayahObj = currentAyahs[i - 1];
       const ayahCleanLen = ayahObj ? stripArabicMarksForLength(ayahObj.text).length : 40;
       const tText = tafsirMap?.get(i) || tafsirTextCache.get(`${surahNum}:${i}`) || '';
       const tafsirCleanLen = tText ? stripArabicMarksForLength(tText).length : 0;
 
-      const weight =
-        tafsirCleanLen > 0
-          ? ayahCleanLen * 1.4 + tafsirCleanLen + 25
-          : ayahCleanLen * 2.0 + 40;
+      const recitePart = tafsirCleanLen > 0 ? ayahCleanLen * 1.4 : ayahCleanLen * 2.0;
+      const weight = tafsirCleanLen > 0 ? recitePart + tafsirCleanLen + 25 : recitePart + 40;
       weights.push(Math.max(20, weight));
+      reciteShares.push(Math.min(0.6, Math.max(0.08, recitePart / Math.max(20, weight))));
     }
+    weights.reciteShares = reciteShares;
 
     if (tafsirMap && tafsirMap.size >= totalAyahs) {
       tafsirSurahWeightsCache.set(surahNum, weights);
@@ -1100,11 +1102,13 @@
     const rawEnd = introSec + ((weightBefore + ayahWeight) / totalWeight) * contentDuration;
 
     const ayahDuration = Math.max(4, rawEnd - rawStart);
-    // هامش أمان: بداية أبكر قليلاً ونهاية أبعد (حتى لا يُقطع تفسير الآية في منتصفه)
-    const leadSec = ayahNum === 1 ? 2 : 1.5;
-    const tailSec = Math.max(8, ayahDuration * 0.18);
-    const startPos = Math.max(0, Math.min(duration - 6, rawStart - leadSec));
-    const endPos = Math.min(duration - 0.2, Math.max(startPos + 6, rawStart + ayahDuration + tailSec));
+    // البداية: بعد انتهاء تلاوة الآية مباشرة (حتى لا يُسمع صوت القارئ) فيبدأ صوت المفسر د. عبد الله الأسمري أولاً
+    const reciteShares = weights.reciteShares;
+    const reciteShare =
+      Array.isArray(reciteShares) && Number.isFinite(reciteShares[safeIndex]) ? reciteShares[safeIndex] : 0.3;
+    const startPos = Math.max(0, Math.min(duration - 6, rawStart + ayahDuration * reciteShare + 0.5));
+    // النهاية: عند نهاية تفسير هذه الآية بالضبط بلا أي ذيل، حتى لا يبدأ تلاوة الآية التالية وتفسيرها
+    const endPos = Math.min(duration - 0.2, Math.max(startPos + 4, rawStart + ayahDuration - 0.5));
 
     return { startPos, endPos };
   }
@@ -1323,7 +1327,7 @@
       }
     }, 100);
 
-    const safetyMs = (Math.max(4, bounds.endPos - bounds.startPos) + 30) * 1000;
+    const safetyMs = (Math.max(4, bounds.endPos - bounds.startPos) + 8) * 1000;
     singleAyahTafsirStopTimer = setTimeout(() => {
       if (sessionId === tafsirPlaybackSessionId) {
         stopTafsirAudio();
@@ -1419,7 +1423,8 @@
     }
   }
 
-  async function openTafsirForAyah(ayahIndex) {
+  // autoPlayTafsir = true (الضغط المطول على آية): يشتغل صوت المفسر فوراً لهذه الآية وحدها ثم يتوقف عند نهايتها
+  async function openTafsirForAyah(ayahIndex, autoPlayTafsir = false) {
     const ayah = currentAyahs[ayahIndex];
     if (!ayah) return;
 
@@ -1455,6 +1460,11 @@
 
     // تجهيز صوت الأسمري مسبقاً في الخلفية ليبدأ التشغيل فوراً عند الضغط على الزر
     ensureTafsirPrepared(currentSurahNum, ayah.numberInSurah).catch(() => {});
+
+    // الضغط المطول: تشغيل صوت المفسر مباشرة دون أي صوت قارئ قبله (قارئ التلاوة أُوقف أعلاه)
+    if (autoPlayTafsir) {
+      toggleAsmariTafsirAudio();
+    }
 
     const tafsirText = await fetchMukhtasarTafsirText(currentSurahNum, ayah.numberInSurah);
     activeTafsirText = tafsirText;
@@ -1677,7 +1687,7 @@
           lpTimer = null;
           suppressNextTapToggle = true;
           if (navigator.vibrate) navigator.vibrate(40);
-          openTafsirForAyah(ayahIdx);
+          openTafsirForAyah(ayahIdx, true);
         }, 1500);
       });
 
@@ -3065,6 +3075,7 @@
   // ==================== إضافة قارئ من المكتبة العالمية (MP3Quran) — بحث حي بلا تنزيل أي ملف ====================
   let globalCatalog = null; // في الذاكرة فقط، لا يُحفظ على الجهاز
   let globalCatalogPromise = null;
+  let globalCatalogFromCache = false;
   let globalPanelStylesInjected = false;
 
   function injectGlobalReciterStyles() {
@@ -3084,8 +3095,153 @@
       .global-reciter-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
       .global-reciter-actions button{padding:7px 12px;border-radius:10px;border:1px solid var(--border-gold, rgba(212,175,55,.5));background:transparent;color:var(--gold-primary, #d4af37);font:inherit;font-size:.85rem;cursor:pointer}
       .global-reciter-actions button.added{opacity:.75;cursor:default}
+      .global-reciter-search-row{display:flex;gap:8px;align-items:stretch}
+      .global-reciter-search-row .input-with-clear{flex:1;min-width:0}
+      .global-reciter-manual{margin-top:10px;padding:8px 10px;border-radius:12px;border:1px dashed var(--border-gold, rgba(212,175,55,.5))}
+      .global-reciter-manual summary{cursor:pointer;color:var(--gold-primary, #d4af37);font-weight:700;font-size:.88rem}
+      .global-reciter-manual .luxury-input{margin-top:8px}
+      .global-reciter-manual .btn-royal-gold{margin-top:8px}
+      .global-reciter-manual-status{margin-top:8px;font-size:.82rem;color:var(--text-muted, #9aa7b2)}
     `;
     document.head.appendChild(st);
+  }
+
+  // ---------- تطبيع أسماء القراء للبحث: الهمزات والتشكيل وأل التعريف والكلمات الرابطة (بن، ابن، بنت) ----------
+  const RECITER_SEARCH_PARTICLES = new Set(['بن', 'ابن', 'بنت', 'ال', 'bin', 'ibn']);
+
+  function normalizeReciterSearchWords(text) {
+    const base = App.normalizeArabic(text)
+      .replace(/[\u06D6-\u06ED]/g, '')
+      .replace(/ؤ/g, 'و')
+      .replace(/ئ/g, 'ي')
+      .replace(/ء/g, '')
+      .replace(/ک/g, 'ك')
+      .replace(/ی/g, 'ي')
+      .replace(/ڤ/g, 'ف')
+      .replace(/[^\u0600-\u06ffa-z0-9\s]/g, ' ');
+    return base
+      .split(/\s+/)
+      .filter(Boolean)
+      .filter((w) => !RECITER_SEARCH_PARTICLES.has(w))
+      .map((w) => (w.length > 3 && w.startsWith('ال') ? w.slice(2) : w));
+  }
+
+  // بحث بالكلمات: لا يشترط وجود كل كلمات الاستعلام (علاء بن محمد عقل ← علاء عقل)؛
+  // يكفي تطابق معظمها، وتُرتَّب النتائج بنسبة التطابق ثم بعدد السور
+  function searchGlobalCatalogRows(rows, query) {
+    const qWords = [...new Set(normalizeReciterSearchWords(query))];
+    if (!qWords.length) return [];
+    const needed = qWords.length <= 2 ? qWords.length : Math.ceil(qWords.length * 0.6);
+
+    const scored = [];
+    rows.forEach((row) => {
+      let hit = 0;
+      qWords.forEach((w) => {
+        if (row.norm.includes(w)) hit += 1;
+      });
+      if (hit >= needed) scored.push({ row, hit });
+    });
+    scored.sort((a, b) => b.hit - a.hit || b.row.surahCount - a.row.surahCount);
+    return scored.map((x) => x.row);
+  }
+
+  const GLOBAL_CATALOG_CACHE_KEY = 'mihrab_mp3quran_catalog_v1';
+  // رابط احتياطي بلا www، ثم وسطاء CORS عامّون عند فشل الاتصال المباشر (يُجرَّب الكل بالتوازي)
+  const MP3QURAN_API_ALT = 'https://mp3quran.net/api/v3/reciters?language=ar';
+  const MP3QURAN_CATALOG_PROXIES = [
+    (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+    (u) => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
+    (u) => `https://api.codetabs.com/v1/proxy/?quest=${encodeURIComponent(u)}`
+  ];
+
+  function buildGlobalCatalogRows(json) {
+    const rows = [];
+    json.reciters.forEach((rec) => {
+      if (!rec || !Array.isArray(rec.moshaf)) return;
+      rec.moshaf.forEach((m) => {
+        if (!m || !m.server) return;
+        const surahSet = parseMp3QuranSurahList(m.surah_list);
+        rows.push({
+          id: `mp3q.${rec.id}_${m.id}`,
+          reciterName: String(rec.name || ''),
+          moshafName: String(m.name || ''),
+          server: m.server.endsWith('/') ? m.server : `${m.server}/`,
+          surahList: m.surah_list || '',
+          surahCount: surahSet ? surahSet.size : Number(m.surah_total) || 0
+        });
+      });
+    });
+    rows.forEach((row) => {
+      row.norm = normalizeReciterSearchWords(`${row.reciterName} ${row.moshafName}`).join(' ');
+    });
+    return rows;
+  }
+
+  function getNativeHttpPluginForCatalog() {
+    try {
+      const cap = window.Capacitor;
+      if (!cap) return null;
+      if (cap.Plugins && cap.Plugins.CapacitorHttp) return cap.Plugins.CapacitorHttp;
+      if (typeof cap.registerPlugin === 'function') return cap.registerPlugin('CapacitorHttp');
+    } catch (e) {
+      // تجاهل
+    }
+    return null;
+  }
+
+  function parseCatalogJsonOrThrow(data) {
+    const json = typeof data === 'string' ? JSON.parse(data) : data;
+    if (!json || !Array.isArray(json.reciters) || json.reciters.length === 0) {
+      throw new Error('قائمة القراء غير صالحة');
+    }
+    return json;
+  }
+
+  // اتصال أصلي عبر CapacitorHttp (بلا قيود CORS في WebView أندرويد)
+  async function fetchCatalogNative(url) {
+    const http = getNativeHttpPluginForCatalog();
+    if (!http || typeof http.get !== 'function') throw new Error('CapacitorHttp غير متاح');
+    const res = await http.get({
+      url,
+      headers: { Accept: 'application/json' },
+      connectTimeout: 20000,
+      readTimeout: 30000
+    });
+    if (!res || typeof res.status !== 'number' || res.status < 200 || res.status >= 300) {
+      throw new Error(`HTTP ${res && res.status}`);
+    }
+    return parseCatalogJsonOrThrow(res.data);
+  }
+
+  async function fetchCatalogWeb(url, timeoutMs) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: controller.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return parseCatalogJsonOrThrow(await res.text());
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // يُرجع نتيجة أول مهمة تنجح ويرفض فقط إذا فشلت كلها (متوافق مع WebView القديم بلا Promise.any)
+  function firstSuccessfulCatalogTask(tasks) {
+    return new Promise((resolve, reject) => {
+      let pending = tasks.length;
+      if (pending === 0) {
+        reject(new Error('لا توجد مصادر'));
+        return;
+      }
+      tasks.forEach((run) => {
+        Promise.resolve()
+          .then(run)
+          .then(resolve, () => {
+            pending -= 1;
+            if (pending === 0) reject(new Error('فشلت كل المصادر'));
+          });
+      });
+    });
   }
 
   function fetchGlobalCatalog() {
@@ -3095,45 +3251,127 @@
     globalCatalogPromise = (async () => {
       let json = null;
       try {
-        const res = await fetch(MP3QURAN_API);
-        if (res.ok) json = await res.json();
+        json = await firstSuccessfulCatalogTask([
+          () => fetchCatalogNative(MP3QURAN_API),
+          () => fetchCatalogNative(MP3QURAN_API_ALT),
+          () => fetchCatalogWeb(MP3QURAN_API, 25000),
+          () => fetchCatalogWeb(MP3QURAN_API_ALT, 25000),
+          ...MP3QURAN_CATALOG_PROXIES.map((makeUrl) => () => fetchCatalogWeb(makeUrl(MP3QURAN_API), 30000))
+        ]);
       } catch (e) {
         json = null;
       }
-      if (!json && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp) {
-        try {
-          const res = await window.Capacitor.Plugins.CapacitorHttp.get({ url: MP3QURAN_API });
-          json = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
-        } catch (e) {
-          json = null;
+
+      if (json) {
+        const rows = buildGlobalCatalogRows(json);
+        if (rows.length > 0) {
+          globalCatalog = rows;
+          // نسخة مضغوطة محلية تكفي عند انقطاع الشبكة لاحقاً (بدون حقل البحث، يُعاد حسابه عند القراءة)
+          App.storage.set(GLOBAL_CATALOG_CACHE_KEY, {
+            ts: Date.now(),
+            rows: rows.map((r) => ({
+              id: r.id,
+              reciterName: r.reciterName,
+              moshafName: r.moshafName,
+              server: r.server,
+              surahList: r.surahList,
+              surahCount: r.surahCount
+            }))
+          });
+          return rows;
         }
       }
-      if (!json || !Array.isArray(json.reciters)) {
-        globalCatalogPromise = null;
-        throw new Error('catalog');
+
+      // فشل الجلب: نستخدم آخر نسخة محفوظة من القائمة إن وجدت
+      const cached = App.storage.get(GLOBAL_CATALOG_CACHE_KEY, null);
+      if (cached && Array.isArray(cached.rows) && cached.rows.length > 0) {
+        const rows = cached.rows
+          .filter((r) => r && r.id && r.server)
+          .map((r) => ({
+            ...r,
+            norm: normalizeReciterSearchWords(`${r.reciterName || ''} ${r.moshafName || ''}`).join(' ')
+          }));
+        if (rows.length > 0) {
+          globalCatalog = rows;
+          globalCatalogFromCache = true;
+          return rows;
+        }
       }
 
-      const rows = [];
-      json.reciters.forEach((rec) => {
-        if (!rec || !Array.isArray(rec.moshaf)) return;
-        rec.moshaf.forEach((m) => {
-          if (!m || !m.server) return;
-          const surahSet = parseMp3QuranSurahList(m.surah_list);
-          rows.push({
-            id: `mp3q.${rec.id}_${m.id}`,
-            reciterName: String(rec.name || ''),
-            moshafName: String(m.name || ''),
-            server: m.server.endsWith('/') ? m.server : `${m.server}/`,
-            surahList: m.surah_list || '',
-            surahCount: surahSet ? surahSet.size : Number(m.surah_total) || 0,
-            norm: App.normalizeArabic(`${rec.name || ''} ${m.name || ''}`)
-          });
-        });
-      });
-      globalCatalog = rows;
-      return rows;
+      globalCatalogPromise = null;
+      throw new Error('catalog');
     })();
     return globalCatalogPromise;
+  }
+
+  // إضافة قارئ يدوياً (اسم + رابط الخادم): حل مضمون حتى لو تعذّر جلب المكتبة
+  function hashReciterServer(str) {
+    let h = 5381;
+    for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+    return (h >>> 0).toString(36);
+  }
+
+  function normalizeManualReciterServer(raw) {
+    let s = String(raw || '').trim().split(/[?#\s]/)[0];
+    if (!s) return null;
+    if (!/^https?:\/\//i.test(s)) {
+      if (!/^[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?::\d+)?(?:\/|$)/.test(s)) return null;
+      s = `https://${s}`;
+    }
+    // أندرويد يمنع http غير المشفر غالباً، فنرقّيه إلى https
+    s = s.replace(/^http:\/\//i, 'https://');
+    // إن لصق المستخدم رابط ملف سورة (…/001.mp3) نأخذ مجلد الخادم فقط
+    s = s.replace(/\/[^\/]*\.mp3$/i, '/');
+    if (!/^https:\/\/[^\/]+\.[^\/]+/i.test(s)) return null;
+    return s.endsWith('/') ? s : `${s}/`;
+  }
+
+  function addManualReciterFromForm() {
+    const nameEl = document.getElementById('manualReciterName');
+    const serverEl = document.getElementById('manualReciterServer');
+    const statusEl = document.getElementById('manualReciterStatus');
+    if (!nameEl || !serverEl || !statusEl) return;
+    statusEl.innerHTML = '';
+
+    const name = nameEl.value.trim().replace(/\s+/g, ' ');
+    if (!name) {
+      statusEl.textContent = 'اكتب اسم القارئ أولاً';
+      nameEl.focus();
+      return;
+    }
+    const server = normalizeManualReciterServer(serverEl.value);
+    if (!server) {
+      statusEl.textContent = 'رابط الخادم غير صالح. مثال: https://serverXX.mp3quran.net/folder/ (أو رابط أي ملف سورة مثل .../001.mp3)';
+      serverEl.focus();
+      return;
+    }
+
+    const id = `mp3q.manual_${hashReciterServer(server)}`;
+    if (isReciterInCustomList(id)) {
+      statusEl.textContent = 'هذا الخادم مضاف مسبقاً في قائمتك الدائمة';
+      return;
+    }
+
+    addGlobalReciterToPermanentList({
+      id,
+      reciterName: name,
+      moshafName: '',
+      server,
+      surahList: ''
+    });
+    App.showToast(`تمت إضافة ${name} إلى قائمتك الدائمة`, 'success');
+    nameEl.value = '';
+    serverEl.value = '';
+    nameEl.blur();
+    serverEl.blur();
+
+    statusEl.textContent = `تمت إضافة ${name}. `;
+    const playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.textContent = '▶ تشغيل بصوته';
+    playBtn.className = 'btn-royal-gold btn-sm';
+    playBtn.addEventListener('click', () => selectNewReciterAndPlayImmediately(id));
+    statusEl.appendChild(playBtn);
   }
 
   function isReciterInCustomList(id) {
@@ -3186,15 +3424,13 @@
       return;
     }
 
-    const norm = App.normalizeArabic(q);
-    const words = norm.split(/\s+/).filter(Boolean);
-    const matches = globalCatalog.filter((r) => words.every((w) => r.norm.includes(w))).slice(0, 60);
+    const matches = searchGlobalCatalogRows(globalCatalog, q).slice(0, 60);
 
     if (matches.length === 0) {
-      status.textContent = 'لا يوجد قارئ مطابق — جرّب اسماً آخر';
+      status.textContent = 'لا يوجد قارئ مطابق — جرّب كلمة واحدة من الاسم (مثل: عقل)، أو أضف القارئ يدوياً من الخانة أسفل النتائج';
       return;
     }
-    status.textContent = `النتائج: ${App.toArabicDigits(matches.length)}`;
+    status.textContent = `النتائج: ${App.toArabicDigits(matches.length)}${globalCatalogFromCache ? ' (من نسخة محفوظة، لا يوجد اتصال بالمكتبة الآن)' : ''}`;
 
     const frag = document.createDocumentFragment();
     matches.forEach((row) => {
@@ -3291,18 +3527,57 @@
       await fetchGlobalCatalog();
       renderGlobalReciterResults();
     } catch (e) {
-      if (status) status.textContent = 'تعذّر الاتصال بالمكتبة. تحقق من الإنترنت ثم أعد فتح اللوحة.';
+      if (status) status.textContent = 'تعذّر الاتصال بالمكتبة. اضغط «بحث» لإعادة المحاولة، أو أضف القارئ يدوياً من الخانة أسفل النتائج.';
     }
+  }
+
+  // زر «بحث» أو زر الإدخال في الكيبورد: يغلق لوحة المفاتيح، ويعيد جلب المكتبة إن لم تكن محمّلة، ثم يعرض النتائج
+  async function runGlobalReciterSearch() {
+    const input = document.getElementById('globalReciterSearchInput');
+    const status = document.getElementById('globalReciterStatus');
+    if (input) input.blur();
+
+    // القائمة الحالية من نسخة محفوظة (لا اتصال سابقاً): نحاول جلب نسخة حديثة قبل البحث
+    if (globalCatalog && globalCatalogFromCache) {
+      globalCatalog = null;
+      globalCatalogPromise = null;
+      globalCatalogFromCache = false;
+    }
+
+    if (!globalCatalog) {
+      if (status) status.textContent = 'جاري الاتصال بمكتبة MP3Quran...';
+      try {
+        await fetchGlobalCatalog();
+      } catch (e) {
+        if (status) {
+          status.textContent =
+            'تعذّر الاتصال بالمكتبة الآن. تحقق من الإنترنت وأعد الضغط على «بحث»، أو أضف القارئ يدوياً من الخانة أسفل النتائج.';
+        }
+        return;
+      }
+    }
+    renderGlobalReciterResults();
   }
 
   function bindGlobalReciterPanel() {
     const btn = document.getElementById('btnOpenGlobalReciters');
     const input = document.getElementById('globalReciterSearchInput');
     const clearBtn = document.getElementById('btnClearGlobalReciterSearch');
+    const searchBtn = document.getElementById('btnSearchGlobalReciter');
+    const manualAddBtn = document.getElementById('btnAddManualReciter');
     if (!btn || !input) return;
     injectGlobalReciterStyles();
     btn.addEventListener('click', openGlobalReciterPanel);
     input.addEventListener('input', renderGlobalReciterResults);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runGlobalReciterSearch();
+      }
+    });
+    input.addEventListener('search', runGlobalReciterSearch);
+    if (searchBtn) searchBtn.addEventListener('click', runGlobalReciterSearch);
+    if (manualAddBtn) manualAddBtn.addEventListener('click', addManualReciterFromForm);
     if (clearBtn) {
       clearBtn.addEventListener('click', () => {
         input.value = '';

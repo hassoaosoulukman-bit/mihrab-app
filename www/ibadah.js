@@ -270,14 +270,22 @@
     return localAudioManifest.takbeer === true;
   }
 
-  // روابط تشغيل أذان مؤذن: المحلي أولاً ثم البعيد كاحتياط
+  // روابط صوتية احتياطية مباشرة (ملف mp3 مباشر وليس صفحة PHP) تُجرَّب أخيراً فقط
+  // إذا لم يوجد الملف المحلي ولم يعمل رابط islamweb الخاص بالمؤذن المختار
+  const BACKUP_DIRECT_ADHAN_URLS = ['https://cdn.aladhan.com/audio/adhans/a1.mp3'];
+
+  // روابط تشغيل أذان مؤذن: الملف المحلي داخل audio/ أولاً دائماً (حتى لو غاب manifest.json أو لم يذكره)،
+  // ثم رابط المؤذن البعيد، ثم الروابط المباشرة الاحتياطية
   function getAdhanUrlCandidates(key) {
     const realKey = MUEZZIN_LIBRARY[key] ? key : 'makkah_mulla';
     const lib = MUEZZIN_LIBRARY[realKey];
     const out = [];
-    if (isLocalAdhanKnown(realKey) !== false) out.push(localAdhanUrl(realKey));
+    out.push(localAdhanUrl(realKey));
     out.push(lib.url);
     if (lib.fallbackUrl && lib.fallbackUrl !== lib.url) out.push(lib.fallbackUrl);
+    BACKUP_DIRECT_ADHAN_URLS.forEach((u) => {
+      if (!out.includes(u)) out.push(u);
+    });
     return out;
   }
 
@@ -856,7 +864,7 @@
       App.showToast(
         isLocalAdhanKnown(localKey) === true
           ? 'تعذر تشغيل ملف الأذان المحلي، أعد تثبيت التطبيق من أحدث إصدار'
-          : 'تعذر تحميل ملف الأذان من الشبكة حالياً',
+          : 'ملف الأذان غير موجود داخل هذا الإصدار من التطبيق وتعذر تحميله من الشبكة، ثبّت أحدث إصدار أو تحقق من الإنترنت',
         'warn'
       );
       stopAdhanPreview();
@@ -2207,12 +2215,18 @@
     return Date.now() - entry.fetchedAt > MAWAQIT_REFRESH_MS;
   }
 
-  async function refreshMawaqitEntry(slug) {
+  async function refreshMawaqitEntry(slug, localeHint) {
     if (mawaqitInflight[slug]) return mawaqitInflight[slug];
 
     const job = (async () => {
       // لكل رابط للصفحة: اتصال مباشر (CapacitorHttp) + 4 وسطاء CORS بالتوازي، ويُقبل أول ردّ فيه أوقات صحيحة
-      const pageUrls = [`${MAWAQIT_BASE}/en/m/${slug}`, `${MAWAQIT_BASE}/en/${slug}`];
+      // إن لصق المستخدم رابطاً بلغة معيّنة (مثل /de/m/) نجرّب صفحته نفسها أولاً ثم النسخة الإنجليزية
+      const safeSlug = encodeURIComponent(slug);
+      const pageUrls = [];
+      if (localeHint && /^[a-z]{2,3}(?:-[a-z]{2,4})?$/.test(localeHint) && localeHint !== 'en') {
+        pageUrls.push(`${MAWAQIT_BASE}/${localeHint}/m/${safeSlug}`);
+      }
+      pageUrls.push(`${MAWAQIT_BASE}/en/m/${safeSlug}`, `${MAWAQIT_BASE}/en/${safeSlug}`);
       let lastErr = null;
       for (const pageUrl of pageUrls) {
         const routes = [
@@ -2604,19 +2618,36 @@
   }
 
   // ---------- ربط يدوي: رابط أو معرّف صفحة المسجد ----------
-  function parseMawaqitSlug(input) {
+  // يقبل أي رابط من mawaqit.net بأي لغة (/ar/m/ و/de/m/ و/en/m/ و/fr/m/ ... أو بلا لغة، مع أو بلا https و www،
+  // ومع ?query أو #hash أو / في النهاية، أو داخل نص منسوخ)، أو المعرّف (slug) وحده، ويُرجع { slug, locale }
+  const MAWAQIT_LOCALE_RE = /^[a-z]{2,3}(?:[-_][a-z]{2,4})?$/i;
+
+  function parseMawaqitLink(input) {
     const s = String(input || '').trim();
     if (!s) return null;
     let path = s;
     const urlMatch = s.match(/mawaqit\.net\/([^?#\s]*)/i);
     if (urlMatch) path = urlMatch[1];
+    path = path.replace(/[)\]}>,.;:!'"،]+$/, '');
     const parts = path.split('/').filter(Boolean);
+    if (!parts.length) return null;
 
     let slug = null;
-    const mIdx = parts.indexOf('m');
-    if (mIdx >= 0 && parts[mIdx + 1]) slug = parts[mIdx + 1];
-    else if (parts.length >= 2 && /^[a-z]{2}(?:-[a-z]{2})?$/i.test(parts[0])) slug = parts[1];
-    else if (parts.length === 1) slug = parts[0];
+    let locale = null;
+    const mIdx = parts.findIndex((p) => p.toLowerCase() === 'm');
+    if (mIdx >= 0 && parts[mIdx + 1]) {
+      slug = parts[mIdx + 1];
+      if (mIdx >= 1 && MAWAQIT_LOCALE_RE.test(parts[0])) locale = parts[0];
+    } else if (parts.length >= 2 && MAWAQIT_LOCALE_RE.test(parts[0])) {
+      slug = parts[1];
+      locale = parts[0];
+    } else if (parts.length === 1) {
+      slug = parts[0];
+      // mawaqit.net/de وحده: لغة وليست معرّف مسجد
+      if (urlMatch && MAWAQIT_LOCALE_RE.test(slug)) return null;
+    } else if (urlMatch) {
+      slug = parts[0];
+    }
 
     if (!slug) return null;
     try {
@@ -2624,7 +2655,19 @@
     } catch (e) {
       return null;
     }
-    return /^[A-Za-z0-9][A-Za-z0-9._-]{1,150}$/.test(slug) ? slug : null;
+    if (!/^[^\s\/\\?#<>"']{2,150}$/.test(slug)) return null;
+    const loc = locale ? String(locale).toLowerCase().replace('_', '-') : null;
+    return { slug, locale: loc };
+  }
+
+  function parseMawaqitSlug(input) {
+    const r = parseMawaqitLink(input);
+    return r ? r.slug : null;
+  }
+
+  function parseMawaqitLocale(input) {
+    const r = parseMawaqitLink(input);
+    return r ? r.locale : null;
   }
 
   async function linkSelectedMosqueToMawaqit(uid, rawInput) {
@@ -2636,7 +2679,7 @@
 
     App.showToast('جاري التحقق من صفحة المسجد في Mawaqit...', 'info');
     try {
-      const entry = await refreshMawaqitEntry(slug);
+      const entry = await refreshMawaqitEntry(slug, parseMawaqitLocale(rawInput));
       const link = { slug, name: entry.name || '', manual: true };
 
       selectedMosques = getSelectedMosquesList()
@@ -2654,34 +2697,95 @@
   }
 
   // ---------- بحث المساجد داخل Mawaqit (بالاسم أو برابط الصفحة) ----------
-  function searchMawaqitList(list, query, userLat, userLon) {
-    const qTokens = mosqueNameTokens(query);
-    const rawTokens = String(query || '')
+  // تطبيع نص البحث: أحرف صغيرة، إزالة التشكيل والنقاط فوق الحروف (ä→a)، توحيد ae/oe/ue، توحيد ألفات العربية
+  function foldMosqueSearchText(s) {
+    return String(s || '')
       .toLowerCase()
+      .replace(/ß/g, 'ss')
+      .replace(/ı/g, 'i')
       .normalize('NFD')
-      .replace(/[̀-ͯ]/g, '')
-      .split(/[^a-z0-9؀-ۿ]+/)
-      .filter((t) => t.length >= 2);
-    const tokens = qTokens.length ? qTokens : rawTokens;
-    if (!tokens.length) return [];
+      .replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g, '')
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي')
+      .replace(/ae/g, 'a')
+      .replace(/oe/g, 'o')
+      .replace(/ue/g, 'u');
+  }
 
-    return list
-      .map((c) => {
-        const hay = mosqueNameTokens(`${c.name} ${c.city} ${c.address}`).join(' ');
-        const hayRaw = `${c.name} ${c.city} ${c.address}`
-          .toLowerCase()
-          .normalize('NFD')
-          .replace(/[̀-ͯ]/g, '');
-        const hit = tokens.every((t) => hay.includes(t) || hayRaw.includes(t));
-        const dist =
-          Number.isFinite(c.lat) && Number.isFinite(c.lon)
-            ? App.haversineDistanceKm(userLat, userLon, c.lat, c.lon)
-            : 99999;
-        return { c, hit, dist };
-      })
-      .filter((x) => x.hit)
-      .sort((a, b) => a.dist - b.dist)
-      .map((x) => x.c);
+  function foldMosqueSearchTokens(s) {
+    return foldMosqueSearchText(s)
+      .split(/[^a-z0-9\u0600-\u06ff]+/)
+      .filter((t) => t.length >= 2);
+  }
+
+  let foldedMosqueStopWords = null;
+
+  // بحث ذكي محلي: لا يشترط وجود كل الكلمات حرفياً. كل كلمة مفتاحية في الاستعلام لها وزن
+  // (الكلمات العامة مثل moschee وverein وزنها خفيف) وتُقارَن بتسامح مع اسم المسجد ومدينته وعنوانه:
+  // تطابق جزئي، جذر الكلمة (marokkanisches ~ marokkanische)، والكلمات المركبة (kulturzentrum ~ kultur zentrum).
+  // تُرتَّب النتائج بنسبة التطابق ثم بالأقرب، وإن لم يوجد تطابق كافٍ تُعرض أقرب النتائج الجزئية (وسم partial)
+  function searchMawaqitList(list, query, userLat, userLon) {
+    const result = [];
+    result.partial = false;
+
+    if (!foldedMosqueStopWords) {
+      foldedMosqueStopWords = new Set(
+        [...MOSQUE_NAME_STOP_WORDS, 'ev', 'e', 'v'].map((w) => foldMosqueSearchText(w))
+      );
+    }
+
+    const qAll = [...new Set(foldMosqueSearchTokens(query))];
+    if (!qAll.length) return result;
+    const qWeighted = qAll.map((t) => ({ t, w: foldedMosqueStopWords.has(t) ? 0.3 : 1 }));
+    // إن كانت كل الكلمات عامة نعاملها كلها كأنها مهمة
+    if (qWeighted.every((x) => x.w < 1)) qWeighted.forEach((x) => (x.w = 1));
+    const totalWeight = qWeighted.reduce((s, x) => s + x.w, 0);
+
+    const scored = [];
+    list.forEach((c) => {
+      const words = foldMosqueSearchTokens(`${c.name} ${c.city} ${c.address} ${c.slug}`);
+      if (!words.length) return;
+      const compact = words.join('');
+
+      let got = 0;
+      qWeighted.forEach(({ t, w }) => {
+        let q = 0;
+        if (compact.includes(t)) {
+          q = 1;
+        } else if (t.length >= 5) {
+          const stem = t.slice(0, Math.max(4, t.length - 3));
+          if (words.some((x) => x.startsWith(stem)) || compact.includes(stem)) q = 0.8;
+          else if (words.some((x) => x.length >= 5 && t.startsWith(x))) q = 0.7;
+        } else if (t.length >= 4 && words.some((x) => x.startsWith(t))) {
+          q = 0.8;
+        }
+        got += q * w;
+      });
+
+      if (got <= 0) return;
+      const dist =
+        Number.isFinite(c.lat) && Number.isFinite(c.lon)
+          ? App.haversineDistanceKm(userLat, userLon, c.lat, c.lon)
+          : 99999;
+      scored.push({ c, score: got / totalWeight, dist });
+    });
+
+    const byRank = (a, b) => {
+      if (Math.abs(b.score - a.score) > 0.001) return b.score - a.score;
+      return a.dist - b.dist;
+    };
+
+    const strong = scored.filter((x) => x.score >= 0.5).sort(byRank);
+    if (strong.length) {
+      strong.forEach((x) => result.push(x.c));
+      return result;
+    }
+
+    scored.sort(byRank);
+    scored.slice(0, 12).forEach((x) => result.push(x.c));
+    result.partial = result.length > 0;
+    return result;
   }
 
   function ensureMawaqitSearchUi() {
@@ -2746,8 +2850,12 @@
       const looksLikeLink = /mawaqit\.net/i.test(q) || /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+){2,}$/.test(q);
       if (looksLikeLink) {
         const slug = parseMawaqitSlug(q);
-        if (!slug) throw new Error('رابط غير صالح');
-        const entry = await refreshMawaqitEntry(slug);
+        if (!slug) {
+          statusEl.textContent =
+            'تعذر استخراج معرّف المسجد من هذا الرابط. الصق رابط صفحة المسجد كاملاً (مثال: mawaqit.net/en/m/اسم-المسجد).';
+          return;
+        }
+        const entry = await refreshMawaqitEntry(slug, parseMawaqitLocale(q));
         const hasCoords = Number.isFinite(entry.lat) && Number.isFinite(entry.lon);
         const item = {
           slug,
@@ -2765,13 +2873,16 @@
       const cc = await getCountryCodeForLocation(lat, lon);
       if (!cc) throw new Error('تعذر تحديد الدولة من موقعك');
       const list = await loadMawaqitCountryList(cc);
-      const matches = searchMawaqitList(list, q, lat, lon).slice(0, 12);
+      const found = searchMawaqitList(list, q, lat, lon);
+      const matches = found.slice(0, 12);
       if (matches.length === 0) {
         statusEl.textContent =
           'لا توجد نتائج لهذا الاسم. جرّب جزءاً أقصر من الاسم، أو افتح صفحة المسجد في mawaqit.net والصق رابطها هنا.';
         return;
       }
-      statusEl.textContent = '';
+      statusEl.textContent = found.partial
+        ? 'لم يوجد تطابق كامل مع الاسم، هذه أقرب النتائج. إن لم يكن مسجدك بينها فالصق رابط صفحته من mawaqit.net.'
+        : '';
       renderMawaqitSearchResults(matches.map((c) => mosqueFromMawaqitItem(c, lat, lon)));
     } catch (err) {
       statusEl.textContent =
@@ -3767,15 +3878,17 @@
   // trimMs = مدة الإيقاف التلقائي بعد نطق التكبيرتين الأوليين
   function getTakbirCandidates() {
     const list = [];
-    if (isLocalTakbeerKnown() !== false) list.push({ url: LOCAL_TAKBEER_FILE, trimMs: 8000 });
+    // المحلي يُجرَّب دائماً أولاً (حتى لو غاب manifest.json أو لم يذكره)، فإن لم يوجد ينتقل التشغيل تلقائياً للتالي
+    list.push({ url: LOCAL_TAKBEER_FILE, trimMs: 8000 });
     ['makkah_mulla', 'alafasy', 'madinah_haram_1'].forEach((k) => {
-      if (isLocalAdhanKnown(k) !== false) list.push({ url: localAdhanUrl(k), trimMs: 6500 });
+      list.push({ url: localAdhanUrl(k), trimMs: 6500 });
     });
     [
       MUEZZIN_LIBRARY.makkah_mulla.url,
       MUEZZIN_LIBRARY.alafasy.url,
       MUEZZIN_LIBRARY.madinah_haram_1.url,
-      MUEZZIN_LIBRARY.makkah_mulla.fallbackUrl
+      MUEZZIN_LIBRARY.makkah_mulla.fallbackUrl,
+      ...BACKUP_DIRECT_ADHAN_URLS
     ].forEach((u) => {
       if (!list.some((c) => c.url === u)) list.push({ url: u, trimMs: 6500 });
     });

@@ -190,12 +190,23 @@
           </button>
 
           <div id="globalReciterPanel" class="global-reciter-panel hidden">
-            <div class="input-with-clear">
-              <input id="globalReciterSearchInput" class="luxury-input" type="search" enterkeyhint="search" placeholder="ابحث في مكتبة MP3Quran: مثال علاء عقل، الحصري..." autocomplete="off" />
-              <button id="btnClearGlobalReciterSearch" class="clear-input-btn hidden" type="button" aria-label="مسح">✕</button>
+            <div class="global-reciter-search-row">
+              <div class="input-with-clear">
+                <input id="globalReciterSearchInput" class="luxury-input" type="search" enterkeyhint="search" placeholder="ابحث في مكتبة MP3Quran: مثال علاء عقل، الحصري..." autocomplete="off" />
+                <button id="btnClearGlobalReciterSearch" class="clear-input-btn hidden" type="button" aria-label="مسح">✕</button>
+              </div>
+              <button id="btnSearchGlobalReciter" class="btn-royal-gold btn-sm" type="button">بحث</button>
             </div>
             <div id="globalReciterStatus" class="global-reciter-status"></div>
             <div id="globalReciterResults" class="global-reciter-results"></div>
+
+            <details id="globalReciterManual" class="global-reciter-manual">
+              <summary>➕ إضافة قارئ يدوياً (اسم + رابط الخادم) — اختياري</summary>
+              <input id="manualReciterName" class="luxury-input" type="text" enterkeyhint="next" placeholder="اسم القارئ (مثال: علاء بن محمد عقل)" autocomplete="off" />
+              <input id="manualReciterServer" class="luxury-input" type="url" dir="ltr" enterkeyhint="done" placeholder="رابط الخادم: https://serverXX.mp3quran.net/folder/" autocomplete="off" />
+              <button id="btnAddManualReciter" class="btn-royal-gold btn-sm" type="button">إضافة للقائمة الدائمة</button>
+              <div id="manualReciterStatus" class="global-reciter-manual-status"></div>
+            </details>
           </div>
 
           <div class="quran-selectors-row">
