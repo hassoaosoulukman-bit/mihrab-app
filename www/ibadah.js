@@ -239,7 +239,7 @@
   // (مثل المعاينة في المتصفح حيث لا يوجد المجلد المحلي).
   const LOCAL_AUDIO_DIR = 'audio/';
   const LOCAL_TAKBEER_FILE = `${LOCAL_AUDIO_DIR}takbeer.mp3`;
-  let localAudioManifest = null; // { adhan: Set(مفاتيح), takbeer: boolean } أو null إن لم يوجد manifest
+  let localAudioManifest = null; // { adhan: Set(مفاتيح), takbeer: boolean, remote: {مفتاح: رابط مباشر نجح وقت البناء} } أو null إن لم يوجد manifest
 
   async function loadLocalAudioManifest() {
     try {
@@ -247,7 +247,14 @@
       if (!res.ok) return;
       const data = await res.json();
       if (data && Array.isArray(data.adhan)) {
-        localAudioManifest = { adhan: new Set(data.adhan), takbeer: data.takbeer === true };
+        const remote = {};
+        if (data.remote && typeof data.remote === 'object') {
+          Object.keys(data.remote).forEach((k) => {
+            const u = data.remote[k];
+            if (typeof u === 'string' && /^https:\/\//i.test(u)) remote[k] = u;
+          });
+        }
+        localAudioManifest = { adhan: new Set(data.adhan), takbeer: data.takbeer === true, remote };
       }
     } catch (e) {
       localAudioManifest = null;
@@ -282,7 +289,10 @@
     const out = [];
     out.push(localAdhanUrl(realKey));
     out.push(lib.url);
-    if (lib.fallbackUrl && lib.fallbackUrl !== lib.url) out.push(lib.fallbackUrl);
+    // الرابط المباشر (https) الذي نجح تنزيله فعلاً أثناء البناء لهذا المؤذن بالذات — مسجّل في manifest.json
+    const verifiedRemote = localAudioManifest && localAudioManifest.remote ? localAudioManifest.remote[realKey] : null;
+    if (verifiedRemote && !out.includes(verifiedRemote)) out.push(verifiedRemote);
+    if (lib.fallbackUrl && !out.includes(lib.fallbackUrl)) out.push(lib.fallbackUrl);
     BACKUP_DIRECT_ADHAN_URLS.forEach((u) => {
       if (!out.includes(u)) out.push(u);
     });
@@ -805,6 +815,30 @@
     return false;
   }
 
+  // عند اختيار مؤذن من القائمة المدمجة: نمسح نهائياً الصوت المخصص المحفوظ من الهاتف لهذه الصلاة
+  // (الملف في IndexedDB + اسمه في الإعدادات + الشارة المعروضة) كي لا يعود تشغيله أبداً بدل المؤذن المختار
+  async function clearCustomAdhanForPrayer(prayerKey) {
+    try {
+      await App.audioDB.deleteAudioFile(`adhan_${prayerKey}`);
+    } catch (e) {
+      // لا يوجد ملف مخصص محفوظ: لا شيء لمسحه
+    }
+    if (adhanSettings[prayerKey]) adhanSettings[prayerKey].customName = '';
+    const badge = document.getElementById(`custom-badge-${prayerKey}`);
+    if (badge) badge.textContent = 'لم يُستورد ملف مخصص بعد';
+  }
+
+  // يوقف أي تشغيل جارٍ ويفرّغ مصدر عنصر الصوت كي لا يبقى الصوت السابق (المخصص) عالقاً فيه
+  function resetAdhanAudioElement() {
+    try {
+      adhanAudio.pause();
+      adhanAudio.removeAttribute('src');
+      adhanAudio.load();
+    } catch (e) {
+      // تجاهل
+    }
+  }
+
   async function playAdhanForPrayer(prayerKey, isPreview = true) {
     if (isPreview && previewingPrayerKey === prayerKey && !adhanAudio.paused) {
       stopAdhanPreview();
@@ -818,6 +852,15 @@
 
     const cfg = adhanSettings[prayerKey];
     const candidateUrls = [];
+
+    // القائمة المعروضة هي مصدر الحقيقة: إن اختار المستخدم مؤذناً من القائمة فهو المعتمد فوراً حتى قبل ضغط "حفظ"
+    const shownSelect = document.querySelector(`.prayer-muezzin-select[data-prayer="${prayerKey}"]`);
+    if (cfg && shownSelect && shownSelect.value && shownSelect.value !== cfg.source) {
+      if (shownSelect.value === 'custom' || MUEZZIN_LIBRARY[shownSelect.value]) {
+        cfg.source = shownSelect.value;
+        saveAdhanSettings();
+      }
+    }
 
     // تطبيق درجة الصوت المختارة لهذه الصلاة (عند التجربة وعند وقت الأذان الفعلي)
     adhanAudio.volume = getPrayerVolumeFraction(prayerKey);
@@ -988,14 +1031,27 @@
     });
 
     listEl.querySelectorAll('.prayer-muezzin-select').forEach((sel) => {
-      sel.addEventListener('change', () => {
+      sel.addEventListener('change', async () => {
         const key = sel.dataset.prayer;
-        adhanSettings[key].source = sel.value;
-        saveAdhanSettings();
-        const lib = MUEZZIN_LIBRARY[sel.value];
-        if (lib && lib.url) {
-          cacheAdhanRemoteIfNeeded(sel.value);
+        const chosen = sel.value;
+        adhanSettings[key].source = chosen;
+
+        // أي تجربة صوت جارية تتوقف ويُفرَّغ عنصر الصوت من الصوت السابق
+        if (previewingPrayerKey === key) stopAdhanPreview();
+        resetAdhanAudioElement();
+
+        const lib = MUEZZIN_LIBRARY[chosen];
+        if (lib) {
+          // مؤذن من القائمة المدمجة: مسح/تجاوز صوت الهاتف المخصص فوراً
+          await clearCustomAdhanForPrayer(key);
         }
+        saveAdhanSettings();
+
+        if (lib && lib.url) {
+          cacheAdhanRemoteIfNeeded(chosen);
+        }
+        // الإشعار الأصلي (والتطبيق مغلق) يجب أن يحمل صوت المؤذن الجديد فوراً
+        autoRescheduleAdhanIfNeeded(true);
         App.showToast(`تم اختيار المؤذن: ${lib?.label || 'ملف مخصص'}`, 'success');
       });
     });
@@ -1021,6 +1077,12 @@
           App.showToast(`تم حفظ صوت الأذان المخصص: ${saved.name}`, 'success');
         } catch (err) {
           App.showToast('تعذر حفظ الملف الصوتي من الهاتف', 'warn');
+        }
+        // تفريغ الحقل ليعمل اختيار الملف نفسه مرة أخرى لاحقاً بعد أن يُمسح عند اختيار مؤذن
+        try {
+          fileInput.value = '';
+        } catch (e) {
+          // تجاهل
         }
       });
     });
@@ -1090,7 +1152,10 @@
         const volSlider = card.querySelector('.prayer-volume-slider');
 
         if (enableInput) adhanSettings[key].enabled = enableInput.checked;
-        if (muezzinSel) adhanSettings[key].source = muezzinSel.value;
+        if (muezzinSel) {
+          adhanSettings[key].source = muezzinSel.value;
+          if (MUEZZIN_LIBRARY[muezzinSel.value]) await clearCustomAdhanForPrayer(key);
+        }
         if (volSlider) {
           adhanSettings[key].volume = Math.max(0, Math.min(100, Number(volSlider.value) || 0));
         }
@@ -2721,6 +2786,127 @@
 
   let foldedMosqueStopWords = null;
 
+  // كلمات شائعة في عبارة البحث لا تدل على مسجد بعينه ولا على مدينة: تُتجاهل كلياً (عربية ولاتينية)
+  const MOSQUE_QUERY_IGNORED_WORDS = [
+    'مسجد', 'مساجد', 'جامع', 'جوامع', 'مصلي', 'مصلى', 'مركز', 'المركز', 'الاسلامي', 'اسلامي', 'الاسلاميه', 'اسلاميه',
+    'في', 'ب', 'من', 'الى', 'عن', 'و', 'مدينه', 'مدينة', 'بلده', 'بلدة', 'منطقه', 'منطقة', 'حي', 'شارع',
+    'المانيا', 'ألمانيا', 'جمعيه', 'جمعية', 'مسجدي', 'ابحث', 'عن',
+    'in', 'im', 'bei', 'am', 'an', 'stadt', 'city', 'town', 'near', 'nahe'
+  ];
+  let foldedIgnoredQueryWords = null;
+
+  // أسماء مدن ألمانية شائعة بالعربية → كتابتها اللاتينية كما تظهر في Mawaqit (بعد التطبيع: ä→a، ö→o، ü→u، ß→ss)
+  const MOSQUE_ARABIC_CITY_NAMES = {
+    'بون': ['bonn'], 'كولن': ['koln', 'cologne'], 'كولونيا': ['koln', 'cologne'], 'برلين': ['berlin'],
+    'ميونخ': ['munchen', 'munich'], 'ميونيخ': ['munchen', 'munich'], 'هامبورغ': ['hamburg'], 'هامبورج': ['hamburg'],
+    'فرانكفورت': ['frankfurt'], 'دوسلدورف': ['dusseldorf'], 'شتوتغارت': ['stuttgart'],
+    'شتوتجارت': ['stuttgart'], 'دورتموند': ['dortmund'], 'ايسن': ['essen'], 'إيسن': ['essen'], 'لايبزيغ': ['leipzig'],
+    'لايبزيج': ['leipzig'], 'دريسدن': ['dresden'], 'هانوفر': ['hannover', 'hanover'], 'نورنبرغ': ['nurnberg', 'nuremberg'],
+    'نورنبيرغ': ['nurnberg', 'nuremberg'], 'بريمن': ['bremen'], 'دويسبورغ': ['duisburg'], 'دويسبورج': ['duisburg'],
+    'بوخوم': ['bochum'], 'فوبرتال': ['wuppertal'], 'بيليفيلد': ['bielefeld'], 'مانهايم': ['mannheim'],
+    'كارلسروه': ['karlsruhe'], 'مونستر': ['munster'], 'اوغسبورغ': ['augsburg'], 'أوغسبورغ': ['augsburg'],
+    'فيسبادن': ['wiesbaden'], 'ماينز': ['mainz'], 'كاسل': ['kassel'], 'ليبستات': ['lippstadt'], 'لیبستات': ['lippstadt'],
+    'غيلزنكيرشن': ['gelsenkirchen'], 'اخن': ['aachen'], 'آخن': ['aachen'], 'كيل': ['kiel'], 'روستوك': ['rostock'],
+    'ماغدبورغ': ['magdeburg'], 'هال': ['halle'], 'مرزبورغ': ['merseburg'], 'فرايبورغ': ['freiburg'], 'هايدلبرغ': ['heidelberg'],
+    'اولم': ['ulm'], 'أولم': ['ulm'], 'بادربورن': ['paderborn'], 'ريغنسبورغ': ['regensburg'], 'كوبلنز': ['koblenz'],
+    'اوسنابروك': ['osnabruck'], 'أوسنابروك': ['osnabruck'], 'هاغن': ['hagen'], 'هامم': ['hamm'], 'سيغن': ['siegen'],
+    'ترير': ['trier'], 'زاربروكن': ['saarbrucken'], 'فولفسبورغ': ['wolfsburg'], 'براونشفايغ': ['braunschweig'],
+    'غوتنغن': ['gottingen'], 'اوفنباخ': ['offenbach'], 'أوفنباخ': ['offenbach'], 'دارمشتات': ['darmstadt'],
+    'ليفركوزن': ['leverkusen'], 'مولهايم': ['mulheim'], 'اوبرهاوزن': ['oberhausen'], 'أوبرهاوزن': ['oberhausen'],
+    'بوتسدام': ['potsdam'], 'كريفيلد': ['krefeld'], 'مونشنغلادباخ': ['monchengladbach'], 'سولينغن': ['solingen']
+  };
+
+  // الهيكل الصامت (consonant skeleton) لكلمة عربية: يحوّل الحروف العربية لفئات لاتينية تقريبية بلا حروف علة،
+  // ليُطابَق مع الكتابة اللاتينية في Mawaqit (المهاجرين ~ Muhajirin ~ Muhacirin ~ Mohajirin)
+  const ARABIC_SKELETON_MAP = {
+    'ب': 'b', 'ت': 't', 'ط': 't', 'ث': 's', 'س': 's', 'ص': 's', 'ش': 's', 'ز': 's', 'ظ': 'd', 'ذ': 'd', 'ض': 'd', 'د': 'd',
+    'ج': 'j', 'ح': 'h', 'خ': 'h', 'ه': 'h', 'ة': 'h', 'ر': 'r', 'غ': 'k', 'ق': 'k', 'ك': 'k', 'ف': 'f', 'ل': 'l', 'م': 'm', 'ن': 'n'
+  };
+
+  function arabicWordSkeleton(word) {
+    let w = String(word || '');
+    if (w.length > 4 && w.startsWith('ال')) w = w.slice(2);
+    let out = '';
+    for (const ch of w) {
+      const m = ARABIC_SKELETON_MAP[ch];
+      if (m && out[out.length - 1] !== m) out += m;
+    }
+    return out;
+  }
+
+  function latinWordSkeleton(word) {
+    let w = foldMosqueSearchText(word)
+      .replace(/dsch|tsch|dj|dsh/g, 'j')
+      .replace(/kh|gh/g, 'h')
+      .replace(/sch|sh/g, 's')
+      .replace(/th/g, 't')
+      .replace(/ou/g, 'u');
+    let out = '';
+    for (const ch of w) {
+      let m = ch;
+      if (ch === 'c' || ch === 'g' || ch === 'j') m = 'j';
+      else if (ch === 'q' || ch === 'k') m = 'k';
+      else if (ch === 'z' || ch === 's') m = 's';
+      else if (ch === 'v' || ch === 'f') m = 'f';
+      else if (ch === 'p' || ch === 'b') m = 'b';
+      else if ('aeiouyw'.includes(ch) || !/[a-z]/.test(ch)) m = '';
+      if (m && out[out.length - 1] !== m) out += m;
+    }
+    return out;
+  }
+
+  // يحوّل عبارة البحث إلى مصطلحات مميّزة فقط: تُحذف الكلمات الشائعة، والمدن العربية تُترجم، والأسماء العربية تُطابَق بالهيكل الصامت
+  function buildMosqueQueryTerms(query) {
+    if (!foldedMosqueStopWords) {
+      foldedMosqueStopWords = new Set(
+        [...MOSQUE_NAME_STOP_WORDS, 'ev', 'e', 'v'].map((w) => foldMosqueSearchText(w))
+      );
+    }
+    if (!foldedIgnoredQueryWords) {
+      foldedIgnoredQueryWords = new Set(MOSQUE_QUERY_IGNORED_WORDS.map((w) => foldMosqueSearchText(w)));
+    }
+    const foldedCities = {};
+    Object.keys(MOSQUE_ARABIC_CITY_NAMES).forEach((k) => {
+      foldedCities[foldMosqueSearchText(k)] = MOSQUE_ARABIC_CITY_NAMES[k];
+    });
+
+    const terms = [];
+    const seen = new Set();
+    const tokens = [...new Set(foldMosqueSearchTokens(query))];
+    tokens.forEach((t) => {
+      if (foldedIgnoredQueryWords.has(t)) return;
+      const isArabic = /[\u0600-\u06ff]/.test(t);
+      if (!isArabic) {
+        if (seen.has(t)) return;
+        seen.add(t);
+        terms.push({ variants: [t], skel: null, w: foldedStopOrOne(t) });
+        return;
+      }
+      // اسم مدينة عربي معروف (مع احتمال بادئة "ب" مثل "ببون" أو "ال")
+      const bare = t.length > 3 && t.startsWith('ال') ? t.slice(2) : t;
+      const cityKey = foldedCities[t] ? t : foldedCities[bare] ? bare : null;
+      if (cityKey) {
+        const variants = foldedCities[cityKey].map((v) => foldMosqueSearchText(v));
+        const key = variants.join('|');
+        if (seen.has(key)) return;
+        seen.add(key);
+        terms.push({ variants, skel: null, w: 1 });
+        return;
+      }
+      // اسم مميز عربي (مثل المهاجرين): نطابقه بالهيكل الصامت مع الكتابة اللاتينية
+      const skel = arabicWordSkeleton(t);
+      if (skel.length < 3) return; // كلمة قصيرة غامضة لا تُستعمل في البحث ولا تُسقط النتائج
+      if (seen.has(`sk:${skel}`)) return;
+      seen.add(`sk:${skel}`);
+      terms.push({ variants: [], skel, w: 1 });
+    });
+    return terms;
+  }
+
+  function foldedStopOrOne(t) {
+    return foldedMosqueStopWords && foldedMosqueStopWords.has(t) ? 0.3 : 1;
+  }
+
   // بحث ذكي محلي: لا يشترط وجود كل الكلمات حرفياً. كل كلمة مفتاحية في الاستعلام لها وزن
   // (الكلمات العامة مثل moschee وverein وزنها خفيف) وتُقارَن بتسامح مع اسم المسجد ومدينته وعنوانه:
   // تطابق جزئي، جذر الكلمة (marokkanisches ~ marokkanische)، والكلمات المركبة (kulturzentrum ~ kultur zentrum).
@@ -2729,36 +2915,42 @@
     const result = [];
     result.partial = false;
 
-    if (!foldedMosqueStopWords) {
-      foldedMosqueStopWords = new Set(
-        [...MOSQUE_NAME_STOP_WORDS, 'ev', 'e', 'v'].map((w) => foldMosqueSearchText(w))
-      );
-    }
-
-    const qAll = [...new Set(foldMosqueSearchTokens(query))];
-    if (!qAll.length) return result;
-    const qWeighted = qAll.map((t) => ({ t, w: foldedMosqueStopWords.has(t) ? 0.3 : 1 }));
-    // إن كانت كل الكلمات عامة نعاملها كلها كأنها مهمة
+    // كلمات البحث المميّزة فقط (بلا مسجد/جامع/في/مدينة ...) مع ترجمة المدن العربية ومطابقة الأسماء العربية بالهيكل الصامت
+    const qWeighted = buildMosqueQueryTerms(query);
+    if (!qWeighted.length) return result;
+    // إن كانت كل الكلمات اللاتينية عامة نعاملها كلها كأنها مهمة
     if (qWeighted.every((x) => x.w < 1)) qWeighted.forEach((x) => (x.w = 1));
     const totalWeight = qWeighted.reduce((s, x) => s + x.w, 0);
+    const needsSkeleton = qWeighted.some((x) => x.skel);
 
     const scored = [];
     list.forEach((c) => {
       const words = foldMosqueSearchTokens(`${c.name} ${c.city} ${c.address} ${c.slug}`);
       if (!words.length) return;
       const compact = words.join('');
+      const wordSkels = needsSkeleton ? words.map((x) => latinWordSkeleton(x)) : [];
 
       let got = 0;
-      qWeighted.forEach(({ t, w }) => {
+      qWeighted.forEach(({ variants, skel, w }) => {
         let q = 0;
-        if (compact.includes(t)) {
-          q = 1;
-        } else if (t.length >= 5) {
-          const stem = t.slice(0, Math.max(4, t.length - 3));
-          if (words.some((x) => x.startsWith(stem)) || compact.includes(stem)) q = 0.8;
-          else if (words.some((x) => x.length >= 5 && t.startsWith(x))) q = 0.7;
-        } else if (t.length >= 4 && words.some((x) => x.startsWith(t))) {
-          q = 0.8;
+        variants.forEach((t) => {
+          let qv = 0;
+          if (compact.includes(t)) {
+            qv = 1;
+          } else if (t.length >= 5) {
+            const stem = t.slice(0, Math.max(4, t.length - 3));
+            if (words.some((x) => x.startsWith(stem)) || compact.includes(stem)) qv = 0.8;
+            else if (words.some((x) => x.length >= 5 && t.startsWith(x))) qv = 0.7;
+          } else if (t.length >= 4 && words.some((x) => x.startsWith(t))) {
+            qv = 0.8;
+          }
+          if (qv > q) q = qv;
+        });
+        if (skel) {
+          if (wordSkels.some((x) => x.length >= 3 && x === skel)) q = Math.max(q, 1);
+          else if (skel.length >= 4 && wordSkels.some((x) => x.length >= 4 && (x.includes(skel) || skel.includes(x)))) {
+            q = Math.max(q, 0.75);
+          }
         }
         got += q * w;
       });
@@ -2874,7 +3066,8 @@
       if (!cc) throw new Error('تعذر تحديد الدولة من موقعك');
       const list = await loadMawaqitCountryList(cc);
       const found = searchMawaqitList(list, q, lat, lon);
-      const matches = found.slice(0, 12);
+      const MAX_SEARCH_RESULTS = 40;
+      const matches = found.slice(0, MAX_SEARCH_RESULTS);
       if (matches.length === 0) {
         statusEl.textContent =
           'لا توجد نتائج لهذا الاسم. جرّب جزءاً أقصر من الاسم، أو افتح صفحة المسجد في mawaqit.net والصق رابطها هنا.';
@@ -2882,7 +3075,7 @@
       }
       statusEl.textContent = found.partial
         ? 'لم يوجد تطابق كامل مع الاسم، هذه أقرب النتائج. إن لم يكن مسجدك بينها فالصق رابط صفحته من mawaqit.net.'
-        : '';
+        : `عُثر على ${App.toArabicDigits(found.length)} مسجد مطابق${found.length > MAX_SEARCH_RESULTS ? ` (أول ${App.toArabicDigits(MAX_SEARCH_RESULTS)} نتيجة)` : ''} — اختر مسجدك الصحيح من القائمة.`;
       renderMawaqitSearchResults(matches.map((c) => mosqueFromMawaqitItem(c, lat, lon)));
     } catch (err) {
       statusEl.textContent =
@@ -3883,10 +4076,14 @@
     ['makkah_mulla', 'alafasy', 'madinah_haram_1'].forEach((k) => {
       list.push({ url: localAdhanUrl(k), trimMs: 6500 });
     });
+    const verifiedTakbirRemote = ['makkah_mulla', 'alafasy', 'madinah_haram_1']
+      .map((k) => (localAudioManifest && localAudioManifest.remote ? localAudioManifest.remote[k] : null))
+      .filter(Boolean);
     [
       MUEZZIN_LIBRARY.makkah_mulla.url,
       MUEZZIN_LIBRARY.alafasy.url,
       MUEZZIN_LIBRARY.madinah_haram_1.url,
+      ...verifiedTakbirRemote,
       MUEZZIN_LIBRARY.makkah_mulla.fallbackUrl,
       ...BACKUP_DIRECT_ADHAN_URLS
     ].forEach((u) => {
