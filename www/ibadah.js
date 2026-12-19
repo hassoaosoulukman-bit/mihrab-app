@@ -2059,10 +2059,11 @@
   //   2) صفحة المسجد العامة mawaqit.net/en/{slug} وفيها confData (الأوقات اليومية والتقويم والإقامة)
   //   3) ربط يدوي بلصق رابط/معرّف صفحة المسجد
   const MAWAQIT_BASE = 'https://mawaqit.net';
-  // v2: مفتاح جديد يمسح الكاش القديم فوراً (كانت النسخة v1 تحتفظ بأوقات أيام سابقة فتظهر مخالفة للموقع الرسمي)
-  const MAWAQIT_TIMES_KEY = 'mihrab_mawaqit_times_v2';
+  // v3: مفتاح جديد يمسح كل كاش قديم فوراً (v1 وv2 بُنيا من conf.times القديمة التي قد تكون من تاريخ سابق فتظهر مخالفة للموقع الرسمي)
+  const MAWAQIT_TIMES_KEY = 'mihrab_mawaqit_times_v3';
   try {
     localStorage.removeItem('mihrab_mawaqit_times_v1');
+    localStorage.removeItem('mihrab_mawaqit_times_v2');
   } catch (e) {
     // تجاهل: التخزين غير متاح
   }
@@ -2474,18 +2475,33 @@
     const monthIdx = now.getMonth();
     const day = now.getDate();
 
+    // تقويم السنة (confData.calendar) هو المرجع الدقيق لأوقات اليوم: صفحة المسجد تُخزَّن مؤقتاً وقد تبقى conf.times فيها من تاريخ أقدم
+    // (كانت تُعرض أوقات أسابيع سابقة). لذلك نقرأ يوم اليوم من التقويم: الشهر now.getMonth() (من 0) واليوم now.getDate()
+    // (مفتاح "اليوم" من 1، أو الفهرس اليوم−1 إن كان الشهر مصفوفة). ولا نلجأ إلى conf.times إلا إن غاب التقويم أو فسد.
     const calToday = mapDayArrayToTimes(pickCalendarDay(conf.calendar, monthIdx, day), conf.shuruq);
-    let times = mapDayArrayToTimes(conf.times, conf.shuruq);
-    // حماية من بيانات مشوّهة: الفجر < الظهر < العصر < المغرب، وإلا نلجأ لتقويم اليوم
-    if (!mawaqitTimesAreSane(times)) times = mawaqitTimesAreSane(calToday) ? calToday : null;
-    if (!times) return null;
+    const confTimes = mapDayArrayToTimes(conf.times, conf.shuruq);
 
-    // معايرة الفرق بين تقويم السنة وأوقات اليوم (مثل التوقيت الصيفي) لاستخدام التقويم لاحقاً بلا إنترنت
+    let times = null;
+    let timesSource = '';
     let calOffset = null;
-    if (calToday) {
-      const deltas = PRAYERS_KEYS.map((k) => minuteDelta(hhmmToMinutes(times[k]), hhmmToMinutes(calToday[k])));
-      if (deltas.every((d) => d === deltas[0]) && Math.abs(deltas[0]) <= 120) calOffset = deltas[0];
+    if (mawaqitTimesAreSane(calToday)) {
+      calOffset = 0;
+      // فرق التوقيت الصيفي فقط: إن كانت conf.times سليمة وتختلف عن تقويم اليوم بساعة كاملة ثابتة لكل الصلوات نطبّق هذه الساعة.
+      // أي فرق آخر (غير ثابت) يعني أن conf.times قديمة فنتجاهلها.
+      if (mawaqitTimesAreSane(confTimes)) {
+        const deltas = PRAYERS_KEYS.map((k) => minuteDelta(hhmmToMinutes(confTimes[k]), hhmmToMinutes(calToday[k])));
+        if (deltas.every((d) => d === deltas[0]) && Math.abs(deltas[0]) === 60) calOffset = deltas[0];
+      }
+      times = {};
+      PRAYERS_KEYS.concat(['Sunrise']).forEach((k) => {
+        times[k] = calOffset ? shiftHHMM(calToday[k], calOffset) : calToday[k];
+      });
+      timesSource = 'calendar';
+    } else if (mawaqitTimesAreSane(confTimes)) {
+      times = confTimes;
+      timesSource = 'times';
     }
+    if (!times) return null;
 
     const calJson = conf.calendar ? JSON.stringify(conf.calendar) : '';
     const iqJson = conf.iqamaCalendar ? JSON.stringify(conf.iqamaCalendar) : '';
@@ -2500,6 +2516,7 @@
       fetchedAt: now.getTime(),
       tzOffset: now.getTimezoneOffset(),
       times,
+      timesSource,
       jumua: toCleanHHMM(conf.jumua),
       jumuaAsDuhr: conf.jumuaAsDuhr === true,
       iqamaEnabled: conf.iqamaEnabled !== false,
@@ -3894,15 +3911,17 @@
     return normalizeDegrees(a + d * t);
   }
 
-  // اتجاه الهاتف بالنسبة للشمال المغناطيسي من زوايا الحساس المطلق (alpha, beta, gamma):
-  //  - الهاتف مسطّح أو مائل: اتجاه الحافة العليا للهاتف على المستوى الأفقي (لا تتأثر بالدوران الجانبي gamma)
-  //  - الهاتف قائم (وضع الكاميرا): اتجاه ظهر الهاتف على المستوى الأفقي
-  //  - بين الوضعين: استيفاء دائري ناعم بدل القفزة المفاجئة القديمة عند عتبة 45°
-  function computeTiltCompensatedHeading(alphaDeg, betaDeg, gammaDeg) {
+  // اتجاه الهاتف بالنسبة للشمال المغناطيسي من زوايا الحساس المطلق (alpha, beta, gamma) وفق مصفوفة دوران W3C (Rz(α)·Rx(β)·Ry(γ))
+  // مع محاور الأرض: x=شرق، y=شمال، z=أعلى. الاتجاه المعروض = اتجاه ما يواجهه المستخدم:
+  //  - الهاتف مسطّح أو مائل: اتجاه "أعلى الشاشة كما تُعرض" (يتبع دوران الشاشة screenAngle، فلا تتشوه القراءة في الوضع الأفقي)
+  //  - الهاتف قائم (وضع الكاميرا): اتجاه ظهر الهاتف، وهو لا يتغير بدوران الشاشة أبداً (كان الإصدار السابق يضيف زاوية الشاشة إليه خطأً)
+  //  - بينهما: استيفاء دائري ناعم بحسب المركّبة الأفقية لمتجه أعلى الشاشة، فلا قفزات ولا اضطراب عند اقتراب المتجه من العمودي
+  function computeTiltCompensatedHeading(alphaDeg, betaDeg, gammaDeg, screenAngleDeg) {
     const d2r = Math.PI / 180;
     const alpha = (alphaDeg || 0) * d2r;
     const beta = (betaDeg || 0) * d2r;
     const gamma = (gammaDeg || 0) * d2r;
+    const theta = (screenAngleDeg || 0) * d2r;
 
     const cA = Math.cos(alpha);
     const sA = Math.sin(alpha);
@@ -3910,20 +3929,31 @@
     const sB = Math.sin(beta);
     const cG = Math.cos(gamma);
     const sG = Math.sin(gamma);
+    const cT = Math.cos(theta);
+    const sT = Math.sin(theta);
 
-    const topHeading = normalizeDegrees((Math.atan2(-sA * cB, cA * cB) * 180) / Math.PI);
+    // محور x للهاتف (الحافة اليمنى) ومحور y (الحافة العليا) في إحداثيات الأرض (شرق، شمال)
+    const xE = cA * cG - sA * sB * sG;
+    const xN = sA * cG + cA * sB * sG;
+    const yE = -sA * cB;
+    const yN = cA * cB;
 
-    const backX = -cA * sG - sA * sB * cG;
-    const backY = -sA * sG + cA * sB * cG;
-    const backHeading = normalizeDegrees((Math.atan2(backX, backY) * 180) / Math.PI);
+    // متجه "أعلى الشاشة كما تُعرض": θ=0 → y ، θ=90 → x ، θ=180 → −y ، θ=270 → −x
+    const uE = cT * yE + sT * xE;
+    const uN = cT * yN + sT * xN;
+    const screenUpHeading = normalizeDegrees((Math.atan2(uE, uN) * 180) / Math.PI);
 
-    // 1 = مسطّح تماماً، 0 = قائم تماماً
-    const flatness = Math.abs(cB * cG);
-    // الحافة العليا لا تتأثر بالدوران الجانبي فنعتمدها حتى يصبح الهاتف شبه قائم، ثم ننتقل تدريجياً لظهر الهاتف
-    if (flatness >= 0.45) return topHeading;
-    if (flatness <= 0.15) return backHeading;
-    const t = (flatness - 0.15) / 0.3;
-    return circularLerpDegrees(backHeading, topHeading, t * t * (3 - 2 * t));
+    // ظهر الهاتف = −z
+    const bE = -cA * sG - sA * sB * cG;
+    const bN = -sA * sG + cA * sB * cG;
+    const backHeading = normalizeDegrees((Math.atan2(bE, bN) * 180) / Math.PI);
+
+    // المركّبة الأفقية لمتجه أعلى الشاشة: 1 = أفقي تماماً (مسطّح)، 0 = عمودي تماماً (قائم)
+    const horizontalShare = Math.hypot(uE, uN);
+    if (horizontalShare >= 0.45) return screenUpHeading;
+    if (horizontalShare <= 0.15) return backHeading;
+    const t = (horizontalShare - 0.15) / 0.3;
+    return circularLerpDegrees(backHeading, screenUpHeading, t * t * (3 - 2 * t));
   }
 
   // ---------- تصحيح اتجاه البوصلة: الشمال الحقيقي (الانحراف المغناطيسي) + معايرة يدوية ----------
@@ -3946,6 +3976,7 @@
   let magDeclination = null; // درجات؛ الشمال الحقيقي = المغناطيسي + الانحراف
   let magDeclinationSource = '';
   let magDeclinationInflight = false;
+  let lastDeclinationAttemptAt = 0; // آخر محاولة جلب للانحراف (لإعادة المحاولة كل 30 ثانية ما دام الانحراف غير معروف)
   let rawSensorHeading = null; // الاتجاه كما قرأه الحساس قبل أي تصحيح
   let rawSensorIsAbsolute = false;
 
@@ -4052,6 +4083,10 @@
       {
         name: 'WMM — NOAA',
         url: `https://www.ngdc.noaa.gov/geomag-web/calculators/calculateDeclination?lat1=${la}&lon1=${lo}&key=zNEw7&resultFormat=json`
+      },
+      {
+        name: 'WMM — NOAA (تاريخ اليوم)',
+        url: `https://www.ngdc.noaa.gov/geomag-web/calculators/calculateDeclination?lat1=${la}&lon1=${lo}&model=WMM&startYear=${d.getFullYear()}&startMonth=${d.getMonth() + 1}&startDay=${d.getDate()}&key=zNEw7&resultFormat=json`
       }
     ];
     for (const src of sources) {
@@ -4820,17 +4855,26 @@
     }
   }
 
+  // الحساس المطلق يقيس بالنسبة للشمال المغناطيسي؛ ما دام الانحراف المحلي غير معروف (فشل الجلب أو لا إنترنت وقت الفتح)
+  // نعيد المحاولة كل 30 ثانية بدل أن تبقى البوصلة منحرفة بقدر الانحراف المحلي طوال الجلسة
+  function retryMagneticDeclinationIfMissing() {
+    if (Number.isFinite(magDeclination) || magDeclinationInflight) return;
+    const now = Date.now();
+    if (now - lastDeclinationAttemptAt < 30000) return;
+    lastDeclinationAttemptAt = now;
+    ensureMagneticDeclination(true).catch(() => {});
+  }
+
   function handleAbsoluteOrientation(event) {
     if (App.getCurrentTab() !== 'qibla') return;
+    retryMagneticDeclinationIfMissing();
 
     let heading = null;
     if (typeof event.webkitCompassHeading === 'number' && !Number.isNaN(event.webkitCompassHeading)) {
       heading = event.webkitCompassHeading;
     } else if (typeof event.alpha === 'number' && !Number.isNaN(event.alpha)) {
-      // نضيف زاوية دوران الشاشة كي يكون الاتجاه هو اتجاه "أعلى الشاشة" لا أعلى جسم الهاتف
-      heading = normalizeDegrees(
-        computeTiltCompensatedHeading(event.alpha, event.beta, event.gamma) + getScreenOrientationAngle()
-      );
+      // زاوية دوران الشاشة تدخل في الحساب نفسه كي يكون الاتجاه هو اتجاه "أعلى الشاشة" لا أعلى جسم الهاتف (ولا تمس اتجاه ظهر الهاتف)
+      heading = computeTiltCompensatedHeading(event.alpha, event.beta, event.gamma, getScreenOrientationAngle());
     }
 
     if (heading !== null) {
@@ -4856,9 +4900,7 @@
     if (Date.now() - sensorStartedAt < 1400) return;
 
     if (typeof event.alpha === 'number' && !Number.isNaN(event.alpha)) {
-      const heading = normalizeDegrees(
-        computeTiltCompensatedHeading(event.alpha, event.beta, event.gamma) + getScreenOrientationAngle()
-      );
+      const heading = computeTiltCompensatedHeading(event.alpha, event.beta, event.gamma, getScreenOrientationAngle());
       rawSensorHeading = heading;
       rawSensorIsAbsolute = false;
       // الحساس النسبي ليس مرتبطاً بالشمال المغناطيسي فلا يُطبَّق عليه الانحراف، وتبقى المعايرة اليدوية
@@ -4874,6 +4916,7 @@
     if (!sensorStartedAt) sensorStartedAt = Date.now();
 
     // الانحراف المغناطيسي لموقع المستخدم (من الذاكرة المحلية فوراً، ويُحدَّث من الشبكة عند الحاجة)
+    lastDeclinationAttemptAt = Date.now();
     ensureMagneticDeclination(false).catch(() => {});
 
     if (

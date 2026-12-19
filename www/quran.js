@@ -1216,7 +1216,11 @@
     const reciteW = weightsInfo.reciteW ? weightsInfo.reciteW[idx] : 0;
     const hasTafsirText = weightsInfo.tafW ? weightsInfo.tafW[idx] > 0 : false;
     const reciteShare = hasTafsirText ? Math.min(0.7, reciteW / weight) : 0.35;
-    const start = windowStart + span * reciteShare;
+    // هامش أمان صغير بعد جزء القراءة: التقدير نسبي بالأوزان فقد يقع قبل نهاية تلاوة القارئ بثوانٍ؛ والهامش يدفع البداية نحو صوت المفسّر
+    // بشرط أن تبقى للتفسير مدة كافية (4 ثوانٍ أو نصف النافذة إن كانت أقصر) قبل نهاية الآية
+    const margin = Math.min(3, span * 0.1);
+    const latestStart = windowEnd - Math.min(4, span * 0.5);
+    const start = Math.min(windowStart + span * reciteShare + margin, latestStart);
 
     return { start, end: windowEnd, windowStart };
   }
