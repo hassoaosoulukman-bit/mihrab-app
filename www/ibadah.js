@@ -2607,12 +2607,31 @@
     const job = (async () => {
       // لكل رابط للصفحة: اتصال مباشر (CapacitorHttp) + 4 وسطاء CORS بالتوازي، ويُقبل أول ردّ فيه أوقات صحيحة
       // إن لصق المستخدم رابطاً بلغة معيّنة (مثل /de/m/) نجرّب صفحته نفسها أولاً ثم النسخة الإنجليزية
-      const safeSlug = encodeURIComponent(slug);
+      // المعرّف (slug) هو الحقل الرسمي القادم من بحث Mawaqit كما هو (لا يُبنى من اسم المسجد). بعض المعرّفات تحوي نقاطاً أو تنتهي بنقطة
+      // (مثل ...e.V.) فقد يفسّرها الخادم أو وسيط الاتصال امتداداً أو يقصّها، لذلك نجرّب بالترتيب: المعرّف كما هو مشفّراً،
+      // ثم بلا النقاط الزائدة في نهايته، ثم بنقاطه مشفّرة %2E، قبل الحكم بفشل الجلب
+      const rawSlug = String(slug || '').trim();
+      const trimmedSlug = rawSlug.replace(/\.+$/, '');
+      const slugSegments = [];
+      const addSegment = (seg) => {
+        if (seg && !slugSegments.includes(seg)) slugSegments.push(seg);
+      };
+      addSegment(encodeURIComponent(rawSlug));
+      if (trimmedSlug && trimmedSlug !== rawSlug) addSegment(encodeURIComponent(trimmedSlug));
+      if (rawSlug.indexOf('.') !== -1) addSegment(encodeURIComponent(rawSlug).replace(/\./g, '%2E'));
+
+      // اللغات: لغة الرابط الملصوق إن وُجدت، ثم العربية ثم الإنجليزية ثم الألمانية (إن فشلت إحداها ننتقل للتالية تلقائياً)
+      const locales = [];
+      if (localeHint && /^[a-z]{2,3}(?:-[a-z]{2,4})?$/.test(localeHint)) locales.push(localeHint);
+      ['ar', 'en', 'de'].forEach((loc) => {
+        if (!locales.includes(loc)) locales.push(loc);
+      });
+
       const pageUrls = [];
-      if (localeHint && /^[a-z]{2,3}(?:-[a-z]{2,4})?$/.test(localeHint) && localeHint !== 'en') {
-        pageUrls.push(`${MAWAQIT_BASE}/${localeHint}/m/${safeSlug}`);
-      }
-      pageUrls.push(`${MAWAQIT_BASE}/en/m/${safeSlug}`, `${MAWAQIT_BASE}/en/${safeSlug}`);
+      slugSegments.forEach((seg) => {
+        locales.forEach((loc) => pageUrls.push(`${MAWAQIT_BASE}/${loc}/m/${seg}`));
+      });
+      pageUrls.push(`${MAWAQIT_BASE}/en/${slugSegments[0]}`);
       let lastErr = null;
       for (const basePageUrl of pageUrls) {
         // معامل زمني يمنع أي كاش وسيط أو متصفح من إرجاع صفحة يوم سابق: نقرأ conf.times الحيّة لليوم الحالي
@@ -3033,7 +3052,8 @@
     let path = s;
     const urlMatch = s.match(/mawaqit\.net\/([^?#\s]*)/i);
     if (urlMatch) path = urlMatch[1];
-    path = path.replace(/[)\]}>,.;:!'"،]+$/, '');
+    // لا نقصّ النقطة الأخيرة: معرّفات مثل ...e.V. تنتهي بنقطة حقيقية (جلب الصفحة يجرّب النسخة المقصوصة تلقائياً إن لم تنجح)
+    path = path.replace(/[)\]}>,;:!'"،]+$/, '');
     const parts = path.split('/').filter(Boolean);
     if (!parts.length) return null;
 
