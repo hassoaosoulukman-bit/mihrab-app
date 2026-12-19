@@ -2385,8 +2385,64 @@
       if (d2) return d2;
     }
 
+    // أحياناً تأتي بيانات الصفحة داخل نص مُهرَّب (\"times\":[...]) فنزيل التهريب ونعيد المحاولة
+    if (html.indexOf('\\"times\\"') !== -1 || html.indexOf('\\"confData\\"') !== -1) {
+      const unescaped = html.replace(/\\"/g, '"').replace(/\\\//g, '/');
+      const u1 = extractConfFromAssignment(unescaped);
+      if (u1 && Array.isArray(u1.times)) return u1;
+      const u2 = extractConfFromFields(unescaped);
+      if (u2) return u2;
+    }
+
     // كائن confData موجود لكن بلا times (نعيده ليُستخدم تقويمه إن وُجد)
     return direct || null;
+  }
+
+  // ---------- سجل تشخيص الجلب: يوضّح بالضبط لماذا فشل جلب أوقات مسجد (يُعرض بزر «نسخ التشخيص») ----------
+  const mawaqitDiag = {};
+
+  function recordMawaqitDiag(slug, line) {
+    if (!slug) return;
+    if (!mawaqitDiag[slug]) mawaqitDiag[slug] = [];
+    if (mawaqitDiag[slug].length < 60) mawaqitDiag[slug].push(String(line).slice(0, 300));
+  }
+
+  function describeMawaqitHtml(html) {
+    const text = typeof html === 'string' ? html : '';
+    const head = text.slice(0, 70).replace(/\s+/g, ' ');
+    const blocked = /just a moment|cf-chl|challenge-platform|attention required|access denied|captcha/i.test(text);
+    return `طول=${text.length} confData=${/confData/.test(text)} times=${/"times"/.test(text)} حجب/تحدّي=${blocked} بداية="${head}"`;
+  }
+
+  function buildMawaqitDiagText() {
+    const slugs = Object.keys(mawaqitDiag);
+    if (!slugs.length) return 'لا يوجد سجل تشخيص بعد (اضغط «إعادة المحاولة» ثم انسخ التشخيص)';
+    return slugs.map((sl) => `[${sl}]\n${mawaqitDiag[sl].join('\n')}`).join('\n\n');
+  }
+
+  async function copyMawaqitDiagToClipboard() {
+    const text = buildMawaqitDiagText();
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (e) {
+      // ننتقل إلى الطريقة القديمة
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch (e) {
+      return false;
+    }
   }
 
   // ---------- تحليل الأوقات والإقامة ----------
@@ -2779,13 +2835,18 @@
           }
         }
 
-        if (!conf) continue;
+        if (!conf) {
+          recordMawaqitDiag(slug, `API ${url.replace(MAWAQIT_BASE, '')} → لا توجد بيانات مطابقة لهذا المسجد`);
+          continue;
+        }
         if (conf.latitude === undefined && Number.isFinite(hint.lat)) conf.latitude = hint.lat;
         if (conf.longitude === undefined && Number.isFinite(hint.lon)) conf.longitude = hint.lon;
         const built = buildMawaqitEntry(conf, slug, new Date());
         if (built) return built;
+        recordMawaqitDiag(slug, `API ${url.replace(MAWAQIT_BASE, '')} → لا توجد بيانات مطابقة لهذا المسجد`);
       } catch (e) {
         lastErr = e;
+        recordMawaqitDiag(slug, `API ${url.replace(MAWAQIT_BASE, '')} → ${(e && e.message) || e}`);
       }
     }
     if (lastErr) throw lastErr;
@@ -2804,6 +2865,7 @@
     if (mawaqitInflight[slug]) return mawaqitInflight[slug];
 
     const job = (async () => {
+      mawaqitDiag[slug] = [];
       // البيانات القادمة أصلاً مع نتيجة البحث (slug الحقيقي + الأوقات/التقويم): تُعتمد مباشرة بلا أي تخمين لرابط الصفحة
       const knownEntry = buildEntryFromKnownConf(slug);
       if (knownEntry) {
@@ -2859,12 +2921,31 @@
             await Promise.race([proxyGate, new Promise((r) => setTimeout(r, 3500))]);
             if (settled) throw new Error('أُلغي: نجح المسار المباشر');
           }
+          const diagLabel = `${routeIdx === 0 ? 'مباشر' : `وسيط${routeIdx}`} ${basePageUrl.replace(MAWAQIT_BASE, '')}`;
           try {
-            const html = await fetchHtml();
+            let html;
+            try {
+              html = await fetchHtml();
+            } catch (fetchErr) {
+              recordMawaqitDiag(slug, `${diagLabel} → فشل الاتصال: ${(fetchErr && fetchErr.message) || fetchErr}`);
+              throw fetchErr;
+            }
             const conf = extractMawaqitConfData(html);
-            if (!conf) throw new Error('لم يُعثر على بيانات الأوقات في صفحة المسجد');
+            if (!conf) {
+              recordMawaqitDiag(slug, `${diagLabel} → وصلت الصفحة لكن بلا بيانات أوقات: ${describeMawaqitHtml(html)}`);
+              throw new Error('لم يُعثر على بيانات الأوقات في صفحة المسجد');
+            }
             const built = buildMawaqitEntry(conf, slug, new Date());
-            if (!built) throw new Error('بيانات الأوقات غير مكتملة');
+            if (!built) {
+              let timesDump = '';
+              try {
+                timesDump = JSON.stringify(conf.times).slice(0, 120);
+              } catch (e) {
+                timesDump = '?';
+              }
+              recordMawaqitDiag(slug, `${diagLabel} → بيانات موجودة لكن الأوقات غير صالحة: times=${timesDump} shuruq=${conf.shuruq} calendar=${!!conf.calendar}`);
+              throw new Error('بيانات الأوقات غير مكتملة');
+            }
             if (routeIdx === 0) settled = true;
             return built;
           } finally {
@@ -2934,6 +3015,14 @@
     document.head.appendChild(st);
 
     document.addEventListener('click', (e) => {
+      const diagBtn = e.target && e.target.closest ? e.target.closest('[data-mq-diag]') : null;
+      if (diagBtn) {
+        e.preventDefault();
+        copyMawaqitDiagToClipboard().then((ok) => {
+          App.showToast(ok ? 'تم نسخ التشخيص — الصقه في المحادثة' : 'تعذر النسخ التلقائي', ok ? 'success' : 'warn');
+        });
+        return;
+      }
       const btn = e.target && e.target.closest ? e.target.closest('[data-mq-retry]') : null;
       if (!btn) return;
       e.preventDefault();
@@ -3002,7 +3091,7 @@
     }
     if (info.source === 'mawaqit-failed') {
       const reason = escapeHtml(String(info.error || '').slice(0, 160));
-      return `<span class="mq-src warn" title="${reason}">⚠ تعذر جلب الأوقات الرسمية من Mawaqit (لن تُعرض أوقات تقريبية بدلاً منها) <button type="button" class="mq-retry" data-mq-retry="${escapeHtml(info.slug || '')}">↻ إعادة المحاولة</button></span>`;
+      return `<span class="mq-src warn" title="${reason}">⚠ تعذر جلب الأوقات الرسمية من Mawaqit (لن تُعرض أوقات تقريبية بدلاً منها) <button type="button" class="mq-retry" data-mq-retry="${escapeHtml(info.slug || '')}">↻ إعادة المحاولة</button> <button type="button" class="mq-retry" data-mq-diag="1">📋 نسخ التشخيص</button></span>`;
     }
     return '<span class="mq-src warn">≈ أوقات تقريبية (حساب الموقع) — المسجد غير مرتبط بـ Mawaqit</span>';
   }
@@ -3339,7 +3428,7 @@
       renderMosquesSelectionCards();
       App.showToast(`تم الربط بـ Mawaqit: ${entry.name || slug}`, 'success');
     } catch (err) {
-      App.showToast('تعذر قراءة أوقات هذا المسجد من Mawaqit، تأكد من الرابط والاتصال', 'warn');
+      App.showToast('تعذر قراءة أوقات هذا المسجد من Mawaqit — اضغط «📋 نسخ التشخيص» في بطاقة المسجد وأرسله للمطوّر', 'warn');
     }
   }
 
