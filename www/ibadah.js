@@ -2601,10 +2601,196 @@
     return Date.now() - entry.fetchedAt > MAWAQIT_REFRESH_MS;
   }
 
+  // ==================== بيانات المسجد القادمة أصلاً من نتيجة بحث Mawaqit (slug / uuid / times / calendar) ====================
+  // نتيجة البحث في Mawaqit تحمل المعرّف الحقيقي (slug, uuid) وأحياناً مصفوفة الأوقات والتقويم نفسها.
+  // نحتفظ بها في الذاكرة (لا في localStorage كي لا تتضخم الإعدادات) ونستعملها عند التثبيت مباشرة دون تخمين أي رابط.
+  const mawaqitKnownConf = new Map(); // slug -> { conf, day }
+
+  function rememberMawaqitConf(slug, it) {
+    if (!slug || !it || typeof it !== 'object') return;
+    const hasTimes = Array.isArray(it.times) && it.times.length >= 5;
+    const hasCal = !!(it.calendar && typeof it.calendar === 'object');
+    if (!hasTimes && !hasCal) return;
+    const conf = Object.assign({}, it);
+    if (conf.latitude === undefined || conf.latitude === null || conf.latitude === '') {
+      conf.latitude = it.lat !== undefined ? it.lat : null;
+    }
+    if (conf.longitude === undefined || conf.longitude === null || conf.longitude === '') {
+      conf.longitude = it.lng !== undefined ? it.lng : it.lon !== undefined ? it.lon : null;
+    }
+    if (!conf.name && it.label) conf.name = it.label;
+    mawaqitKnownConf.set(slug, { conf, day: localDateKey(new Date()) });
+  }
+
+  // يبني مدخل الكاش من البيانات المعروفة مسبقاً لهذا المسجد (إن وُجدت وكانت صالحة لليوم)
+  function buildEntryFromKnownConf(slug) {
+    const known = mawaqitKnownConf.get(slug);
+    if (!known) return null;
+    try {
+      const now = new Date();
+      const entry = buildMawaqitEntry(known.conf, slug, now);
+      if (!entry) return null;
+      // أوقات conf.times وحدها (بلا تقويم) من يوم سابق لا تُعتمد
+      if (entry.timesSource !== 'calendar' && known.day !== localDateKey(now)) return null;
+      return entry;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // عند تثبيت مسجد من نتائج البحث: احفظ أوقاته فوراً في كاش الأوقات وامسح علامة الفشل السابقة
+  function seedMawaqitEntryFromKnownConf(mosque) {
+    const slug = mosque && mosque.mawaqit && mosque.mawaqit.slug;
+    if (!slug) return false;
+    const entry = buildEntryFromKnownConf(slug);
+    if (!entry) return false;
+    saveMawaqitEntry(entry);
+    delete mawaqitFailedAt[slug];
+    delete mawaqitLastError[slug];
+    return true;
+  }
+
+  function normalizeMawaqitSlugForCompare(s) {
+    return String(s || '').trim().toLowerCase().replace(/\.+$/, '');
+  }
+
+  // معلومات إضافية عن المسجد (uuid، إحداثيات) من أي قائمة محفوظة في الذاكرة
+  function findMosqueHintBySlug(slug) {
+    const target = normalizeMawaqitSlugForCompare(slug);
+    const pools = [getSelectedMosquesList(), foundIslamicMosques, mawaqitSearchResults];
+    for (const pool of pools) {
+      for (const m of pool || []) {
+        const mw = m && m.mawaqit;
+        if (mw && normalizeMawaqitSlugForCompare(mw.slug) === target) {
+          return {
+            uuid: mw.uuid || null,
+            lat: Number.isFinite(m.lat) ? m.lat : null,
+            lon: Number.isFinite(m.lon) ? m.lon : null,
+            name: m.name || mw.name || ''
+          };
+        }
+      }
+    }
+    const known = mawaqitKnownConf.get(slug);
+    if (known && known.conf) {
+      const la = Number(known.conf.latitude);
+      const lo = Number(known.conf.longitude);
+      return {
+        uuid: known.conf.uuid || null,
+        lat: Number.isFinite(la) ? la : null,
+        lon: Number.isFinite(lo) ? lo : null,
+        name: known.conf.name || ''
+      };
+    }
+    return { uuid: null, lat: null, lon: null, name: '' };
+  }
+
+  // يحوّل ردّ JSON من API موقع Mawaqit إلى قائمة عناصر مسجد (أو مصفوفة أوقات يوم واحد)
+  function parseMawaqitApiPayload(text) {
+    let json = null;
+    try {
+      json = JSON.parse(text);
+    } catch (e) {
+      return { items: [], dayTimes: null };
+    }
+    if (Array.isArray(json)) {
+      if (json.length >= 5 && json.every((v) => typeof v === 'string')) return { items: [], dayTimes: json };
+      return { items: json.filter((x) => x && typeof x === 'object'), dayTimes: null };
+    }
+    if (json && typeof json === 'object') {
+      for (const k of ['data', 'mosques', 'results', 'items']) {
+        if (Array.isArray(json[k])) return { items: json[k].filter((x) => x && typeof x === 'object'), dayTimes: null };
+      }
+      if (json.data && typeof json.data === 'object' && !Array.isArray(json.data)) return { items: [json.data], dayTimes: null };
+      return { items: [json], dayTimes: null };
+    }
+    return { items: [], dayTimes: null };
+  }
+
+  function httpGetTextAnyRoute(url) {
+    return firstSuccessful([
+      () => mawaqitHttpGetText(url, 15000),
+      ...MAWAQIT_CORS_PROXIES.slice(0, 2).map((makeUrl) => () => httpGetText(makeUrl(url), 20000))
+    ]);
+  }
+
+  // جلب أوقات المسجد من نقاط API المباشرة لـ Mawaqit بالمعرّف الحقيقي (slug / uuid) أو بالإحداثيات — بلا تخمين من اسم المسجد
+  async function fetchMawaqitEntryViaApi(slug) {
+    const hint = findMosqueHintBySlug(slug);
+    const word = String(slug || '').replace(/\.+$/, '');
+    const target = normalizeMawaqitSlugForCompare(slug);
+    const idForPath = hint.uuid || slug;
+    const urls = [];
+    urls.push({ url: `${MAWAQIT_BASE}/api/2.0/mosque/search?word=${encodeURIComponent(word)}`, kind: 'search' });
+    const spaced = word.replace(/[-_.]+/g, ' ').trim();
+    if (spaced && spaced !== word) {
+      urls.push({ url: `${MAWAQIT_BASE}/api/2.0/mosque/search?word=${encodeURIComponent(spaced)}`, kind: 'search' });
+    }
+    if (Number.isFinite(hint.lat) && Number.isFinite(hint.lon)) {
+      urls.push({ url: `${MAWAQIT_BASE}/api/2.0/mosque/search?lat=${hint.lat}&lon=${hint.lon}`, kind: 'search' });
+    }
+    urls.push({ url: `${MAWAQIT_BASE}/api/2.0/mosque/${encodeURIComponent(idForPath)}`, kind: 'direct' });
+    urls.push({ url: `${MAWAQIT_BASE}/api/2.0/mosque/${encodeURIComponent(idForPath)}/prayer-times`, kind: 'times' });
+
+    let lastErr = null;
+    for (const { url, kind } of urls) {
+      try {
+        const text = await httpGetTextAnyRoute(url);
+        const parsed = parseMawaqitApiPayload(text);
+        let conf = null;
+
+        if (kind === 'times') {
+          if (parsed.dayTimes) conf = { times: parsed.dayTimes, name: hint.name || slug, uuid: hint.uuid || null, latitude: hint.lat, longitude: hint.lon };
+        } else if (parsed.items.length) {
+          let hit = parsed.items.find((it) => normalizeMawaqitSlugForCompare(it.slug) === target || (hint.uuid && it.uuid === hint.uuid));
+          if (!hit && kind === 'direct' && parsed.items.length === 1) hit = parsed.items[0];
+          if (!hit && Number.isFinite(hint.lat) && Number.isFinite(hint.lon)) {
+            hit = parsed.items.find((it) => {
+              const la = Number(it.latitude !== undefined ? it.latitude : it.lat);
+              const lo = Number(it.longitude !== undefined ? it.longitude : it.lng !== undefined ? it.lng : it.lon);
+              return Number.isFinite(la) && Number.isFinite(lo) && App.haversineDistanceKm(hint.lat, hint.lon, la, lo) <= 0.08;
+            });
+          }
+          if (hit) {
+            if (!Array.isArray(hit.times) && !hit.calendar && kind !== 'direct') continue;
+            conf = Object.assign({}, hit);
+          }
+        }
+
+        if (!conf) continue;
+        if (conf.latitude === undefined && Number.isFinite(hint.lat)) conf.latitude = hint.lat;
+        if (conf.longitude === undefined && Number.isFinite(hint.lon)) conf.longitude = hint.lon;
+        const built = buildMawaqitEntry(conf, slug, new Date());
+        if (built) return built;
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    if (lastErr) throw lastErr;
+    return null;
+  }
+
+  // بحث الاسم عبر API موقع Mawaqit نفسه (إن كان متاحاً) لإضافة نتائج ببياناتها الأصلية (slug / uuid / times / calendar)
+  async function fetchMawaqitSearchApiItems(query) {
+    const url = `${MAWAQIT_BASE}/api/2.0/mosque/search?word=${encodeURIComponent(query)}`;
+    const text = await mawaqitHttpGetText(url, 8000);
+    const parsed = parseMawaqitApiPayload(text);
+    return parsed.items.map(normalizeMawaqitMapItem).filter(Boolean);
+  }
+
   async function refreshMawaqitEntry(slug, localeHint) {
     if (mawaqitInflight[slug]) return mawaqitInflight[slug];
 
     const job = (async () => {
+      // البيانات القادمة أصلاً مع نتيجة البحث (slug الحقيقي + الأوقات/التقويم): تُعتمد مباشرة بلا أي تخمين لرابط الصفحة
+      const knownEntry = buildEntryFromKnownConf(slug);
+      if (knownEntry) {
+        saveMawaqitEntry(knownEntry);
+        delete mawaqitFailedAt[slug];
+        delete mawaqitLastError[slug];
+        return knownEntry;
+      }
+
       // لكل رابط للصفحة: اتصال مباشر (CapacitorHttp) + 4 وسطاء CORS بالتوازي، ويُقبل أول ردّ فيه أوقات صحيحة
       // إن لصق المستخدم رابطاً بلغة معيّنة (مثل /de/m/) نجرّب صفحته نفسها أولاً ثم النسخة الإنجليزية
       // المعرّف (slug) هو الحقل الرسمي القادم من بحث Mawaqit كما هو (لا يُبنى من اسم المسجد). بعض المعرّفات تحوي نقاطاً أو تنتهي بنقطة
@@ -2674,6 +2860,18 @@
           settled = true;
           lastErr = e;
         }
+      }
+      // احتياطي أخير: نقاط API المباشرة لـ Mawaqit بالمعرّف الحقيقي (slug / uuid) أو الإحداثيات
+      try {
+        const viaApi = await fetchMawaqitEntryViaApi(slug);
+        if (viaApi) {
+          saveMawaqitEntry(viaApi);
+          delete mawaqitFailedAt[slug];
+          delete mawaqitLastError[slug];
+          return viaApi;
+        }
+      } catch (apiErr) {
+        lastErr = lastErr || apiErr;
       }
       mawaqitFailedAt[slug] = Date.now();
       mawaqitLastError[slug] = (lastErr && lastErr.message) || 'تعذر جلب صفحة المسجد من Mawaqit';
@@ -2887,12 +3085,14 @@
 
   function normalizeMawaqitMapItem(it) {
     if (!it || typeof it !== 'object') return null;
-    const slug = String(it.slug || '').trim();
+    const slug = String(it.slug || it.uuid || '').trim();
     if (!slug) return null;
     const lat = Number(it.lat !== undefined ? it.lat : it.latitude);
     const lon = Number(it.lng !== undefined ? it.lng : it.lon !== undefined ? it.lon : it.longitude);
+    rememberMawaqitConf(slug, it);
     return {
       slug,
+      uuid: it.uuid ? String(it.uuid) : null,
       name: String(it.name || it.label || slug),
       address: String(it.address || ''),
       city: String(it.city || ''),
@@ -2993,7 +3193,7 @@
       direction: hasCoords
         ? App.bearingToArabicDirection(App.bearingDegrees(userLat, userLon, item.lat, item.lon))
         : '',
-      mawaqit: { slug: item.slug, name: item.name || '' }
+      mawaqit: { slug: item.slug, uuid: item.uuid || null, name: item.name || '' }
     };
   }
 
@@ -3006,7 +3206,7 @@
       const hit = findBestMawaqitMatch(m, nearby, used);
       if (!hit) return m;
       used.add(hit.slug);
-      return { ...m, mawaqit: { slug: hit.slug, name: hit.name } };
+      return { ...m, mawaqit: { slug: hit.slug, uuid: hit.uuid || null, name: hit.name } };
     });
 
     const mawaqitOnly = nearby
@@ -3032,7 +3232,7 @@
       if (!hit) return sel;
       used.add(hit.slug);
       changed = true;
-      return { ...sel, mawaqit: { slug: hit.slug, name: hit.name } };
+      return { ...sel, mawaqit: { slug: hit.slug, uuid: hit.uuid || null, name: hit.name } };
     });
 
     if (changed) {
@@ -3424,7 +3624,17 @@
 
       const cc = await getCountryCodeForLocation(lat, lon);
       if (!cc) throw new Error('تعذر تحديد الدولة من موقعك');
-      const list = await loadMawaqitCountryList(cc);
+      let list = await loadMawaqitCountryList(cc);
+      // نتائج إضافية من API بحث Mawaqit نفسه (إن كان متاحاً) ببياناتها الأصلية؛ فشله لا يؤثر على البحث المعتاد
+      try {
+        const apiItems = await fetchMawaqitSearchApiItems(q);
+        if (apiItems.length) {
+          const have = new Set(list.map((c) => normalizeMawaqitSlugForCompare(c.slug)));
+          list = list.concat(apiItems.filter((c) => !have.has(normalizeMawaqitSlugForCompare(c.slug))));
+        }
+      } catch (apiErr) {
+        // نكمل بقائمة الدولة
+      }
       const found = searchMawaqitList(list, q, lat, lon);
       const MAX_SEARCH_RESULTS = 40;
       const matches = found.slice(0, MAX_SEARCH_RESULTS);
@@ -3573,6 +3783,8 @@
       return;
     }
 
+    // المسجد قادم من نتيجة بحث Mawaqit: احفظ أوقاته المعروفة في الكاش قبل الرسم كي لا تظهر "تعذر جلب الأوقات"
+    seedMawaqitEntryFromKnownConf(mosque);
     current.push(mosque);
     saveSelectedMosquesList(current);
     App.showToast(`تم تثبيت "${mosque.name}" في الرئيسية والأذان`, 'success');
