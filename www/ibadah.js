@@ -32,44 +32,25 @@
   const PRAYERS_KEYS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
   const HOME_STRIP_KEYS = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 
-  // مكتبة المؤذنين: كل مفتاح = ملف صوتي واحد بعينه، واسم المؤذن في label منقول حرفياً (بين قوسين) من عنوان التسجيل
-  // كل رابط هنا ملف .mp3 مباشر من CDN مفتوح (jsDelivr/aladhan/islamcan) وليس صفحة PHP. لا يُستعمل أي ملف مؤذن آخر كبديل (fallbackUrl = نفس الملف).
-  // المفاتيح = أسماء ملفات res/raw في build.yml وقائمة BUNDLED_NATIVE_SOUNDS (يجب أن تبقى متطابقة).
+  // مكتبة المؤذنين: كل مفتاح = ملف صوتي واحد بعينه، واسم المؤذن في label منقول من اسم التسجيل نفسه.
+  // كل رابط هنا ملف .mp3 مباشر ومختلف عن غيره (لا يوجد رابطان متطابقان) وليس صفحة PHP، ولا يُستعمل أي ملف مؤذن آخر كبديل (fallbackUrl = نفس الملف).
+  // 5 أصوات أساسية فقط مدمجة داخل التطبيق (BUNDLED_NATIVE_SOUNDS) وتعمل فوراً بلا إنترنت؛ الباقي يحمّله المستخدم بزر «⬇️ تحميل الصوت»
+  // إلى ذاكرة التطبيق المحلية (IndexedDB) فيعمل بعدها بلا إنترنت.
   const MUEZZIN_LIBRARY = {
     makkah_mulla: {
       label: 'الحرم المكي — المؤذن الملا (Athan - Al Mulla - Mecca)',
       url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Makkah.mp3',
       fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Makkah.mp3'
     },
-    makkah_haram_1: {
-      label: 'الحرم المكي — تسجيل ١ (Haram Athan - Mecca 1)',
-      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Hamad%20Deghreri.mp3',
-      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Hamad%20Deghreri.mp3'
-    },
-    makkah_haram_2: {
-      label: 'الحرم المكي — تسجيل ٢ (Haram Athan - Mecca 2)',
-      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Ibrahim%20Al-Arkani.mp3',
-      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Ibrahim%20Al-Arkani.mp3'
-    },
-    makkah_haram_3: {
-      label: 'الحرم المكي — تسجيل ٣ (Haram Athan - Mecca 3)',
-      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Majed%20Al-hamathani.mp3',
-      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Majed%20Al-hamathani.mp3'
-    },
     madinah_haram_1: {
-      label: 'الحرم النبوي — تسجيل ١ (Haram Athan -Medina 1)',
+      label: 'الحرم النبوي (Haram Athan - Medina)',
       url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mansoor%20Az-Zahrani.mp3',
       fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mansoor%20Az-Zahrani.mp3'
     },
     alafasy: {
-      label: 'مشاري العفاسي — ١ (Alafasy1)',
+      label: 'مشاري العفاسي (Alafasy)',
       url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mishary%20Alafasi.mp3',
       fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mishary%20Alafasi.mp3'
-    },
-    alafasy_2: {
-      label: 'مشاري العفاسي — ٢ (Alafasy2)',
-      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Suhaib%20Khatba.mp3',
-      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Suhaib%20Khatba.mp3'
     },
     qatami: {
       label: 'ناصر القطامي (Shaykh Naser Al-Qitaami)',
@@ -77,14 +58,9 @@
       fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Nasser%20Alqatami.mp3'
     },
     abdulbasit: {
-      label: 'عبد الباسط عبد الصمد — ١ (Abdul Baset 1)',
+      label: 'عبد الباسط عبد الصمد (Abdul Baset)',
       url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Abed%20Albase6.mp3',
       fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Abed%20Albase6.mp3'
-    },
-    abdulbasit_cairo: {
-      label: 'عبد الباسط عبد الصمد — القاهرة (Athan - Abdul Baset - Cairo)',
-      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Al-fajer%20-%20Malek%20chebae.mp3',
-      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Al-fajer%20-%20Malek%20chebae.mp3'
     },
     mustafa_ismail: {
       label: 'الشيخ مصطفى إسماعيل (Mustafa Ismaaeel)',
@@ -233,9 +209,24 @@
     }
   };
 
+
+  // الأصوات الأساسية المدمجة داخل التطبيق (www/audio/{المفتاح}.mp3 ونسخة res/raw للإشعار الأصلي). يقرؤها .github/scripts/fetch-audio.js من هنا مباشرة
+  // فهذه القائمة هي مصدر الحقيقة الوحيد لما يُنزَّل أثناء البناء: الحرم المكي الملا، الحرم النبوي، مشاري العفاسي، عبد الباسط عبد الصمد، ناصر القطامي
+  const BUNDLED_NATIVE_SOUNDS = [
+    'makkah_mulla',
+    'madinah_haram_1',
+    'alafasy',
+    'abdulbasit',
+    'qatami'
+  ];
+
+  function isBundledMuezzin(key) {
+    return BUNDLED_NATIVE_SOUNDS.includes(key);
+  }
+
   // ==================== الصوت المحلي داخل التطبيق (www/audio/) ====================
-  // يُنزّل build.yml أصوات المؤذنين الـ39 وصوت التكبير أثناء البناء ويحفظها في www/audio/{المفتاح}.mp3 مع manifest.json،
-  // فتُشغَّل من داخل التطبيق فوراً وبلا إنترنت. الروابط البعيدة في MUEZZIN_LIBRARY تبقى احتياطاً فقط
+  // يُنزّل build.yml الأصوات الأساسية الخمسة (BUNDLED_NATIVE_SOUNDS) وصوت التكبير أثناء البناء ويحفظها في www/audio/{المفتاح}.mp3 مع manifest.json،
+  // فتُشغَّل من داخل التطبيق فوراً وبلا إنترنت. باقي المؤذنين يحمّلهم المستخدم بزر «تحميل» إلى IndexedDB. الروابط البعيدة في MUEZZIN_LIBRARY تبقى احتياطاً فقط
   // (مثل المعاينة في المتصفح حيث لا يوجد المجلد المحلي).
   const LOCAL_AUDIO_DIR = 'audio/';
   const LOCAL_TAKBEER_FILE = `${LOCAL_AUDIO_DIR}takbeer.mp3`;
@@ -288,13 +279,14 @@
     'https://cdn.aladhan.com/audio/adhans/a1.mp3'
   ];
 
-  // روابط تشغيل أذان مؤذن: الملف المحلي داخل audio/ أولاً دائماً (حتى لو غاب manifest.json أو لم يذكره)،
-  // ثم رابط المؤذن البعيد، ثم الروابط المباشرة الاحتياطية
+  // روابط تشغيل أذان مؤذن: للأصوات الأساسية المدمجة الملف المحلي داخل audio/ أولاً دائماً (حتى لو غاب manifest.json أو لم يذكره)،
+  // ثم رابط المؤذن البعيد، ثم الروابط المباشرة الاحتياطية. أما المؤذن غير المدمج فملفه المحمّل في IndexedDB يُضاف أولاً في playAdhanForPrayer
+  // ثم الروابط البعيدة (بلا محاولة ملف محلي غير موجود أصلاً)
   function getAdhanUrlCandidates(key) {
     const realKey = MUEZZIN_LIBRARY[key] ? key : 'makkah_mulla';
     const lib = MUEZZIN_LIBRARY[realKey];
     const out = [];
-    out.push(localAdhanUrl(realKey));
+    if (isBundledMuezzin(realKey)) out.push(localAdhanUrl(realKey));
     (MUEZZIN_DIRECT_MP3_URLS[realKey] || []).forEach((u) => {
       if (u && !out.includes(u)) out.push(u);
     });
@@ -306,11 +298,221 @@
     return out;
   }
 
+  // ==================== تحميل المؤذنين غير المدمجين إلى ذاكرة التطبيق (IndexedDB) ====================
+  // زر «⬇️ تحميل الصوت» يحفظ ملف المؤذن في IndexedDB (بالمعرّف muezzin_{المفتاح}) فيعمل بعدها بلا إنترنت،
+  // ويتحول الزر إلى «✓ محمّل (يعمل بدون إنترنت)» مع زر حذف. فهرس صغير في localStorage يتتبّع المحمّل دون قراءة الملفات الكبيرة.
+  const MUEZZIN_DL_INDEX_KEY = 'mihrab_muezzin_downloads_v1';
+  const MUEZZIN_DL_PREFIX = 'muezzin_';
+  const muezzinDownloading = new Set();
+
+  function loadMuezzinDownloadIndex() {
+    const raw = App.storage.get(MUEZZIN_DL_INDEX_KEY, {});
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  }
+
+  function isMuezzinDownloaded(key) {
+    if (isBundledMuezzin(key)) return false;
+    return !!loadMuezzinDownloadIndex()[key];
+  }
+
+  function setMuezzinDownloaded(key, info) {
+    const idx = loadMuezzinDownloadIndex();
+    if (info) idx[key] = info;
+    else delete idx[key];
+    App.storage.set(MUEZZIN_DL_INDEX_KEY, idx);
+  }
+
+  // بايتات الملف الصوتي: CapacitorHttp الأصلي أولاً (بلا CORS وبترويسات صحيحة) ثم fetch احتياطاً
+  async function fetchAudioBytesForDownload(url) {
+    if (!url || !/^https?:\/\//i.test(url)) return null;
+    const http = getCapacitorHttpPlugin();
+    if (http && typeof http.get === 'function') {
+      try {
+        let referer = 'https://cdn.jsdelivr.net/';
+        try {
+          referer = `${new URL(url).origin}/`;
+        } catch (e) {
+          // نُبقي المرجع الافتراضي
+        }
+        const res = await http.get({
+          url,
+          responseType: 'blob',
+          headers: { 'User-Agent': NATIVE_AUDIO_UA, Accept: 'audio/mpeg,audio/*;q=0.9,*/*;q=0.8', Referer: referer },
+          connectTimeout: 20000,
+          readTimeout: 120000
+        });
+        if (res && typeof res.status === 'number' && res.status >= 200 && res.status < 300 && typeof res.data === 'string' && res.data.length > 100) {
+          const bin = atob(res.data.replace(/^data:[^,]*,/, ''));
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          if (looksLikeAudioBytes(bytes, 20000)) return bytes;
+        }
+      } catch (e) {
+        // ننتقل إلى fetch
+      }
+    }
+    try {
+      const res = await fetch(url, { mode: 'cors' });
+      if (res && res.ok) {
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (looksLikeAudioBytes(bytes, 20000)) return bytes;
+      }
+    } catch (e) {
+      // فشل هذا الرابط
+    }
+    return null;
+  }
+
+  async function downloadMuezzinAudio(key) {
+    const lib = MUEZZIN_LIBRARY[key];
+    if (!lib || isBundledMuezzin(key) || muezzinDownloading.has(key)) return false;
+    muezzinDownloading.add(key);
+    refreshMuezzinDownloadUI();
+    App.showToast(`جاري تحميل صوت: ${lib.label}`, 'info');
+    try {
+      const urls = [lib.url];
+      if (lib.fallbackUrl && lib.fallbackUrl !== lib.url) urls.push(lib.fallbackUrl);
+      let bytes = null;
+      for (const u of urls) {
+        bytes = await fetchAudioBytesForDownload(u);
+        if (bytes) break;
+      }
+      if (!bytes) {
+        App.showToast('تعذّر تحميل هذا الصوت، تحقق من الإنترنت وأعد المحاولة', 'warn');
+        return false;
+      }
+      const blob = new Blob([bytes], { type: 'audio/mpeg' });
+      let file;
+      try {
+        file = new File([blob], `${key}.mp3`, { type: 'audio/mpeg' });
+      } catch (e) {
+        file = blob;
+        file.name = `${key}.mp3`;
+      }
+      await App.audioDB.saveAudioFile(`${MUEZZIN_DL_PREFIX}${key}`, file);
+      setMuezzinDownloaded(key, { bytes: bytes.length, at: Date.now() });
+      App.showToast('✓ تم تحميل الصوت وهو يعمل الآن بدون إنترنت', 'success');
+      return true;
+    } catch (e) {
+      App.showToast('تعذّر حفظ الصوت في ذاكرة التطبيق', 'warn');
+      return false;
+    } finally {
+      muezzinDownloading.delete(key);
+      refreshMuezzinDownloadUI();
+    }
+  }
+
+  async function deleteDownloadedMuezzin(key) {
+    try {
+      await App.audioDB.deleteAudioFile(`${MUEZZIN_DL_PREFIX}${key}`);
+    } catch (e) {
+      // لا ملف محفوظ: نمسح الفهرس فقط
+    }
+    setMuezzinDownloaded(key, null);
+    if (previewingPrayerKey && adhanSettings[previewingPrayerKey]?.source === key) stopAdhanPreview();
+    App.showToast('تم حذف الصوت المحمّل من ذاكرة التطبيق', 'info');
+    refreshMuezzinDownloadUI();
+  }
+
+  // رابط الملف المحمّل (Blob محلي من IndexedDB) أو null
+  async function getDownloadedMuezzinUrl(key) {
+    if (!isMuezzinDownloaded(key)) return null;
+    try {
+      const saved = await App.audioDB.getAudioUrl(`${MUEZZIN_DL_PREFIX}${key}`);
+      if (saved && saved.url) return saved.url;
+    } catch (e) {
+      // السجل مفقود
+    }
+    // الفهرس يقول محمّل لكن الملف غير موجود فعلاً: نصحّح الفهرس
+    setMuezzinDownloaded(key, null);
+    return null;
+  }
+
+  function muezzinOptionLabel(key, item) {
+    if (isBundledMuezzin(key)) return `✓ ${item.label} — مدمج`;
+    if (isMuezzinDownloaded(key)) return `✓ ${item.label} — محمّل`;
+    return `⬇️ ${item.label}`;
+  }
+
+  // حالة وأزرار مؤذن واحد (للبطاقة وللوحة المكتبة)
+  function muezzinDownloadControlsHtml(key) {
+    if (isBundledMuezzin(key)) {
+      return '<span class="mz-state ok">✓ مدمج داخل التطبيق (يعمل بدون إنترنت)</span>';
+    }
+    if (muezzinDownloading.has(key)) {
+      return '<span class="mz-state">⏳ جارٍ التحميل...</span> <button type="button" class="btn-outline-gold btn-sm" disabled>⏳ تحميل...</button>';
+    }
+    if (isMuezzinDownloaded(key)) {
+      return `<span class="mz-state ok">✓ محمّل (يعمل بدون إنترنت)</span> <button type="button" class="btn-outline-gold btn-sm" data-mz-del="${key}">🗑 حذف</button>`;
+    }
+    return `<button type="button" class="btn-royal-gold btn-sm" data-mz-dl="${key}">⬇️ تحميل الصوت</button>`;
+  }
+
+  function ensureMuezzinDownloadStyles() {
+    if (document.getElementById('mihrabMuezzinDlStyle')) return;
+    const st = document.createElement('style');
+    st.id = 'mihrabMuezzinDlStyle';
+    st.textContent = `
+      .muezzin-dl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+      .mz-state { font-size: 0.74rem; font-weight: 700; opacity: 0.85; }
+      .mz-state.ok { color: #5fd38d; opacity: 1; }
+      .muezzin-library-panel { margin-top: 12px; border: 1px solid rgba(212,175,55,0.35); border-radius: 14px; padding: 10px 12px; background: rgba(255,255,255,0.04); }
+      .muezzin-library-panel > summary { cursor: pointer; color: #d4af37; font-weight: 800; }
+      .mz-lib-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid rgba(255,255,255,0.08); }
+      .mz-lib-item:first-of-type { border-top: 0; }
+      .mz-lib-name { flex: 1 1 180px; font-size: 0.8rem; line-height: 1.5; }
+      .mz-lib-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function muezzinLibraryPanelHtml() {
+    const items = Object.entries(MUEZZIN_LIBRARY)
+      .map(
+        ([k, item]) => `
+          <div class="mz-lib-item" data-mz-key="${k}">
+            <span class="mz-lib-name">${escapeHtml(item.label)}</span>
+            <span class="mz-lib-actions">${muezzinDownloadControlsHtml(k)}</span>
+          </div>`
+      )
+      .join('');
+    return `
+      <summary>⬇️ مكتبة المؤذنين — تحميل الأصوات للاستخدام بدون إنترنت (${App.toArabicDigits(Object.keys(MUEZZIN_LIBRARY).length)} صوتاً)</summary>
+      ${items}
+    `;
+  }
+
+  // يحدّث كل ما يعرض حالة التحميل: نصوص القوائم، صفوف البطاقات، ولوحة المكتبة
+  function refreshMuezzinDownloadUI() {
+    document.querySelectorAll('.prayer-muezzin-select').forEach((sel) => {
+      Array.from(sel.options).forEach((opt) => {
+        const item = MUEZZIN_LIBRARY[opt.value];
+        if (item) opt.textContent = muezzinOptionLabel(opt.value, item);
+      });
+    });
+    document.querySelectorAll('.muezzin-dl-row').forEach((row) => {
+      const card = row.closest('.prayer-studio-card');
+      const sel = card ? card.querySelector('.prayer-muezzin-select') : null;
+      const key = sel ? sel.value : '';
+      if (MUEZZIN_LIBRARY[key]) {
+        row.classList.remove('hidden');
+        row.innerHTML = muezzinDownloadControlsHtml(key);
+      } else {
+        row.classList.add('hidden');
+        row.innerHTML = '';
+      }
+    });
+    document.querySelectorAll('.mz-lib-item').forEach((row) => {
+      const actions = row.querySelector('.mz-lib-actions');
+      if (actions) actions.innerHTML = muezzinDownloadControlsHtml(row.dataset.mzKey);
+    });
+  }
+
   // تخزين الصوت البعيد مسبقاً لا معنى له إن كان الملف موجوداً محلياً
   function cacheAdhanRemoteIfNeeded(key) {
     const lib = MUEZZIN_LIBRARY[key];
     if (!lib || !lib.url) return;
-    if (isLocalAdhanKnown(key) === true) return;
+    if (isLocalAdhanKnown(key) === true || isMuezzinDownloaded(key)) return;
     cacheUrlInBackground(ADHAN_CACHE_NAME, lib.url);
   }
 
@@ -396,7 +598,7 @@
     const defaults = {
       Fajr: { enabled: true, source: 'madinah_haram_1', customName: '', volume: 80 },
       Dhuhr: { enabled: true, source: 'makkah_mulla', customName: '', volume: 80 },
-      Asr: { enabled: true, source: 'makkah_haram_1', customName: '', volume: 80 },
+      Asr: { enabled: true, source: 'abdulbasit', customName: '', volume: 80 },
       Maghrib: { enabled: true, source: 'alafasy', customName: '', volume: 80 },
       Isha: { enabled: true, source: 'qatami', customName: '', volume: 80 }
     };
@@ -821,7 +1023,7 @@
     if (isLocalAdhanKnown('makkah_mulla') !== true) urls.add(MUEZZIN_LIBRARY.makkah_mulla.url);
     PRAYERS_KEYS.forEach((key) => {
       const srcKey = adhanSettings[key]?.source;
-      if (srcKey && srcKey !== 'custom' && MUEZZIN_LIBRARY[srcKey] && isLocalAdhanKnown(srcKey) !== true) {
+      if (srcKey && srcKey !== 'custom' && MUEZZIN_LIBRARY[srcKey] && isLocalAdhanKnown(srcKey) !== true && !isMuezzinDownloaded(srcKey)) {
         urls.add(MUEZZIN_LIBRARY[srcKey].url);
       }
     });
@@ -963,6 +1165,9 @@
         candidateUrls.push(...getAdhanUrlCandidates('makkah_mulla'));
       }
     } else {
+      // مؤذن محمّل من المستخدم (IndexedDB): يُشغَّل أولاً بلا إنترنت، ثم الروابط البعيدة احتياطاً
+      const downloadedUrl = cfg && MUEZZIN_LIBRARY[cfg.source] ? await getDownloadedMuezzinUrl(cfg.source) : null;
+      if (downloadedUrl) candidateUrls.push(downloadedUrl);
       candidateUrls.push(...getAdhanUrlCandidates(cfg?.source));
     }
 
@@ -991,7 +1196,9 @@
       }
       const localKey = MUEZZIN_LIBRARY[cfg?.source] ? cfg.source : 'makkah_mulla';
       App.showToast(
-        isLocalAdhanKnown(localKey) === true
+        !isBundledMuezzin(localKey)
+          ? 'تعذر تشغيل هذا المؤذن بلا إنترنت، اضغط «⬇️ تحميل الصوت» ليعمل دائماً أو تحقق من الاتصال'
+          : isLocalAdhanKnown(localKey) === true
           ? 'تعذر تشغيل ملف الأذان المحلي، أعد تثبيت التطبيق من أحدث إصدار'
           : 'ملف الأذان غير موجود داخل هذا الإصدار من التطبيق وتعذر تحميله من الشبكة، ثبّت أحدث إصدار أو تحقق من الإنترنت',
         'warn'
@@ -1008,6 +1215,7 @@
 
     const nextInfo = getNextPrayerInfo();
     listEl.innerHTML = '';
+    ensureMuezzinDownloadStyles();
 
     const muezzinCountArabic = App.toArabicDigits(Object.keys(MUEZZIN_LIBRARY).length);
 
@@ -1023,7 +1231,7 @@
       const muezzinOptions = Object.entries(MUEZZIN_LIBRARY)
         .map(
           ([k, item]) =>
-            `<option value="${k}" ${cfg.source === k ? 'selected' : ''}>${item.label}</option>`
+            `<option value="${k}" ${cfg.source === k ? 'selected' : ''}>${escapeHtml(muezzinOptionLabel(k, item))}</option>`
         )
         .join('');
 
@@ -1049,6 +1257,8 @@
               ${customOption}
             </select>
           </div>
+
+          <div class="muezzin-dl-row${cfg.source === 'custom' || !MUEZZIN_LIBRARY[cfg.source] ? ' hidden' : ''}" data-prayer="${key}">${MUEZZIN_LIBRARY[cfg.source] ? muezzinDownloadControlsHtml(cfg.source) : ''}</div>
 
           <div class="prayer-upload-row">
             <label class="file-upload-btn">
@@ -1104,6 +1314,30 @@
       listEl.appendChild(card);
     });
 
+    // لوحة المكتبة: كل المؤذنين مع زر «⬇️ تحميل الصوت» (أو «✓ محمّل» + حذف) بجانب كل واحد
+    const libPanel = document.createElement('details');
+    libPanel.className = 'muezzin-library-panel';
+    libPanel.innerHTML = muezzinLibraryPanelHtml();
+    listEl.appendChild(libPanel);
+
+    // مستمع واحد مفوَّض لأزرار التحميل والحذف في البطاقات واللوحة (يُربط مرة واحدة فقط)
+    if (!listEl.dataset.mzBound) {
+      listEl.dataset.mzBound = '1';
+      listEl.addEventListener('click', (e) => {
+        const dl = e.target && e.target.closest ? e.target.closest('[data-mz-dl]') : null;
+        if (dl) {
+          e.preventDefault();
+          downloadMuezzinAudio(dl.getAttribute('data-mz-dl'));
+          return;
+        }
+        const del = e.target && e.target.closest ? e.target.closest('[data-mz-del]') : null;
+        if (del) {
+          e.preventDefault();
+          deleteDownloadedMuezzin(del.getAttribute('data-mz-del'));
+        }
+      });
+    }
+
     listEl.querySelectorAll('.prayer-enable-toggle').forEach((input) => {
       input.addEventListener('change', () => {
         const key = input.dataset.prayer;
@@ -1136,9 +1370,18 @@
         if (lib && lib.url) {
           cacheAdhanRemoteIfNeeded(chosen);
         }
+        refreshMuezzinDownloadUI();
         // الإشعار الأصلي (والتطبيق مغلق) يجب أن يحمل صوت المؤذن الجديد فوراً
         autoRescheduleAdhanIfNeeded(true);
-        App.showToast(`تم اختيار المؤذن: ${lib?.label || 'ملف مخصص'}`, 'success');
+        if (lib && !isBundledMuezzin(chosen)) {
+          const fb = MUEZZIN_LIBRARY[NATIVE_FALLBACK_SOUND[key]];
+          App.showToast(
+            `تم اختيار المؤذن: ${lib.label} — يُشغَّل داخل التطبيق${isMuezzinDownloaded(chosen) ? ' بلا إنترنت' : ' (حمّله ليعمل بلا إنترنت)'}؛ وعند إغلاق التطبيق يرنّ إشعار الأذان بصوت ${fb ? fb.label : 'أساسي'}`,
+            'success'
+          );
+        } else {
+          App.showToast(`تم اختيار المؤذن: ${lib?.label || 'ملف مخصص'}`, 'success');
+        }
       });
     });
 
@@ -1156,6 +1399,7 @@
 
           const sel = listEl.querySelector(`.prayer-muezzin-select[data-prayer="${key}"]`);
           if (sel) sel.value = 'custom';
+          refreshMuezzinDownloadUI();
 
           const badge = document.getElementById(`custom-badge-${key}`);
           if (badge) badge.textContent = `الملف المحفوظ: ${saved.name}`;
@@ -1289,54 +1533,12 @@
   const ADHAN_SCHEDULE_DAYS = 7;
   const ADHAN_NOTIF_BASE_ID = 1000;
   const ADHAN_CHANNEL_VERSION = 'v1';
-  // أصوات الأذان المضمّنة داخل APK في مجلد res/raw (يضمّنها build.yml) — الأسماء = مفاتيح MUEZZIN_LIBRARY
-  const BUNDLED_NATIVE_SOUNDS = [
-    'makkah_mulla',
-    'makkah_haram_1',
-    'makkah_haram_2',
-    'makkah_haram_3',
-    'madinah_haram_1',
-    'alafasy',
-    'alafasy_2',
-    'qatami',
-    'abdulbasit',
-    'abdulbasit_cairo',
-    'mustafa_ismail',
-    'menshawi',
-    'refaat_cairo',
-    'hosari_cairo',
-    'shuaisha_cairo',
-    'ahmed_noina',
-    'banna_cairo',
-    'naji_qazzaz_aqsa',
-    'imadi_qatar',
-    'metwalli_lebanon',
-    'abdulrazak_lebanon',
-    'hamdan_maliki',
-    'mahdi_beeshi',
-    'zuhair_taresh',
-    'hamza_halabi',
-    'abdulkareem_gbary',
-    'albhloal',
-    'damardash_hail',
-    'abu_makarim',
-    'yasser_houri',
-    'ahmad_batal',
-    'riyad_jazairi',
-    'said_mahr',
-    'ibrahim_jabar',
-    'mustapha_waleed',
-    'muhammad_tookhi',
-    'maroosh_morocco',
-    'adam_bousakhra',
-    'ahmad_ali_murtadha'
-  ];
   const NATIVE_FALLBACK_SOUND = {
     Fajr: 'madinah_haram_1',
     Dhuhr: 'makkah_mulla',
-    Asr: 'makkah_haram_1',
+    Asr: 'abdulbasit',
     Maghrib: 'alafasy',
-    Isha: 'makkah_mulla'
+    Isha: 'qatami'
   };
   const ADHAN_AUTO_RESCHEDULE_KEY = 'mihrab_adhan_native_enabled';
   const ADHAN_LAST_SCHEDULE_KEY = 'mihrab_adhan_last_schedule_day';
@@ -1857,7 +2059,13 @@
   //   2) صفحة المسجد العامة mawaqit.net/en/{slug} وفيها confData (الأوقات اليومية والتقويم والإقامة)
   //   3) ربط يدوي بلصق رابط/معرّف صفحة المسجد
   const MAWAQIT_BASE = 'https://mawaqit.net';
-  const MAWAQIT_TIMES_KEY = 'mihrab_mawaqit_times_v1';
+  // v2: مفتاح جديد يمسح الكاش القديم فوراً (كانت النسخة v1 تحتفظ بأوقات أيام سابقة فتظهر مخالفة للموقع الرسمي)
+  const MAWAQIT_TIMES_KEY = 'mihrab_mawaqit_times_v2';
+  try {
+    localStorage.removeItem('mihrab_mawaqit_times_v1');
+  } catch (e) {
+    // تجاهل: التخزين غير متاح
+  }
   const MAWAQIT_NEAR_KEY = 'mihrab_mawaqit_near_v1';
   const MAWAQIT_COUNTRY_KEY = 'mihrab_mawaqit_country_v1';
   const MAWAQIT_REFRESH_MS = 12 * 60 * 60 * 1000;
@@ -2096,15 +2304,22 @@
 
   // الطريقة 2 (احتياطية): قراءة حقول الأوقات مباشرة من النص حتى لو تعذّر تحليل كائن confData كاملاً
   function extractConfFromFields(html) {
-    const timesMatch = html.match(/"times"\s*:\s*(\[[^\]]*\])/);
-    if (!timesMatch) return null;
-    let times;
-    try {
-      times = JSON.parse(timesMatch[1]);
-    } catch (e) {
-      return null;
+    // مصفوفة conf.times الحيّة لليوم الحالي: نفحص كل ظهور لـ "times" ونأخذ أول مصفوفة فيها 5 أو 6 أوقات صحيحة
+    let times = null;
+    const timesRe = /"times"\s*:\s*(\[[^\]]*\])/g;
+    let timesMatch;
+    while ((timesMatch = timesRe.exec(html)) !== null) {
+      try {
+        const candidate = JSON.parse(timesMatch[1]);
+        if (Array.isArray(candidate) && candidate.length >= 5 && candidate.filter((t) => toCleanHHMM(t)).length >= 5) {
+          times = candidate;
+          break;
+        }
+      } catch (e) {
+        // جرّب الظهور التالي
+      }
     }
-    if (!Array.isArray(times) || times.filter((t) => toCleanHHMM(t)).length < 5) return null;
+    if (!times) return null;
 
     const conf = { times };
     const strField = (name) => {
@@ -2195,7 +2410,9 @@
     if (Array.isArray(cal)) {
       month = cal[monthIdx];
     } else {
-      month = cal[String(monthIdx + 1)] !== undefined ? cal[String(monthIdx + 1)] : cal[monthIdx];
+      // كائن مفتاحه الشهر: إن وُجد المفتاح "0" فالترقيم يبدأ من 0 (يناير=0)، وإلا فالترقيم يبدأ من 1 (يناير=1)
+      const zeroBased = Object.prototype.hasOwnProperty.call(cal, '0');
+      month = zeroBased ? cal[String(monthIdx)] : cal[String(monthIdx + 1)] !== undefined ? cal[String(monthIdx + 1)] : cal[monthIdx];
     }
     if (!month || typeof month !== 'object') return null;
     if (Array.isArray(month)) return Array.isArray(month[day - 1]) ? month[day - 1] : null;
@@ -2321,7 +2538,8 @@
       }
     }
 
-    return { times: entry.times, iqama: entry.iqama || null, mode: 'stale', dateKey: entry.dateKey };
+    // بيانات يوم سابق: لا تُعرض أبداً كأنها أوقات اليوم (كانت تظهر مخالفة للموقع الرسمي)؛ يُجلب الحيّ من صفحة المسجد بدلها
+    return null;
   }
 
   // ---------- التخزين المحلي لبيانات Mawaqit ----------
@@ -2379,26 +2597,45 @@
       }
       pageUrls.push(`${MAWAQIT_BASE}/en/m/${safeSlug}`, `${MAWAQIT_BASE}/en/${safeSlug}`);
       let lastErr = null;
-      for (const pageUrl of pageUrls) {
+      for (const basePageUrl of pageUrls) {
+        // معامل زمني يمنع أي كاش وسيط أو متصفح من إرجاع صفحة يوم سابق: نقرأ conf.times الحيّة لليوم الحالي
+        const pageUrl = `${basePageUrl}${basePageUrl.includes('?') ? '&' : '?'}_=${Date.now()}`;
         const routes = [
           () => mawaqitHttpGetText(pageUrl, 15000),
           ...MAWAQIT_CORS_PROXIES.map((makeUrl) => () => httpGetText(makeUrl(pageUrl), 20000))
         ];
-        const tasks = routes.map((fetchHtml) => async () => {
-          const html = await fetchHtml();
-          const conf = extractMawaqitConfData(html);
-          if (!conf) throw new Error('لم يُعثر على بيانات الأوقات في صفحة المسجد');
-          const built = buildMawaqitEntry(conf, slug, new Date());
-          if (!built) throw new Error('بيانات الأوقات غير مكتملة');
-          return built;
+        let settled = false;
+        let openProxyGate = null;
+        const proxyGate = new Promise((resolve) => {
+          openProxyGate = resolve;
+        });
+        const tasks = routes.map((fetchHtml, routeIdx) => async () => {
+          // الاتصال المباشر أولاً؛ الوسطاء يبدأون عند فشله أو بعد 3.5 ثانية فيُفضَّل دائماً الردّ المباشر الحيّ
+          if (routeIdx > 0) {
+            await Promise.race([proxyGate, new Promise((r) => setTimeout(r, 3500))]);
+            if (settled) throw new Error('أُلغي: نجح المسار المباشر');
+          }
+          try {
+            const html = await fetchHtml();
+            const conf = extractMawaqitConfData(html);
+            if (!conf) throw new Error('لم يُعثر على بيانات الأوقات في صفحة المسجد');
+            const built = buildMawaqitEntry(conf, slug, new Date());
+            if (!built) throw new Error('بيانات الأوقات غير مكتملة');
+            if (routeIdx === 0) settled = true;
+            return built;
+          } finally {
+            if (routeIdx === 0) openProxyGate();
+          }
         });
         try {
           const entry = await firstSuccessful(tasks);
+          settled = true;
           saveMawaqitEntry(entry);
           delete mawaqitFailedAt[slug];
           delete mawaqitLastError[slug];
           return entry;
         } catch (e) {
+          settled = true;
           lastErr = e;
         }
       }
@@ -3264,6 +3501,25 @@
     }
   }
 
+  // زر «✕ إزالة» على بطاقتي المسجد #١ و#٢ (الرئيسية وشاشة الأذان): إلغاء تثبيت المسجد بضغطة واحدة (مستمع مفوَّض يُربط مرة واحدة)
+  function bindMosqueRemoveHandler() {
+    if (document.body && document.body.dataset.mqRemoveBound === '1') return;
+    if (document.body) document.body.dataset.mqRemoveBound = '1';
+    document.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-mq-remove]') : null;
+      if (!btn) return;
+      e.preventDefault();
+      const uid = btn.getAttribute('data-mq-remove');
+      const current = [...getSelectedMosquesList()];
+      const idx = current.findIndex((item) => item && item.uid === uid);
+      if (idx < 0) return;
+      const removed = current[idx];
+      current.splice(idx, 1);
+      saveSelectedMosquesList(current);
+      App.showToast(`تمت إزالة "${removed.name}"`, 'info');
+    });
+  }
+
   function toggleMosqueSelection(mosque) {
     const current = [...getSelectedMosquesList()];
     const idx = current.findIndex((item) => sameMosque(item, mosque));
@@ -3306,6 +3562,7 @@
       .mq-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
       .mq-rank { font-size: 0.72rem; font-weight: 800; padding: 2px 10px; border-radius: 999px; background: rgba(212,175,55,0.18); color: #d4af37; }
       .mq-dist { font-size: 0.74rem; opacity: 0.85; }
+      .mq-remove { margin-inline-start: auto; padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(230,90,90,0.6); background: rgba(230,90,90,0.14); color: #ff8f8f; font-size: 0.7rem; font-weight: 800; font-family: inherit; cursor: pointer; }
       .mq-name { margin: 2px 0 4px; font-size: 1rem; font-weight: 800; line-height: 1.5; }
       .mq-addr { margin: 0 0 8px; font-size: 0.74rem; opacity: 0.75; }
       .mq-times { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
@@ -3422,6 +3679,7 @@
           <div class="mq-top">
             <span class="mq-rank">${rankLabel}</span>
             ${distHtml}
+            <button type="button" class="mq-remove" data-mq-remove="${escapeHtml(m.uid)}" aria-label="إلغاء تثبيت ${escapeHtml(m.name)}">✕ إزالة</button>
           </div>
           <h4 class="mq-name">${escapeHtml(m.name)}</h4>
           ${m.street ? `<p class="mq-addr">${escapeHtml(m.street)}</p>` : ''}
@@ -4810,6 +5068,7 @@
     updateSelectedMosquesCounter();
     ensureMawaqitSearchUi();
     bindMawaqitRetryHandler();
+    bindMosqueRemoveHandler();
     ensureCompassCalibrationUi();
     renderSelectedMosquesEverywhere();
     applyQiblaPanoramaPreset(selectedPanoramaKey);

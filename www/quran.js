@@ -904,8 +904,9 @@
 
   // ==================== 1. التفسير المختصر + صوت المفسّر البشري لتفسير الآية الواحدة فقط ====================
   // لا يوجد أي نطق آلي هنا (لا نطق جهاز ولا خدمات TTS): الصوت الوحيد هو تسجيل المفسّر البشري.
-  // نأخذ تسجيل تفسير السورة كاملة (د. عبد الله الأسمري ثم السعدي من mp3quran) ونقفز لموضع الآية المختارة بنسبة أوزان الآيات،
-  // ونتوقف تلقائياً عند نهايتها. لا يُسمع صوت أي قارئ قبل التفسير (تلاوة القارئ تُوقف أولاً).
+  // المصدر الأول: تسجيل «المختصر في تفسير القرآن» بصوت د. عبد الله الأسمري على archive.org (ASMARI_ARCHIVE_ID) — ملف mp3 لكل سورة،
+  // والاحتياط: تسجيل mp3quran. نقفز لموضع الآية المختارة داخل تسجيل السورة (computeSingleAyahAudioBounds) فيشتغل صوت المفسّر مباشرة،
+  // ونتوقف تلقائياً عند نهاية تلك الآية وحدها. لا يُسمع صوت أي قارئ قبل التفسير (تلاوة القارئ تُوقف أولاً).
   const TAFSIR_FETCH_FAIL_TEXT = 'تعذر جلب نص التفسير المختصر حالياً، تأكد من اتصال الإنترنت ثم أعد المحاولة.';
   const TAFSIR_BTN_LABEL = 'استماع لتفسير هذه الآية';
   const tafsirTextInflight = new Map();
@@ -1007,6 +1008,14 @@
 
   // مصدر الصوت: تسجيل المفسّر البشري لكامل السورة من mp3quran (واجهة v3 الرسمية: tafasir ثم tafsir)،
   // نفضّل تسجيل د. عبد الله الأسمري ثم تفسير السعدي. لا يوجد أي نطق آلي (لا نطق جهاز ولا TTS) في أي حالة.
+  // معرّف عنصر تسجيل الأسمري على archive.org: «المختصر في تفسير القرآن 128 ك ب صوت عبد الله الأسمري و تلاوة صابر عبدالحكم — 114 سورة»
+  // الملفات: «001 - سورة الفاتحة - ...mp3» … «114 - سورة الناس - ...mp3» (رقم السورة من ثلاث خانات في أول الاسم)
+  const ASMARI_ARCHIVE_ID = '002-2_cccccccccccccccccccccc202105';
+  const ARCHIVE_METADATA_URL = `https://archive.org/metadata/${ASMARI_ARCHIVE_ID}`;
+  const ARCHIVE_DOWNLOAD_BASE = `https://archive.org/download/${ASMARI_ARCHIVE_ID}/`;
+  // مقدمة ثابتة في بداية تسجيل كل سورة (بسملة + اسم السورة): 6 ثوانٍ فقط، لا نسبة من مدة السورة
+  // (الخصم بالنسبة كان يقفز ~١٨ دقيقة في السور الطويلة مثل البقرة)
+  const TAFSIR_INTRO_SECONDS = 6;
   const MP3QURAN_TAFASIR_LIST_API = 'https://mp3quran.net/api/v3/tafasir?language=ar';
   const MP3QURAN_TAFSIR_API = 'https://mp3quran.net/api/v3/tafsir';
   const TAFSIR_BOOK_PREFERENCE = [/الأسمري|الاسمري/, /السعدي/];
@@ -1014,6 +1023,8 @@
   const TAFSIR_AYAH_RECITE_WEIGHT = 1.3;
   const TAFSIR_START_TIMEOUT_MS = 30000;
   const tafsirHumanUrlCache = new Map();
+  const tafsirKnownDuration = new Map(); // مدة التسجيل بالثواني حين يذكرها archive.org (أدقّ من تقدير عنصر الصوت لملف VBR ضخم)
+  let archiveFilesPromise = null;
   const tafsirHumanUrlInflight = new Map();
   const tafsirWeightsCache = new Map();
   let tafsirBookIdPromise = null;
@@ -1077,11 +1088,60 @@
     return p;
   }
 
-  // رابط mp3 لتسجيل تفسير السورة كاملة بصوت المفسّر
+  // قائمة ملفات mp3 في عنصر archive.org (طلب واحد للجلسة كلها)
+  function loadArchiveAsmariFiles() {
+    if (archiveFilesPromise) return archiveFilesPromise;
+    const p = (async () => {
+      const json = await fetchJsonSmart(ARCHIVE_METADATA_URL);
+      const files = Array.isArray(json?.files) ? json.files : [];
+      const bySurah = new Map();
+      files.forEach((f) => {
+        const name = String(f?.name || '');
+        if (!/\.mp3$/i.test(name)) return;
+        const m = name.match(/(?:^|\/)(\d{3})(?!\d)/);
+        if (!m) return;
+        const num = Number(m[1]);
+        if (num < 1 || num > 114) return;
+        const size = Number(f.size) || 0;
+        const prev = bySurah.get(num);
+        // نفضّل الملف الأصلي (source=original) ثم الأكبر حجماً
+        const better =
+          !prev ||
+          (f.source === 'original' && prev.source !== 'original') ||
+          (f.source === prev.source && size > prev.size);
+        if (better) bySurah.set(num, { name, size, source: f.source, length: parseFloat(f.length) || 0 });
+      });
+      if (bySurah.size === 0) throw new Error('لا ملفات mp3 في عنصر archive.org');
+      return bySurah;
+    })();
+    archiveFilesPromise = p;
+    p.catch(() => {
+      if (archiveFilesPromise === p) archiveFilesPromise = null;
+    });
+    return p;
+  }
+
+  // رابط mp3 لتسجيل تفسير السورة من archive.org (صوت د. عبد الله الأسمري)
+  async function resolveArchiveAsmariSurahUrl(surahNum) {
+    const files = await loadArchiveAsmariFiles();
+    const f = files.get(surahNum);
+    if (!f) throw new Error('لا يوجد ملف لهذه السورة في archive.org');
+    if (f.length > 0) tafsirKnownDuration.set(surahNum, f.length);
+    return ARCHIVE_DOWNLOAD_BASE + f.name.split('/').map(encodeURIComponent).join('/');
+  }
+
+  // رابط mp3 لتسجيل تفسير السورة كاملة بصوت المفسّر: archive.org (الأسمري) أولاً ثم mp3quran احتياطاً
   function resolveHumanTafsirSurahUrl(surahNum) {
     if (tafsirHumanUrlCache.has(surahNum)) return Promise.resolve(tafsirHumanUrlCache.get(surahNum));
     if (tafsirHumanUrlInflight.has(surahNum)) return tafsirHumanUrlInflight.get(surahNum);
     const p = (async () => {
+      try {
+        const archiveUrl = await resolveArchiveAsmariSurahUrl(surahNum);
+        tafsirHumanUrlCache.set(surahNum, archiveUrl);
+        return archiveUrl;
+      } catch (archiveErr) {
+        // نكمل إلى mp3quran
+      }
       const bookId = await resolveHumanTafsirBookId();
       const json = await fetchJsonSmart(
         `${MP3QURAN_TAFSIR_API}?tafsir=${encodeURIComponent(bookId)}&sura=${surahNum}&language=ar`
@@ -1104,7 +1164,7 @@
   }
 
   // وزن كل آية داخل تسجيل السورة = حروف الآية (بوزن القراءة) + حروف تفسيرها المختصر.
-  // موضع الآية = نسبة مجموع أوزان الآيات السابقة إلى المجموع الكلي × مدة التسجيل (بلا أي خصم ثابت للمقدمة).
+  // موضع الآية = نسبة مجموع أوزان الآيات السابقة إلى المجموع الكلي × (مدة التسجيل − مقدمة ثابتة 6 ثوانٍ)، انظر computeSingleAyahAudioBounds.
   async function getTafsirAyahWeights(surahNum) {
     if (tafsirWeightsCache.has(surahNum)) return tafsirWeightsCache.get(surahNum);
     const ayahs = surahNum === currentSurahNum && Array.isArray(currentAyahs) ? currentAyahs.slice() : [];
@@ -1124,27 +1184,41 @@
       // بلا نص التفسير نعتمد على أطوال الآيات فقط (دقة أقل)
     }
 
-    const weights = ayahs.map((a) => {
-      const ayahLen = stripArabicMarksForLength(a.text).length;
-      const tafLen = tafsirLenByAyah.get(a.numberInSurah) || 0;
-      return Math.max(1, ayahLen * TAFSIR_AYAH_RECITE_WEIGHT + tafLen);
-    });
+    const reciteW = ayahs.map((a) => stripArabicMarksForLength(a.text).length * TAFSIR_AYAH_RECITE_WEIGHT);
+    const tafW = ayahs.map((a) => tafsirLenByAyah.get(a.numberInSurah) || 0);
+    const weights = ayahs.map((a, i) => Math.max(1, reciteW[i] + tafW[i]));
     const numbers = ayahs.map((a) => a.numberInSurah);
-    const out = { weights, numbers };
+    const out = { weights, numbers, reciteW, tafW };
     tafsirWeightsCache.set(surahNum, out);
     return out;
   }
 
-  function computeAyahWindow(weightsInfo, ayahNum, durationSec) {
+  // حدود تفسير آية واحدة داخل تسجيل السورة:
+  //  - مقدمة ثابتة 6 ثوانٍ فقط (TAFSIR_INTRO_SECONDS) ثم يُوزَّع باقي التسجيل على الآيات بنسبة أوزانها (لا خصم 12% من مدة السورة)
+  //  - البداية تتخطى جزء قراءة نص الآية داخل نافذتها، فيشتغل صوت المفسّر مباشرة
+  //  - النهاية = نهاية نافذة هذه الآية وحدها، فيتوقف التشغيل تلقائياً عندها ولا ينتقل للآية التالية
+  function computeSingleAyahAudioBounds(weightsInfo, ayahNum, durationSec) {
     const idx = weightsInfo.numbers.indexOf(ayahNum);
-    if (idx < 0) return null;
+    if (idx < 0 || !Number.isFinite(durationSec) || durationSec <= 0) return null;
+
+    const intro = Math.min(TAFSIR_INTRO_SECONDS, durationSec * 0.5);
+    const usable = Math.max(1, durationSec - intro);
     const total = weightsInfo.weights.reduce((a, b) => a + b, 0);
     let before = 0;
     for (let i = 0; i < idx; i++) before += weightsInfo.weights[i];
-    return {
-      start: (durationSec * before) / total,
-      end: (durationSec * (before + weightsInfo.weights[idx])) / total
-    };
+
+    const weight = weightsInfo.weights[idx];
+    const windowStart = intro + (usable * before) / total;
+    const windowEnd = Math.min(durationSec, intro + (usable * (before + weight)) / total);
+    const span = Math.max(0, windowEnd - windowStart);
+
+    // حصة قراءة الآية من نافذتها؛ إن غاب نص التفسير نقتصر على حصة معتدلة كي لا تضيع النافذة كلها في التخطي
+    const reciteW = weightsInfo.reciteW ? weightsInfo.reciteW[idx] : 0;
+    const hasTafsirText = weightsInfo.tafW ? weightsInfo.tafW[idx] > 0 : false;
+    const reciteShare = hasTafsirText ? Math.min(0.7, reciteW / weight) : 0.35;
+    const start = windowStart + span * reciteShare;
+
+    return { start, end: windowEnd, windowStart };
   }
 
   function updateAsmariBtnUI(isPlaying, labelText = TAFSIR_BTN_LABEL) {
@@ -1241,9 +1315,10 @@
     await waitTafsirAudioEvent('loadedmetadata', TAFSIR_START_TIMEOUT_MS);
     if (sessionId !== tafsirPlaybackSessionId) return;
 
-    const dur = tafsirAudio.duration;
+    const elementDur = tafsirAudio.duration;
+    const dur = tafsirKnownDuration.get(surahNum) || elementDur;
     if (!Number.isFinite(dur) || dur <= 0) throw new Error('مدة التسجيل غير معروفة');
-    const win = computeAyahWindow(prepared.weightsInfo, ayahNum, dur);
+    const win = computeSingleAyahAudioBounds(prepared.weightsInfo, ayahNum, dur);
     if (!win) throw new Error('الآية غير موجودة في السورة');
 
     const seeked = waitTafsirAudioEvent('seeked', TAFSIR_START_TIMEOUT_MS);
