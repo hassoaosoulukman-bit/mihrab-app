@@ -757,6 +757,59 @@
     }
   }
 
+  // ---------- تنزيل أصلي للصوت عبر CapacitorHttp ثم تشغيله كملف محلي مؤقت ----------
+  // عنصر <audio> في WebView أندرويد يفشل مع روابط islamweb (downloadmp3.php) لأنها تحويلات/حماية مرجع (Referer) ولا يرسل ترويسات متصفح عادي.
+  // الاتصال الأصلي يرسل User-Agent وReferer صحيحين ويتبع التحويلات، فنحصل على بايتات mp3 فعلية ونشغّلها من Blob محلي.
+  const nativeAudioBlobCache = new Map();
+  const NATIVE_AUDIO_UA =
+    'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36';
+
+  function looksLikeAudioBytes(bytes, minBytes) {
+    if (!bytes || bytes.length < minBytes) return false;
+    if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) return true; // ID3
+    if (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) return true; // إطار MPEG مباشر
+    if (bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53) return true; // OggS
+    if (bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) return true; // ftyp (m4a)
+    return false;
+  }
+
+  async function fetchAudioBlobUrlNative(url) {
+    if (!url || !/^https?:\/\//i.test(url)) return null;
+    if (nativeAudioBlobCache.has(url)) return nativeAudioBlobCache.get(url);
+    const http = getCapacitorHttpPlugin();
+    if (!http || typeof http.get !== 'function') return null;
+    try {
+      let referer = 'https://audio.islamweb.net/';
+      try {
+        referer = `${new URL(url).origin}/`;
+      } catch (e) {
+        // نبقي المرجع الافتراضي
+      }
+      const res = await http.get({
+        url,
+        responseType: 'blob',
+        headers: {
+          'User-Agent': NATIVE_AUDIO_UA,
+          Accept: 'audio/mpeg,audio/*;q=0.9,*/*;q=0.8',
+          Referer: referer
+        },
+        connectTimeout: 20000,
+        readTimeout: 90000
+      });
+      if (!res || typeof res.status !== 'number' || res.status < 200 || res.status >= 300) return null;
+      if (typeof res.data !== 'string' || res.data.length < 100) return null;
+      const bin = atob(res.data.replace(/^data:[^,]*,/, ''));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      if (!looksLikeAudioBytes(bytes, 20000)) return null;
+      const objUrl = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
+      nativeAudioBlobCache.set(url, objUrl);
+      return objUrl;
+    } catch (e) {
+      return null;
+    }
+  }
+
   async function warmSelectedAdhanCaches() {
     await localAudioReady;
     const urls = new Set();
@@ -815,6 +868,34 @@
         return true;
       } catch (e) {
         // تجربة الرابط التالي
+      }
+    }
+
+    // المرحلة الثانية: تنزيل أصلي (CapacitorHttp) لكل رابط بعيد ثم تشغيله من ملف مؤقت
+    const remoteUrls = [];
+    urls.forEach((u) => {
+      if (!u || !/^https?:\/\//i.test(u)) return;
+      if (!remoteUrls.includes(u)) remoteUrls.push(u);
+      if (/^https:\/\/audio\.islamweb\.net\//i.test(u)) {
+        const plain = u.replace(/^https:/i, 'http:');
+        if (!remoteUrls.includes(plain)) remoteUrls.push(plain);
+      }
+    });
+    if (remoteUrls.length > 0) {
+      App.showToast('جاري تحميل صوت الأذان...', 'info');
+      for (const url of remoteUrls) {
+        const blobUrl = await fetchAudioBlobUrlNative(url);
+        if (!blobUrl) continue;
+        // أوقف المستخدم التشغيل أثناء التنزيل: لا نشغّل بعدها
+        if (previewingPrayerKey === null) return true;
+        try {
+          adhanAudio.src = blobUrl;
+          adhanAudio.load();
+          await adhanAudio.play();
+          return true;
+        } catch (e) {
+          // الرابط التالي
+        }
       }
     }
     return false;
@@ -4276,7 +4357,23 @@
       if (useCache && !cached) cacheUrlInBackground(ADHAN_CACHE_NAME, url);
       return 'ok';
     } catch (e) {
-      return e && e.name === 'NotAllowedError' ? 'blocked' : 'failed';
+      if (e && e.name === 'NotAllowedError') return 'blocked';
+      // فشل عنصر الصوت مع الرابط البعيد: تنزيل أصلي ثم تشغيل من ملف مؤقت
+      if (useCache && /^https?:\/\//i.test(url)) {
+        try {
+          const blobUrl = await fetchAudioBlobUrlNative(url);
+          if (blobUrl) {
+            takbirAudio.src = blobUrl;
+            takbirAudio.load();
+            takbirAudio.currentTime = 0;
+            await playAudioWithTimeout(takbirAudio, 9000);
+            return 'ok';
+          }
+        } catch (e2) {
+          if (e2 && e2.name === 'NotAllowedError') return 'blocked';
+        }
+      }
+      return 'failed';
     }
   }
 

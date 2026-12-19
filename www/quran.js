@@ -912,7 +912,7 @@
   const TAFSIR_FETCH_FAIL_TEXT = 'تعذر جلب نص التفسير المختصر حالياً، تأكد من اتصال الإنترنت ثم أعد المحاولة.';
   const TAFSIR_BTN_LABEL = 'استماع لتفسير هذه الآية';
   const TAFSIR_TTS_MAX_CHARS = 170;
-  const TAFSIR_CHUNK_START_TIMEOUT_MS = 9000;
+  const TAFSIR_CHUNK_START_TIMEOUT_MS = 22000;
   const tafsirTextInflight = new Map();
 
   async function fetchMukhtasarTafsirTextUncached(surahNum, ayahNum) {
@@ -1019,10 +1019,66 @@
   let tafsirUsingSpeech = false;
   let tafsirChunkWatchdog = null;
   let tafsirFailHandledKey = '';
-  // عنصر صوت مستقل لتسخين المقطع التالي في كاش المتصفح فقط (لا يُسمع)
-  const tafsirWarmAudio = new Audio();
-  tafsirWarmAudio.preload = 'auto';
-  tafsirWarmAudio.muted = true;
+  // مقاطع النطق تُنزَّل عبر CapacitorHttp الأصلي (عنصر <audio> في WebView يُرفض من خدمات TTS) وتُشغَّل من Blob محلي
+  const tafsirTtsBlobCache = new Map();
+
+  function buildTafsirTtsSources(chunk) {
+    const q = encodeURIComponent(chunk);
+    return [
+      `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ar&q=${q}`,
+      `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=ar&q=${q}`,
+      `https://api.streamelements.com/kappa/v2/speech?voice=Zeina&text=${q}`
+    ];
+  }
+
+  function tafsirBytesLookLikeAudio(bytes) {
+    if (!bytes || bytes.length < 1500) return false;
+    if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) return true;
+    if (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) return true;
+    if (bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53) return true;
+    return false;
+  }
+
+  async function fetchTafsirTtsBlobUrl(chunk) {
+    if (tafsirTtsBlobCache.has(chunk)) return tafsirTtsBlobCache.get(chunk);
+    const http = getNativeHttpPluginForCatalog();
+    if (!http || typeof http.get !== 'function') return null;
+
+    const sources = buildTafsirTtsSources(chunk);
+    for (const url of sources) {
+      try {
+        const res = await http.get({
+          url,
+          responseType: 'blob',
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36',
+            Accept: 'audio/mpeg,audio/*;q=0.9,*/*;q=0.8',
+            Referer: 'https://translate.google.com/'
+          },
+          connectTimeout: 15000,
+          readTimeout: 30000
+        });
+        if (!res || typeof res.status !== 'number' || res.status < 200 || res.status >= 300) continue;
+        if (typeof res.data !== 'string' || res.data.length < 100) continue;
+        const bin = atob(res.data.replace(/^data:[^,]*,/, ''));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        if (!tafsirBytesLookLikeAudio(bytes)) continue;
+        const objUrl = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
+        if (tafsirTtsBlobCache.size >= 40) {
+          const oldest = tafsirTtsBlobCache.keys().next().value;
+          try { URL.revokeObjectURL(tafsirTtsBlobCache.get(oldest)); } catch (e) { /* تجاهل */ }
+          tafsirTtsBlobCache.delete(oldest);
+        }
+        tafsirTtsBlobCache.set(chunk, objUrl);
+        return objUrl;
+      } catch (e) {
+        // المصدر التالي
+      }
+    }
+    return null;
+  }
 
   function clearTafsirListenersAndTimers() {
     if (tafsirChunkWatchdog) {
@@ -1176,12 +1232,7 @@
     }
 
     tafsirChunkIndex = idx;
-    const url = buildTafsirTtsUrl(tafsirChunkQueue[idx]);
-    tafsirLoadedUrl = url;
-    tafsirAudio.muted = false;
-    try { tafsirAudio.volume = 1; } catch (e) { /* تجاهل */ }
-    tafsirAudio.src = url;
-    tafsirAudio.load();
+    const chunkText = tafsirChunkQueue[idx];
 
     clearTafsirListenersAndTimers();
     tafsirChunkWatchdog = setTimeout(() => {
@@ -1192,20 +1243,25 @@
       }
     }, TAFSIR_CHUNK_START_TIMEOUT_MS);
 
-    const playPromise = tafsirAudio.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => handleTafsirChunkFailure(sessionId, idx));
-    }
-
-    // تسخين المقطع التالي مسبقاً ليتصل بلا فجوة
-    const nextChunk = tafsirChunkQueue[idx + 1];
-    if (nextChunk) {
-      try {
-        tafsirWarmAudio.src = buildTafsirTtsUrl(nextChunk);
-      } catch (e) {
-        // تجاهل
+    (async () => {
+      // تنزيل أصلي أولاً؛ وإن تعذّر نجرّب الرابط المباشر في عنصر الصوت
+      const blobUrl = await fetchTafsirTtsBlobUrl(chunkText);
+      if (sessionId !== tafsirPlaybackSessionId || !tafsirChunkQueue || tafsirChunkIndex !== idx) return;
+      const url = blobUrl || buildTafsirTtsUrl(chunkText);
+      tafsirLoadedUrl = url;
+      tafsirAudio.muted = false;
+      try { tafsirAudio.volume = 1; } catch (e) { /* تجاهل */ }
+      tafsirAudio.src = url;
+      tafsirAudio.load();
+      const playPromise = tafsirAudio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => handleTafsirChunkFailure(sessionId, idx));
       }
-    }
+    })();
+
+    // تنزيل المقطع التالي مسبقاً في الخلفية ليتصل بلا فجوة
+    const nextChunk = tafsirChunkQueue[idx + 1];
+    if (nextChunk) fetchTafsirTtsBlobUrl(nextChunk).catch(() => {});
   }
 
   tafsirAudio.addEventListener('playing', () => {
@@ -1235,11 +1291,7 @@
       if (!text || text === TAFSIR_FETCH_FAIL_TEXT) return null;
       const chunks = splitTafsirIntoSpeechChunks(text);
       if (chunks.length > 0 && !hasArabicSpeechVoice() && tafsirAudio.paused && !tafsirUsingSpeech) {
-        try {
-          tafsirWarmAudio.src = buildTafsirTtsUrl(chunks[0]);
-        } catch (e) {
-          // تجاهل
-        }
+        fetchTafsirTtsBlobUrl(chunks[0]).catch(() => {});
       }
       return chunks;
     });
@@ -2455,9 +2507,28 @@
     const norm = App.normalizeArabic(trimmed);
     const matches = RECITERS_LIST.filter((r) => App.normalizeArabic(r.name).includes(norm));
 
+    // المكتبة العالمية (MP3Quran): تُجلب تلقائياً مرة واحدة عند أول كتابة، وتظهر نتائجها هنا فوراً بلا فتح أي لوحة
+    let globalMatches = [];
+    if (globalCatalog) {
+      const known = new Set(RECITERS_LIST.map((r) => r.id));
+      globalMatches = searchGlobalCatalogRows(globalCatalog, trimmed)
+        .filter((row) => !known.has(row.id))
+        .slice(0, 40);
+    } else if (Date.now() - globalCatalogAutoTryAt > 20000) {
+      globalCatalogAutoTryAt = Date.now();
+      fetchGlobalCatalog()
+        .then(() => {
+          const inp = document.getElementById('reciterSearchInput');
+          if (inp && inp.value.trim()) renderReciterSearchResults(inp.value);
+        })
+        .catch(() => {});
+    }
+
     box.classList.remove('hidden');
-    if (matches.length === 0) {
-      box.innerHTML = '<div class="reciter-result-item">لا يوجد قارئ مطابق — جرب اسماً آخر</div>';
+    if (matches.length === 0 && globalMatches.length === 0) {
+      box.innerHTML = globalCatalog
+        ? '<div class="reciter-result-item">لا يوجد قارئ مطابق — جرب كلمة واحدة من الاسم</div>'
+        : '<div class="reciter-result-item">جاري البحث في مكتبة MP3Quran (250+ قارئ)...</div>';
       return;
     }
 
@@ -2473,6 +2544,23 @@
         if (input) input.blur();
         box.classList.add('hidden');
         selectNewReciterAndPlayImmediately(r.id);
+      });
+      frag.appendChild(btn);
+    });
+
+    // قراء المكتبة العالمية غير الموجودين في القائمة: ضغطة واحدة تضيفهم لقائمتك الدائمة وتشغّلهم فوراً
+    globalMatches.forEach((row) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'reciter-result-item';
+      btn.textContent = `➕ ${row.reciterName}${row.moshafName ? ` (${row.moshafName})` : ''} — من المكتبة العالمية`;
+      btn.addEventListener('click', () => {
+        const input = document.getElementById('reciterSearchInput');
+        if (input) input.blur();
+        box.classList.add('hidden');
+        addGlobalReciterToPermanentList(row);
+        App.showToast(`تمت إضافة ${row.reciterName} إلى قائمتك الدائمة`, 'success');
+        selectNewReciterAndPlayImmediately(row.id);
       });
       frag.appendChild(btn);
     });
@@ -3070,6 +3158,7 @@
   let globalCatalog = null; // في الذاكرة فقط، لا يُحفظ على الجهاز
   let globalCatalogPromise = null;
   let globalCatalogFromCache = false;
+  let globalCatalogAutoTryAt = 0;
   let globalPanelStylesInjected = false;
 
   function injectGlobalReciterStyles() {
