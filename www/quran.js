@@ -902,17 +902,12 @@
     }
   }
 
-  // ==================== 1. التفسير المختصر + نطق عربي لتفسير الآية الواحدة فقط ====================
-  // لا نقفز أبداً داخل ملف سورة كاملة (تسجيل ساعتين يبدأ بصوت قارئ ثم تفسير ويحسب الموضع بالتقدير فيخطئ الآية).
-  // بدلاً من ذلك نأخذ نص «المختصر في تفسير القرآن الكريم» للآية المختارة وحدها وننطقه بالعربية مباشرة:
-  //   1) النطق المحلي speechSynthesis إن وُجد صوت عربي في الجهاز (فوري بلا أي شبكة)
-  //   2) وإلا مقاطع MP3 قصيرة (جملة أو جملتان) تُشغَّل بالتتابع في tafsirAudio
-  //   3) وإن تعذّر مقطع ننتقل لـ speechSynthesis لبقية النص
-  // لا يُسمع صوت أي قارئ قبل التفسير (تلاوة القارئ تُوقف أولاً)، ويتوقف كل شيء تلقائياً بعد آخر مقطع من هذه الآية فقط.
+  // ==================== 1. التفسير المختصر + صوت المفسّر البشري لتفسير الآية الواحدة فقط ====================
+  // لا يوجد أي نطق آلي هنا (لا نطق جهاز ولا خدمات TTS): الصوت الوحيد هو تسجيل المفسّر البشري.
+  // نأخذ تسجيل تفسير السورة كاملة (د. عبد الله الأسمري ثم السعدي من mp3quran) ونقفز لموضع الآية المختارة بنسبة أوزان الآيات،
+  // ونتوقف تلقائياً عند نهايتها. لا يُسمع صوت أي قارئ قبل التفسير (تلاوة القارئ تُوقف أولاً).
   const TAFSIR_FETCH_FAIL_TEXT = 'تعذر جلب نص التفسير المختصر حالياً، تأكد من اتصال الإنترنت ثم أعد المحاولة.';
   const TAFSIR_BTN_LABEL = 'استماع لتفسير هذه الآية';
-  const TAFSIR_TTS_MAX_CHARS = 170;
-  const TAFSIR_CHUNK_START_TIMEOUT_MS = 22000;
   const tafsirTextInflight = new Map();
 
   async function fetchMukhtasarTafsirTextUncached(surahNum, ayahNum) {
@@ -1004,6 +999,154 @@
       .trim();
   }
 
+  let tafsirPlaybackSessionId = 0;
+  let tafsirStarting = false;
+  let tafsirLoadedUrl = '';
+  let tafsirActive = false; // تشغيل تفسير آية بصوت بشري جارٍ الآن
+  let tafsirSegmentEnd = null; // ثانية نهاية الآية داخل تسجيل السورة (null = لا حد)
+
+  // مصدر الصوت: تسجيل المفسّر البشري لكامل السورة من mp3quran (واجهة v3 الرسمية: tafasir ثم tafsir)،
+  // نفضّل تسجيل د. عبد الله الأسمري ثم تفسير السعدي. لا يوجد أي نطق آلي (لا نطق جهاز ولا TTS) في أي حالة.
+  const MP3QURAN_TAFASIR_LIST_API = 'https://mp3quran.net/api/v3/tafasir?language=ar';
+  const MP3QURAN_TAFSIR_API = 'https://mp3quran.net/api/v3/tafsir';
+  const TAFSIR_BOOK_PREFERENCE = [/الأسمري|الاسمري/, /السعدي/];
+  // المفسّر يقرأ نص الآية أولاً ثم يشرحها؛ القراءة أبطأ من الشرح لكل حرف فنزيد وزن حروف الآية قليلاً
+  const TAFSIR_AYAH_RECITE_WEIGHT = 1.3;
+  const TAFSIR_START_TIMEOUT_MS = 30000;
+  const tafsirHumanUrlCache = new Map();
+  const tafsirHumanUrlInflight = new Map();
+  const tafsirWeightsCache = new Map();
+  let tafsirBookIdPromise = null;
+
+  // جلب JSON: اتصال أصلي (CapacitorHttp) أولاً ثم fetch العادي
+  async function fetchJsonSmart(url) {
+    const http = getNativeHttpPluginForCatalog();
+    if (http && typeof http.get === 'function') {
+      try {
+        const res = await http.get({
+          url,
+          headers: { Accept: 'application/json' },
+          connectTimeout: 20000,
+          readTimeout: 30000
+        });
+        if (res && typeof res.status === 'number' && res.status >= 200 && res.status < 300 && res.data) {
+          return typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+        }
+      } catch (e) {
+        // نجرّب fetch العادي
+      }
+    }
+    const r = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  }
+
+  // يجمع كل الكائنات المتداخلة (مع اسم المفتاح الأب) لأن شكل استجابة mp3quran قد يكون مصفوفة أو كائناً مفهرساً برقم السورة
+  function collectNestedObjects(node, out, parentKey, depth) {
+    if (!node || typeof node !== 'object' || depth > 5) return;
+    if (Array.isArray(node)) {
+      node.forEach((n) => collectNestedObjects(n, out, parentKey, depth + 1));
+      return;
+    }
+    out.push({ obj: node, key: parentKey });
+    Object.keys(node).forEach((k) => {
+      const v = node[k];
+      if (v && typeof v === 'object') collectNestedObjects(v, out, k, depth + 1);
+    });
+  }
+
+  function resolveHumanTafsirBookId() {
+    if (tafsirBookIdPromise) return tafsirBookIdPromise;
+    const p = (async () => {
+      const json = await fetchJsonSmart(MP3QURAN_TAFASIR_LIST_API);
+      const items = [];
+      collectNestedObjects(json, items, '', 0);
+      const books = items
+        .map((it) => it.obj)
+        .filter((o) => o && o.id !== undefined && o.id !== null && typeof o.name === 'string' && o.name.trim());
+      for (const re of TAFSIR_BOOK_PREFERENCE) {
+        const hit = books.find((b) => re.test(`${b.name} ${b.reciter || ''} ${b.reciter_name || ''}`));
+        if (hit) return String(hit.id);
+      }
+      throw new Error('لا يوجد تسجيل تفسير بشري مناسب في mp3quran');
+    })();
+    tafsirBookIdPromise = p;
+    p.catch(() => {
+      if (tafsirBookIdPromise === p) tafsirBookIdPromise = null;
+    });
+    return p;
+  }
+
+  // رابط mp3 لتسجيل تفسير السورة كاملة بصوت المفسّر
+  function resolveHumanTafsirSurahUrl(surahNum) {
+    if (tafsirHumanUrlCache.has(surahNum)) return Promise.resolve(tafsirHumanUrlCache.get(surahNum));
+    if (tafsirHumanUrlInflight.has(surahNum)) return tafsirHumanUrlInflight.get(surahNum);
+    const p = (async () => {
+      const bookId = await resolveHumanTafsirBookId();
+      const json = await fetchJsonSmart(
+        `${MP3QURAN_TAFSIR_API}?tafsir=${encodeURIComponent(bookId)}&sura=${surahNum}&language=ar`
+      );
+      const items = [];
+      collectNestedObjects(json, items, '', 0);
+      const withUrl = items.filter((it) => it.obj && typeof it.obj.url === 'string' && /\.mp3(\?|$)/i.test(it.obj.url));
+      const exact =
+        withUrl.find((it) => Number(it.obj.sura_id ?? it.obj.sura ?? it.obj.soura_id ?? it.key) === surahNum) ||
+        (withUrl.length === 1 ? withUrl[0] : null);
+      if (!exact) throw new Error('لا يوجد ملف تفسير لهذه السورة');
+      const url = exact.obj.url.trim().replace(/^http:\/\//i, 'https://');
+      tafsirHumanUrlCache.set(surahNum, url);
+      return url;
+    })();
+    tafsirHumanUrlInflight.set(surahNum, p);
+    const done = () => tafsirHumanUrlInflight.delete(surahNum);
+    p.then(done, done);
+    return p;
+  }
+
+  // وزن كل آية داخل تسجيل السورة = حروف الآية (بوزن القراءة) + حروف تفسيرها المختصر.
+  // موضع الآية = نسبة مجموع أوزان الآيات السابقة إلى المجموع الكلي × مدة التسجيل (بلا أي خصم ثابت للمقدمة).
+  async function getTafsirAyahWeights(surahNum) {
+    if (tafsirWeightsCache.has(surahNum)) return tafsirWeightsCache.get(surahNum);
+    const ayahs = surahNum === currentSurahNum && Array.isArray(currentAyahs) ? currentAyahs.slice() : [];
+    if (ayahs.length === 0) throw new Error('آيات السورة غير جاهزة');
+
+    const tafsirLenByAyah = new Map();
+    try {
+      const json = await fetchJsonSmart(
+        `https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/ar-tafsir-al-mukhtasar/${surahNum}.json`
+      );
+      if (Array.isArray(json?.ayahs)) {
+        json.ayahs.forEach((it) => {
+          tafsirLenByAyah.set(Number(it.ayah), stripArabicMarksForLength(stripHtmlTags(it.text)).length);
+        });
+      }
+    } catch (e) {
+      // بلا نص التفسير نعتمد على أطوال الآيات فقط (دقة أقل)
+    }
+
+    const weights = ayahs.map((a) => {
+      const ayahLen = stripArabicMarksForLength(a.text).length;
+      const tafLen = tafsirLenByAyah.get(a.numberInSurah) || 0;
+      return Math.max(1, ayahLen * TAFSIR_AYAH_RECITE_WEIGHT + tafLen);
+    });
+    const numbers = ayahs.map((a) => a.numberInSurah);
+    const out = { weights, numbers };
+    tafsirWeightsCache.set(surahNum, out);
+    return out;
+  }
+
+  function computeAyahWindow(weightsInfo, ayahNum, durationSec) {
+    const idx = weightsInfo.numbers.indexOf(ayahNum);
+    if (idx < 0) return null;
+    const total = weightsInfo.weights.reduce((a, b) => a + b, 0);
+    let before = 0;
+    for (let i = 0; i < idx; i++) before += weightsInfo.weights[i];
+    return {
+      start: (durationSec * before) / total,
+      end: (durationSec * (before + weightsInfo.weights[idx])) / total
+    };
+  }
+
   function updateAsmariBtnUI(isPlaying, labelText = TAFSIR_BTN_LABEL) {
     const icon = document.getElementById('asmariBtnIcon');
     const txt = document.getElementById('asmariBtnText');
@@ -1011,303 +1154,119 @@
     if (txt) txt.textContent = labelText;
   }
 
-  let tafsirPlaybackSessionId = 0;
-  let tafsirStarting = false;
-  let tafsirLoadedUrl = '';
-  let tafsirChunkQueue = null; // مقاطع نص الآية الجاري نطقها (null = لا تشغيل)
-  let tafsirChunkIndex = 0;
-  let tafsirUsingSpeech = false;
-  let tafsirChunkWatchdog = null;
-  let tafsirFailHandledKey = '';
-  // مقاطع النطق تُنزَّل عبر CapacitorHttp الأصلي (عنصر <audio> في WebView يُرفض من خدمات TTS) وتُشغَّل من Blob محلي
-  const tafsirTtsBlobCache = new Map();
-
-  function buildTafsirTtsSources(chunk) {
-    const q = encodeURIComponent(chunk);
-    return [
-      `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ar&q=${q}`,
-      `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=ar&q=${q}`,
-      `https://api.streamelements.com/kappa/v2/speech?voice=Zeina&text=${q}`
-    ];
-  }
-
-  function tafsirBytesLookLikeAudio(bytes) {
-    if (!bytes || bytes.length < 1500) return false;
-    if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) return true;
-    if (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) return true;
-    if (bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53) return true;
-    return false;
-  }
-
-  async function fetchTafsirTtsBlobUrl(chunk) {
-    if (tafsirTtsBlobCache.has(chunk)) return tafsirTtsBlobCache.get(chunk);
-    const http = getNativeHttpPluginForCatalog();
-    if (!http || typeof http.get !== 'function') return null;
-
-    const sources = buildTafsirTtsSources(chunk);
-    for (const url of sources) {
-      try {
-        const res = await http.get({
-          url,
-          responseType: 'blob',
-          headers: {
-            'User-Agent':
-              'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36',
-            Accept: 'audio/mpeg,audio/*;q=0.9,*/*;q=0.8',
-            Referer: 'https://translate.google.com/'
-          },
-          connectTimeout: 15000,
-          readTimeout: 30000
-        });
-        if (!res || typeof res.status !== 'number' || res.status < 200 || res.status >= 300) continue;
-        if (typeof res.data !== 'string' || res.data.length < 100) continue;
-        const bin = atob(res.data.replace(/^data:[^,]*,/, ''));
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        if (!tafsirBytesLookLikeAudio(bytes)) continue;
-        const objUrl = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
-        if (tafsirTtsBlobCache.size >= 40) {
-          const oldest = tafsirTtsBlobCache.keys().next().value;
-          try { URL.revokeObjectURL(tafsirTtsBlobCache.get(oldest)); } catch (e) { /* تجاهل */ }
-          tafsirTtsBlobCache.delete(oldest);
-        }
-        tafsirTtsBlobCache.set(chunk, objUrl);
-        return objUrl;
-      } catch (e) {
-        // المصدر التالي
-      }
-    }
-    return null;
-  }
-
-  function clearTafsirListenersAndTimers() {
-    if (tafsirChunkWatchdog) {
-      clearTimeout(tafsirChunkWatchdog);
-      tafsirChunkWatchdog = null;
-    }
-  }
-
-  function isSpeechSynthesisAvailable() {
-    return (
-      'speechSynthesis' in window &&
-      !!window.speechSynthesis &&
-      typeof window.SpeechSynthesisUtterance === 'function'
-    );
-  }
-
-  function hasArabicSpeechVoice() {
-    if (!isSpeechSynthesisAvailable()) return false;
-    try {
-      const voices = window.speechSynthesis.getVoices() || [];
-      return voices.some((v) => /^ar/i.test(String((v && v.lang) || '').replace('_', '-')));
-    } catch (e) {
-      return false;
-    }
-  }
-
   function stopTafsirAudio() {
+    const wasStarting = tafsirStarting;
     tafsirPlaybackSessionId++;
     tafsirStarting = false;
-    tafsirChunkQueue = null;
-    tafsirChunkIndex = 0;
-    tafsirUsingSpeech = false;
-    clearTafsirListenersAndTimers();
+    tafsirActive = false;
+    tafsirSegmentEnd = null;
 
     if (!tafsirAudio.paused) {
       tafsirAudio.pause();
     }
     tafsirAudio.muted = false;
-
-    if ('speechSynthesis' in window) {
+    if (wasStarting && tafsirLoadedUrl) {
+      // إلغاء تحميل تسجيل السورة الطويل إن أوقف المستخدم أثناء التجهيز
       try {
-        window.speechSynthesis.cancel();
+        tafsirAudio.removeAttribute('src');
+        tafsirAudio.load();
       } catch (e) {
         // تجاهل
       }
+      tafsirLoadedUrl = '';
     }
     updateAsmariBtnUI(false);
   }
 
-  // تقسيم نص التفسير إلى مقاطع قصيرة (≤ 170 حرفاً) عند علامات الوقف، فلا يُقطع الكلام في منتصف جملة إلا عند الضرورة
-  function splitTafsirIntoSpeechChunks(text, maxLen = TAFSIR_TTS_MAX_CHARS) {
-    const clean = String(text || '')
-      .replace(/[\[\]{}<>«»]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    if (!clean) return [];
-
-    const parts = clean.match(/[^.!؟?؛:،,]+[.!؟?؛:،,]*/g) || [clean];
-    const chunks = [];
-    let cur = '';
-    const pushCur = () => {
-      if (cur.trim()) chunks.push(cur.trim());
-      cur = '';
-    };
-
-    parts.forEach((part) => {
-      let piece = part.trim();
-      if (!piece) return;
-      while (piece.length > maxLen) {
-        let cut = piece.lastIndexOf(' ', maxLen);
-        if (cut < maxLen * 0.5) cut = maxLen;
-        const head = piece.slice(0, cut).trim();
-        piece = piece.slice(cut).trim();
-        if (cur && `${cur} ${head}`.length > maxLen) pushCur();
-        cur = cur ? `${cur} ${head}` : head;
-        pushCur();
-      }
-      if (!piece) return;
-      if (cur && `${cur} ${piece}`.length > maxLen) pushCur();
-      cur = cur ? `${cur} ${piece}` : piece;
-    });
-    pushCur();
-    return chunks;
-  }
-
-  function buildTafsirTtsUrl(chunk) {
-    return `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ar&q=${encodeURIComponent(chunk)}`;
-  }
-
-  // نطق المقاطع المتبقية بصوت الجهاز؛ ينتهي تلقائياً بعد آخر مقطع من الآية المختارة فقط
-  function speakTafsirChunksWithSpeech(sessionId, chunks, startIdx) {
-    tafsirUsingSpeech = true;
-    const synth = window.speechSynthesis;
-    synth.cancel();
-    const rest = chunks.slice(startIdx);
-    if (rest.length === 0) {
-      stopTafsirAudio();
-      return;
-    }
-    rest.forEach((chunk, i) => {
-      const utter = new SpeechSynthesisUtterance(chunk);
-      utter.lang = 'ar-SA';
-      utter.rate = 0.94;
-      utter.onend = () => {
-        if (sessionId !== tafsirPlaybackSessionId) return;
-        if (i === rest.length - 1) stopTafsirAudio();
+  // انتظار حدث على عنصر الصوت مع مهلة؛ يرفض عند حدث الخطأ أو انتهاء المهلة
+  function waitTafsirAudioEvent(okEvent, timeoutMs) {
+    return new Promise((resolve, reject) => {
+      let timer = null;
+      const cleanup = () => {
+        if (timer) clearTimeout(timer);
+        tafsirAudio.removeEventListener(okEvent, onOk);
+        tafsirAudio.removeEventListener('error', onErr);
       };
-      utter.onerror = (ev) => {
-        if (sessionId !== tafsirPlaybackSessionId) return;
-        const reason = ev && ev.error;
-        if (reason === 'canceled' || reason === 'interrupted') return;
-        stopTafsirAudio();
-        App.showToast('تعذر تشغيل صوت التفسير حالياً', 'warn');
+      const onOk = () => {
+        cleanup();
+        resolve();
       };
-      synth.speak(utter);
+      const onErr = () => {
+        cleanup();
+        reject(new Error('audio error'));
+      };
+      timer = setTimeout(() => {
+        cleanup();
+        reject(new Error('timeout'));
+      }, timeoutMs);
+      tafsirAudio.addEventListener(okEvent, onOk);
+      tafsirAudio.addEventListener('error', onErr);
     });
   }
 
-  // فشل مقطع صوتي (شبكة/خدمة): نكمل بقية النص بصوت الجهاز إن أمكن وإلا نتوقف برسالة واضحة
-  function handleTafsirChunkFailure(sessionId, idx) {
-    if (sessionId !== tafsirPlaybackSessionId || !tafsirChunkQueue || tafsirUsingSpeech) return;
-    const failKey = `${sessionId}:${idx}`;
-    if (tafsirFailHandledKey === failKey) return;
-    tafsirFailHandledKey = failKey;
-    clearTafsirListenersAndTimers();
-    try {
-      if (!tafsirAudio.paused) tafsirAudio.pause();
-    } catch (e) {
-      // تجاهل
-    }
-
-    if (isSpeechSynthesisAvailable()) {
-      try {
-        speakTafsirChunksWithSpeech(sessionId, tafsirChunkQueue, idx);
-        updateAsmariBtnUI(true, '⏹ إيقاف تفسير الآية');
-        return;
-      } catch (e) {
-        // نكمل للإيقاف مع الرسالة
-      }
-    }
-    stopTafsirAudio();
-    App.showToast('تعذر تشغيل صوت التفسير حالياً', 'warn');
-  }
-
-  function playTafsirChunkAt(sessionId, idx) {
-    if (sessionId !== tafsirPlaybackSessionId || !tafsirChunkQueue) return;
-    if (idx >= tafsirChunkQueue.length) {
-      // انتهت الآية المختارة: نتوقف ولا ننتقل لأي آية أخرى
+  // نهاية الآية: نتوقف عند ثانية النهاية المحسوبة ولا ننتقل لأي آية أخرى
+  tafsirAudio.addEventListener('timeupdate', () => {
+    if (tafsirActive && tafsirSegmentEnd !== null && tafsirAudio.currentTime >= tafsirSegmentEnd) {
       stopTafsirAudio();
-      return;
-    }
-
-    tafsirChunkIndex = idx;
-    const chunkText = tafsirChunkQueue[idx];
-
-    clearTafsirListenersAndTimers();
-    tafsirChunkWatchdog = setTimeout(() => {
-      tafsirChunkWatchdog = null;
-      if (sessionId !== tafsirPlaybackSessionId) return;
-      if (tafsirAudio.paused || tafsirAudio.currentTime < 0.2) {
-        handleTafsirChunkFailure(sessionId, idx);
-      }
-    }, TAFSIR_CHUNK_START_TIMEOUT_MS);
-
-    (async () => {
-      // تنزيل أصلي أولاً؛ وإن تعذّر نجرّب الرابط المباشر في عنصر الصوت
-      const blobUrl = await fetchTafsirTtsBlobUrl(chunkText);
-      if (sessionId !== tafsirPlaybackSessionId || !tafsirChunkQueue || tafsirChunkIndex !== idx) return;
-      const url = blobUrl || buildTafsirTtsUrl(chunkText);
-      tafsirLoadedUrl = url;
-      tafsirAudio.muted = false;
-      try { tafsirAudio.volume = 1; } catch (e) { /* تجاهل */ }
-      tafsirAudio.src = url;
-      tafsirAudio.load();
-      const playPromise = tafsirAudio.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => handleTafsirChunkFailure(sessionId, idx));
-      }
-    })();
-
-    // تنزيل المقطع التالي مسبقاً في الخلفية ليتصل بلا فجوة
-    const nextChunk = tafsirChunkQueue[idx + 1];
-    if (nextChunk) fetchTafsirTtsBlobUrl(nextChunk).catch(() => {});
-  }
-
-  tafsirAudio.addEventListener('playing', () => {
-    // بدأ المقطع فعلاً: نلغي مؤقت الفشل
-    if (tafsirChunkWatchdog) {
-      clearTimeout(tafsirChunkWatchdog);
-      tafsirChunkWatchdog = null;
     }
   });
   tafsirAudio.onended = () => {
-    if (tafsirChunkQueue && !tafsirUsingSpeech) {
-      playTafsirChunkAt(tafsirPlaybackSessionId, tafsirChunkIndex + 1);
-      return;
-    }
     stopTafsirAudio();
   };
   tafsirAudio.onerror = () => {
-    if (tafsirChunkQueue && !tafsirUsingSpeech) {
-      handleTafsirChunkFailure(tafsirPlaybackSessionId, tafsirChunkIndex);
+    if (tafsirActive) {
+      stopTafsirAudio();
+      App.showToast('تعذر تشغيل صوت التفسير حالياً', 'warn');
     }
   };
 
-  // تجهيز مسبق (يُستدعى عند الضغط المطول وعند فتح البطاقة): جلب نص تفسير هذه الآية وتسخين أول مقطع صوتي
-  // فيبدأ النطق فور اكتمال الضغط بلا انتظار
+  // تجهيز مسبق (يُستدعى عند الضغط المطول وعند فتح البطاقة): نص تفسير الآية + رابط تسجيل السورة + أوزان الآيات
+  // يُرجع null إن تعذّر مصدر صوتي بشري (ولا يوجد أي بديل آلي)
   function ensureTafsirPrepared(surahNum, ayahNum) {
-    return fetchMukhtasarTafsirText(surahNum, ayahNum).then((text) => {
-      if (!text || text === TAFSIR_FETCH_FAIL_TEXT) return null;
-      const chunks = splitTafsirIntoSpeechChunks(text);
-      if (chunks.length > 0 && !hasArabicSpeechVoice() && tafsirAudio.paused && !tafsirUsingSpeech) {
-        fetchTafsirTtsBlobUrl(chunks[0]).catch(() => {});
-      }
-      return chunks;
-    });
+    return Promise.all([
+      resolveHumanTafsirSurahUrl(surahNum),
+      getTafsirAyahWeights(surahNum),
+      fetchMukhtasarTafsirText(surahNum, ayahNum).catch(() => '')
+    ])
+      .then(([url, weightsInfo]) => ({ url, weightsInfo }))
+      .catch(() => null);
+  }
+
+  async function playHumanTafsirForAyah(sessionId, surahNum, ayahNum, prepared) {
+    tafsirAudio.muted = false;
+    try { tafsirAudio.volume = 1; } catch (e) { /* تجاهل */ }
+    tafsirLoadedUrl = prepared.url;
+    tafsirAudio.src = prepared.url;
+    tafsirAudio.load();
+    await waitTafsirAudioEvent('loadedmetadata', TAFSIR_START_TIMEOUT_MS);
+    if (sessionId !== tafsirPlaybackSessionId) return;
+
+    const dur = tafsirAudio.duration;
+    if (!Number.isFinite(dur) || dur <= 0) throw new Error('مدة التسجيل غير معروفة');
+    const win = computeAyahWindow(prepared.weightsInfo, ayahNum, dur);
+    if (!win) throw new Error('الآية غير موجودة في السورة');
+
+    const seeked = waitTafsirAudioEvent('seeked', TAFSIR_START_TIMEOUT_MS);
+    tafsirAudio.currentTime = win.start;
+    await seeked;
+    if (sessionId !== tafsirPlaybackSessionId) return;
+    // الخادم الذي لا يدعم القفز (Range) يعيدنا لبداية السورة: لا نشغّل تفسير آية خاطئة
+    if (Math.abs(tafsirAudio.currentTime - win.start) > 8) throw new Error('القفز داخل التسجيل غير مدعوم');
+
+    tafsirSegmentEnd = win.end;
+    tafsirActive = true;
+    await tafsirAudio.play();
+    if (sessionId !== tafsirPlaybackSessionId) return;
+    tafsirStarting = false;
+    updateAsmariBtnUI(true, '⏹ إيقاف تفسير الآية');
   }
 
   // forceStart === true (الضغط المطول): يبدأ التفسير دائماً ولا يعمل كزر تبديل/إيقاف أبداً
   // (زر "استماع" يمرّر حدث النقر لا true، فيبقى سلوكه تبديلاً كالسابق)
   async function toggleAsmariTafsirAudio(forceStart) {
     const mustStart = forceStart === true;
-    const speechActive =
-      'speechSynthesis' in window && window.speechSynthesis && window.speechSynthesis.speaking;
 
-    if (
-      !mustStart &&
-      (tafsirStarting || speechActive || !tafsirAudio.paused || tafsirChunkQueue !== null)
-    ) {
+    if (!mustStart && (tafsirStarting || tafsirActive || !tafsirAudio.paused)) {
       stopTafsirAudio();
       return;
     }
@@ -1320,46 +1279,23 @@
     const targetAyah = activeTafsirAyahNum;
 
     tafsirStarting = true;
-    tafsirChunkQueue = null;
-    tafsirUsingSpeech = false;
-    clearTafsirListenersAndTimers();
+    tafsirActive = false;
+    tafsirSegmentEnd = null;
     if (!tafsirAudio.paused) tafsirAudio.pause();
-    if ('speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch (e) {
-        // تجاهل
-      }
-    }
     updateAsmariBtnUI(true, 'جاري تجهيز تفسير الآية...');
 
     try {
-      const text = await fetchMukhtasarTafsirText(targetSurah, targetAyah);
+      const prepared = await ensureTafsirPrepared(targetSurah, targetAyah);
       if (sessionId !== tafsirPlaybackSessionId) return;
-
-      const chunks = text && text !== TAFSIR_FETCH_FAIL_TEXT ? splitTafsirIntoSpeechChunks(text) : [];
-      if (chunks.length === 0) {
+      if (!prepared) {
         tafsirStarting = false;
         updateAsmariBtnUI(false);
-        App.showToast('تعذر جلب نص تفسير الآية، تأكد من الإنترنت ثم أعد المحاولة', 'warn');
+        App.showToast('لا يتوفر تسجيل صوتي بشري لتفسير هذه الآية حالياً، تأكد من الإنترنت ثم أعد المحاولة', 'warn');
         return;
       }
-
-      tafsirChunkQueue = chunks;
-      tafsirChunkIndex = 0;
-      tafsirFailHandledKey = '';
-
-      if (hasArabicSpeechVoice()) {
-        // صوت عربي محلي متاح: نطق فوري بلا شبكة
-        speakTafsirChunksWithSpeech(sessionId, chunks, 0);
-      } else {
-        playTafsirChunkAt(sessionId, 0);
-      }
-      tafsirStarting = false;
-      updateAsmariBtnUI(true, '⏹ إيقاف تفسير الآية');
+      await playHumanTafsirForAyah(sessionId, targetSurah, targetAyah, prepared);
     } catch (err) {
       if (sessionId !== tafsirPlaybackSessionId) return;
-      tafsirStarting = false;
       stopTafsirAudio();
       App.showToast('تعذر تشغيل صوت التفسير حالياً', 'warn');
     }

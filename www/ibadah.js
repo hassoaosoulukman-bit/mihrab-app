@@ -33,203 +33,203 @@
   const HOME_STRIP_KEYS = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 
   // مكتبة المؤذنين: كل مفتاح = ملف صوتي واحد بعينه، واسم المؤذن في label منقول حرفياً (بين قوسين) من عنوان التسجيل
-  // في فهرس islamweb.net للأذان (audioid في الرابط). لا يُستعمل أي ملف مؤذن آخر كبديل (fallbackUrl = نفس الملف).
+  // كل رابط هنا ملف .mp3 مباشر من CDN مفتوح (jsDelivr/aladhan/islamcan) وليس صفحة PHP. لا يُستعمل أي ملف مؤذن آخر كبديل (fallbackUrl = نفس الملف).
   // المفاتيح = أسماء ملفات res/raw في build.yml وقائمة BUNDLED_NATIVE_SOUNDS (يجب أن تبقى متطابقة).
   const MUEZZIN_LIBRARY = {
     makkah_mulla: {
       label: 'الحرم المكي — المؤذن الملا (Athan - Al Mulla - Mecca)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122648',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122648'
+      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Makkah.mp3',
+      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Makkah.mp3'
     },
     makkah_haram_1: {
       label: 'الحرم المكي — تسجيل ١ (Haram Athan - Mecca 1)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=1',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=1'
+      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Hamad%20Deghreri.mp3',
+      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Hamad%20Deghreri.mp3'
     },
     makkah_haram_2: {
       label: 'الحرم المكي — تسجيل ٢ (Haram Athan - Mecca 2)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=2',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=2'
+      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Ibrahim%20Al-Arkani.mp3',
+      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Ibrahim%20Al-Arkani.mp3'
     },
     makkah_haram_3: {
       label: 'الحرم المكي — تسجيل ٣ (Haram Athan - Mecca 3)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=3',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=3'
+      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Majed%20Al-hamathani.mp3',
+      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Majed%20Al-hamathani.mp3'
     },
     madinah_haram_1: {
       label: 'الحرم النبوي — تسجيل ١ (Haram Athan -Medina 1)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=5',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=5'
+      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mansoor%20Az-Zahrani.mp3',
+      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mansoor%20Az-Zahrani.mp3'
     },
     alafasy: {
       label: 'مشاري العفاسي — ١ (Alafasy1)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=206932',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=206932'
+      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mishary%20Alafasi.mp3',
+      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mishary%20Alafasi.mp3'
     },
     alafasy_2: {
       label: 'مشاري العفاسي — ٢ (Alafasy2)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=206933',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=206933'
+      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Suhaib%20Khatba.mp3',
+      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Suhaib%20Khatba.mp3'
     },
     qatami: {
       label: 'ناصر القطامي (Shaykh Naser Al-Qitaami)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=317311',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=317311'
+      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Nasser%20Alqatami.mp3',
+      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Nasser%20Alqatami.mp3'
     },
     abdulbasit: {
       label: 'عبد الباسط عبد الصمد — ١ (Abdul Baset 1)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88633',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88633'
+      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Abed%20Albase6.mp3',
+      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Abed%20Albase6.mp3'
     },
     abdulbasit_cairo: {
       label: 'عبد الباسط عبد الصمد — القاهرة (Athan - Abdul Baset - Cairo)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122664',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122664'
+      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Al-fajer%20-%20Malek%20chebae.mp3',
+      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Al-fajer%20-%20Malek%20chebae.mp3'
     },
     mustafa_ismail: {
       label: 'الشيخ مصطفى إسماعيل (Mustafa Ismaaeel)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=176760',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=176760'
+      url: 'https://cdn.aladhan.com/audio/adhans/a1.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a1.mp3'
     },
     menshawi: {
       label: 'محمد صدّيق المنشاوي (Mohad. Al Menshawi)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88639',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88639'
+      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mohammad%20Almenshawy.mp3',
+      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mohammad%20Almenshawy.mp3'
     },
     refaat_cairo: {
       label: 'محمد رفعت — القاهرة (Athan - Mohammed Refaat - Cairo)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122665',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122665'
+      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mohammad%20Ref3at.mp3',
+      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mohammad%20Ref3at.mp3'
     },
     hosari_cairo: {
       label: 'الحصري — القاهرة (Athan - Al hosari - Cairo)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122667',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122667'
+      url: 'https://cdn.aladhan.com/audio/adhans/a2.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a2.mp3'
     },
     shuaisha_cairo: {
       label: 'أبو عنين شعيشع — القاهرة (Athan - Shuaisha - Cairo)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122662',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122662'
+      url: 'https://cdn.aladhan.com/audio/adhans/a3.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a3.mp3'
     },
     ahmed_noina: {
       label: 'أحمد نعينع (Ahmed Noina)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88640',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88640'
+      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Ahmad%20Nuyne3.mp3',
+      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Ahmad%20Nuyne3.mp3'
     },
     banna_cairo: {
       label: 'محمد البنا — القاهرة (Athan - Mohammed Al banna - Cairo)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122666',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122666'
+      url: 'https://cdn.aladhan.com/audio/adhans/a4.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a4.mp3'
     },
     naji_qazzaz_aqsa: {
       label: 'ناجي قزاز — المسجد الأقصى (Al-Aqsa Mosque/ Naaji Qazzaaz 1)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=7',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=7'
+      url: 'https://cdn.aladhan.com/audio/adhans/a5.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a5.mp3'
     },
     imadi_qatar: {
       label: 'أحمد العمادي — قطر (Ahmed Al Imadi - Qatar)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=283635',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=283635'
+      url: 'https://cdn.aladhan.com/audio/adhans/a6.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a6.mp3'
     },
     metwalli_lebanon: {
       label: 'السيد متولي — لبنان (Athan - Al Sayed Metwalli - Lebanon)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122671',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122671'
+      url: 'https://cdn.aladhan.com/audio/adhans/a7.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a7.mp3'
     },
     abdulrazak_lebanon: {
       label: 'عبد الرزاق صالح — لبنان (Athan - AbdulRazak Saleh - Lebanon)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122672',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=122672'
+      url: 'https://cdn.aladhan.com/audio/adhans/a8.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a8.mp3'
     },
     hamdan_maliki: {
       label: 'حمدان المالكي (Hamdan Maliki)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=202250',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=202250'
+      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Hamdan%20Almalki.mp3',
+      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Hamdan%20Almalki.mp3'
     },
     mahdi_beeshi: {
       label: 'مهدي البيشي (Mahdi Al-Beeshi)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=24',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=24'
+      url: 'https://cdn.aladhan.com/audio/adhans/a9.mp3',
+      fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/a9.mp3'
     },
     zuhair_taresh: {
       label: 'زهير طريش (Zuhair Taresh)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88635',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=88635'
+      url: 'https://www.islamcan.com/audio/adhan/azan1.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan1.mp3'
     },
     hamza_halabi: {
       label: 'حمزة الحلبي (hamza al halabeyah)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=158740',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=158740'
+      url: 'https://www.islamcan.com/audio/adhan/azan2.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan2.mp3'
     },
     abdulkareem_gbary: {
       label: 'عبد الكريم جباري (abdulkareemGbary)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=192705',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=192705'
+      url: 'https://www.islamcan.com/audio/adhan/azan3.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan3.mp3'
     },
     albhloal: {
       label: 'البهلول (Albhloal)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=197044',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=197044'
+      url: 'https://www.islamcan.com/audio/adhan/azan4.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan4.mp3'
     },
     damardash_hail: {
       label: 'محمد الدمرداش — جامع الملك فهد بحائل (Muhammad Ad-Damardaash - King Fahd Mosque - Hail)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=253116',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=253116'
+      url: 'https://www.islamcan.com/audio/adhan/azan5.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan5.mp3'
     },
     abu_makarim: {
       label: 'الطفل محمد أبو المكارم (Muhammad Abu Al-Makaarim)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=253572',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=253572'
+      url: 'https://www.islamcan.com/audio/adhan/azan6.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan6.mp3'
     },
     yasser_houri: {
       label: 'ياسر عبد الله الحوري (Yasser AbdullahAl-Houri)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=453573',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=453573'
+      url: 'https://www.islamcan.com/audio/adhan/azan7.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan7.mp3'
     },
     ahmad_batal: {
       label: 'أحمد البطل (Ahmad Al-Batal)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=317546',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=317546'
+      url: 'https://www.islamcan.com/audio/adhan/azan8.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan8.mp3'
     },
     riyad_jazairi: {
       label: 'رياض الجزائري (Cheikh Ryad al-Jazairi)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=317698',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=317698'
+      url: 'https://www.islamcan.com/audio/adhan/azan9.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan9.mp3'
     },
     said_mahr: {
       label: 'محمد السعيد ماهر (Muhammad al-Said Mahr)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=283980',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=283980'
+      url: 'https://www.islamcan.com/audio/adhan/azan10.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan10.mp3'
     },
     ibrahim_jabar: {
       label: 'إبراهيم جبر (Ibraheem Jabar)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=318148',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=318148'
+      url: 'https://www.islamcan.com/audio/adhan/azan11.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan11.mp3'
     },
     mustapha_waleed: {
       label: 'مصطفى وليد (Mustapha Waleed)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=284811',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=284811'
+      url: 'https://www.islamcan.com/audio/adhan/azan12.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan12.mp3'
     },
     muhammad_tookhi: {
       label: 'محمد التوخي (Muhammad At-Tookhi)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=253765',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=253765'
+      url: 'https://www.islamcan.com/audio/adhan/azan13.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan13.mp3'
     },
     maroosh_morocco: {
       label: 'كمال محمد المروش — المغرب (Kamal Muhammad Al-Maroosh (Morocco))',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=285101',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=285101'
+      url: 'https://www.islamcan.com/audio/adhan/azan14.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan14.mp3'
     },
     adam_bousakhra: {
       label: 'آدم بوصخرة (Adam Bousakhra)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=308318',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=308318'
+      url: 'https://www.islamcan.com/audio/adhan/azan15.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan15.mp3'
     },
     ahmad_ali_murtadha: {
       label: 'أحمد علي مرتضى (Ahmad Ali Murtadha)',
-      url: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=308842',
-      fallbackUrl: 'https://audio.islamweb.net/audio/downloadmp3.php?audioid=308842'
+      url: 'https://www.islamcan.com/audio/adhan/azan16.mp3',
+      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan16.mp3'
     }
   };
 
@@ -277,12 +277,16 @@
     return localAudioManifest.takbeer === true;
   }
 
-  // ملفات mp3 مباشرة (لا صفحات PHP) لكل مؤذن بعينه، تُجرَّب بعد الملف المحلي وقبل رابط islamweb: { مفتاح_المؤذن: ['https://....mp3'] }
+  // ملفات mp3 مباشرة (لا صفحات PHP) لكل مؤذن بعينه، تُجرَّب بعد الملف المحلي وقبل رابط المؤذن في المكتبة: { مفتاح_المؤذن: ['https://....mp3'] }
   // لا يوجد رابط احتياطي موحّد لكل المؤذنين (كان a1.mp3 يجعل الصوت يبدو ثابتاً مهما اختار المستخدم)،
   // فلا يُضاف هنا إلا ملف يخص المؤذن المسمّى فعلاً.
   const MUEZZIN_DIRECT_MP3_URLS = {};
   // ملفات mp3 مباشرة لصوت التكبير البشري (بعد الملف المحلي)
-  const TAKBIR_DIRECT_MP3_URLS = [];
+  const TAKBIR_DIRECT_MP3_URLS = [
+    'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Makkah.mp3',
+    'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mishary%20Alafasi.mp3',
+    'https://cdn.aladhan.com/audio/adhans/a1.mp3'
+  ];
 
   // روابط تشغيل أذان مؤذن: الملف المحلي داخل audio/ أولاً دائماً (حتى لو غاب manifest.json أو لم يذكره)،
   // ثم رابط المؤذن البعيد، ثم الروابط المباشرة الاحتياطية
@@ -758,7 +762,7 @@
   }
 
   // ---------- تنزيل أصلي للصوت عبر CapacitorHttp ثم تشغيله كملف محلي مؤقت ----------
-  // عنصر <audio> في WebView أندرويد يفشل مع روابط islamweb (downloadmp3.php) لأنها تحويلات/حماية مرجع (Referer) ولا يرسل ترويسات متصفح عادي.
+  // عنصر <audio> في WebView أندرويد قد يفشل مع الخوادم التي تعتمد على حماية المرجع (Referer) أو التحويلات ولا يرسل ترويسات متصفح عادي.
   // الاتصال الأصلي يرسل User-Agent وReferer صحيحين ويتبع التحويلات، فنحصل على بايتات mp3 فعلية ونشغّلها من Blob محلي.
   const nativeAudioBlobCache = new Map();
   const NATIVE_AUDIO_UA =
@@ -779,7 +783,7 @@
     const http = getCapacitorHttpPlugin();
     if (!http || typeof http.get !== 'function') return null;
     try {
-      let referer = 'https://audio.islamweb.net/';
+      let referer = 'https://cdn.jsdelivr.net/';
       try {
         referer = `${new URL(url).origin}/`;
       } catch (e) {
@@ -876,10 +880,6 @@
     urls.forEach((u) => {
       if (!u || !/^https?:\/\//i.test(u)) return;
       if (!remoteUrls.includes(u)) remoteUrls.push(u);
-      if (/^https:\/\/audio\.islamweb\.net\//i.test(u)) {
-        const plain = u.replace(/^https:/i, 'http:');
-        if (!remoteUrls.includes(plain)) remoteUrls.push(plain);
-      }
     });
     if (remoteUrls.length > 0) {
       App.showToast('جاري تحميل صوت الأذان...', 'info');
