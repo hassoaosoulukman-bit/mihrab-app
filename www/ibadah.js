@@ -277,9 +277,12 @@
     return localAudioManifest.takbeer === true;
   }
 
-  // روابط صوتية احتياطية مباشرة (ملف mp3 مباشر وليس صفحة PHP) تُجرَّب أخيراً فقط
-  // إذا لم يوجد الملف المحلي ولم يعمل رابط islamweb الخاص بالمؤذن المختار
-  const BACKUP_DIRECT_ADHAN_URLS = ['https://cdn.aladhan.com/audio/adhans/a1.mp3'];
+  // ملفات mp3 مباشرة (لا صفحات PHP) لكل مؤذن بعينه، تُجرَّب بعد الملف المحلي وقبل رابط islamweb: { مفتاح_المؤذن: ['https://....mp3'] }
+  // لا يوجد رابط احتياطي موحّد لكل المؤذنين (كان a1.mp3 يجعل الصوت يبدو ثابتاً مهما اختار المستخدم)،
+  // فلا يُضاف هنا إلا ملف يخص المؤذن المسمّى فعلاً.
+  const MUEZZIN_DIRECT_MP3_URLS = {};
+  // ملفات mp3 مباشرة لصوت التكبير البشري (بعد الملف المحلي)
+  const TAKBIR_DIRECT_MP3_URLS = [];
 
   // روابط تشغيل أذان مؤذن: الملف المحلي داخل audio/ أولاً دائماً (حتى لو غاب manifest.json أو لم يذكره)،
   // ثم رابط المؤذن البعيد، ثم الروابط المباشرة الاحتياطية
@@ -288,14 +291,14 @@
     const lib = MUEZZIN_LIBRARY[realKey];
     const out = [];
     out.push(localAdhanUrl(realKey));
+    (MUEZZIN_DIRECT_MP3_URLS[realKey] || []).forEach((u) => {
+      if (u && !out.includes(u)) out.push(u);
+    });
     out.push(lib.url);
     // الرابط المباشر (https) الذي نجح تنزيله فعلاً أثناء البناء لهذا المؤذن بالذات — مسجّل في manifest.json
     const verifiedRemote = localAudioManifest && localAudioManifest.remote ? localAudioManifest.remote[realKey] : null;
     if (verifiedRemote && !out.includes(verifiedRemote)) out.push(verifiedRemote);
     if (lib.fallbackUrl && !out.includes(lib.fallbackUrl)) out.push(lib.fallbackUrl);
-    BACKUP_DIRECT_ADHAN_URLS.forEach((u) => {
-      if (!out.includes(u)) out.push(u);
-    });
     return out;
   }
 
@@ -803,6 +806,8 @@
       try {
         const cachedUrl = await getCachedObjectUrl(ADHAN_CACHE_NAME, url);
         adhanAudio.src = cachedUrl || url;
+        // تحميل صريح للمصدر الجديد قبل التشغيل حتى لا يبقى مصدر المؤذن السابق عالقاً في WebView
+        adhanAudio.load();
         await adhanAudio.play();
         if (!cachedUrl) {
           cacheUrlInBackground(ADHAN_CACHE_NAME, url);
@@ -4080,12 +4085,12 @@
       .map((k) => (localAudioManifest && localAudioManifest.remote ? localAudioManifest.remote[k] : null))
       .filter(Boolean);
     [
+      ...TAKBIR_DIRECT_MP3_URLS,
       MUEZZIN_LIBRARY.makkah_mulla.url,
       MUEZZIN_LIBRARY.alafasy.url,
       MUEZZIN_LIBRARY.madinah_haram_1.url,
       ...verifiedTakbirRemote,
-      MUEZZIN_LIBRARY.makkah_mulla.fallbackUrl,
-      ...BACKUP_DIRECT_ADHAN_URLS
+      MUEZZIN_LIBRARY.makkah_mulla.fallbackUrl
     ].forEach((u) => {
       if (!list.some((c) => c.url === u)) list.push({ url: u, trimMs: 6500 });
     });
@@ -4265,6 +4270,7 @@
     try {
       const cached = useCache ? await getCachedObjectUrl(ADHAN_CACHE_NAME, url) : null;
       takbirAudio.src = cached || url;
+      takbirAudio.load();
       takbirAudio.currentTime = 0;
       await playAudioWithTimeout(takbirAudio, 9000);
       if (useCache && !cached) cacheUrlInBackground(ADHAN_CACHE_NAME, url);
