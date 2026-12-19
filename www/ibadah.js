@@ -2396,8 +2396,15 @@
     const a = arr.map(toCleanHHMM);
     let t;
     if (arr.length >= 6) {
+      // 6 أوقات: [الفجر، الشروق، الظهر، العصر، المغرب، العشاء] — نتخطى خانة الشروق (index 1) في الصلوات الخمس
       t = { Fajr: a[0], Sunrise: a[1], Dhuhr: a[2], Asr: a[3], Maghrib: a[4], Isha: a[5] };
     } else if (arr.length === 5) {
+      // مصفوفة من 5 عناصر يكون ثانيها وقت الشروق (بين الفجر والظهر بفارق أقل من 3 ساعات وقبل الظهر بأكثر من ساعتين)
+      // هي مصفوفة مقصوصة [فجر، شروق، ظهر، عصر، مغرب] ينقصها العشاء: لا نعرض خانات مُزاحة، نرفضها ليُستعمل مصدر آخر
+      const m0 = hhmmToMinutes(a[0]);
+      const m1 = hhmmToMinutes(a[1]);
+      const m2 = hhmmToMinutes(a[2]);
+      if (m0 !== null && m1 !== null && m2 !== null && m1 - m0 > 0 && m1 - m0 < 180 && m2 - m1 > 120) return null;
       t = { Fajr: a[0], Sunrise: toCleanHHMM(shuruqFallback), Dhuhr: a[1], Asr: a[2], Maghrib: a[3], Isha: a[4] };
     } else {
       return null;
@@ -2623,8 +2630,23 @@
   }
 
   // يبني مدخل الكاش من البيانات المعروفة مسبقاً لهذا المسجد (إن وُجدت وكانت صالحة لليوم)
+  // الأوقات الحيّة المحفوظة داخل كائن المسجد المثبت نفسه (mosque.mawaqit.times) كمصدر احتياطي بعد إعادة فتح التطبيق
+  function getStoredConfFromPinnedMosque(slug) {
+    const target = normalizeMawaqitSlugForCompare(slug);
+    for (const m of getSelectedMosquesList()) {
+      const mw = m && m.mawaqit;
+      if (mw && Array.isArray(mw.times) && mw.times.length >= 5 && normalizeMawaqitSlugForCompare(mw.slug) === target) {
+        const conf = { times: mw.times, name: mw.name || m.name || slug, uuid: mw.uuid || null, latitude: m.lat, longitude: m.lon };
+        if (mw.shuruq) conf.shuruq = mw.shuruq;
+        if (mw.jumua) conf.jumua = mw.jumua;
+        return { conf, day: mw.day || '' };
+      }
+    }
+    return null;
+  }
+
   function buildEntryFromKnownConf(slug) {
-    const known = mawaqitKnownConf.get(slug);
+    const known = mawaqitKnownConf.get(slug) || getStoredConfFromPinnedMosque(slug);
     if (!known) return null;
     try {
       const now = new Date();
@@ -3785,6 +3807,22 @@
 
     // المسجد قادم من نتيجة بحث Mawaqit: احفظ أوقاته المعروفة في الكاش قبل الرسم كي لا تظهر "تعذر جلب الأوقات"
     seedMawaqitEntryFromKnownConf(mosque);
+    // نحفظ في كائن المسجد المثبت المعرّف الحقيقي (slug/uuid) وأوقات اليوم القادمة من نتيجة البحث (صغيرة الحجم) فلا يُعاد تخمين شيء من الاسم
+    const knownForPin = mosque.mawaqit && mosque.mawaqit.slug ? mawaqitKnownConf.get(mosque.mawaqit.slug) : null;
+    if (knownForPin && knownForPin.conf && Array.isArray(knownForPin.conf.times) && knownForPin.conf.times.length >= 5) {
+      const c = knownForPin.conf;
+      mosque = {
+        ...mosque,
+        mawaqit: {
+          ...mosque.mawaqit,
+          uuid: mosque.mawaqit.uuid || c.uuid || null,
+          times: c.times.slice(0, 6),
+          shuruq: c.shuruq || null,
+          jumua: c.jumua || null,
+          day: knownForPin.day
+        }
+      };
+    }
     current.push(mosque);
     saveSelectedMosquesList(current);
     App.showToast(`تم تثبيت "${mosque.name}" في الرئيسية والأذان`, 'success');
