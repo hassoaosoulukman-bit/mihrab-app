@@ -2367,6 +2367,54 @@
     return conf;
   }
 
+  // احتياطي أخير: مصفوفة من 5–6 أوقات HH:MM يسبقها مباشرةً اسم يدل على الأوقات (times / prayer / salat) بأي نوع اقتباس
+  // لا تُؤخذ أي مصفوفة مجهولة (حتى لا تُلتقط أيام تقويم قديمة)، ويبقى فحص الترتيب المنطقي للأوقات قائماً في buildMawaqitEntry
+  function extractConfLoose(text) {
+    if (typeof text !== 'string' || !text) return null;
+    const q = '(?:"|\'|&quot;|&#0*39;|&#0*34;)?';
+    const t = `${q}\\d{1,2}:\\d{2}${q}`;
+    const re = new RegExp(`\\[\\s*(?:${t}\\s*,\\s*){4,5}${t}\\s*\\]`, 'g');
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const before = text.slice(Math.max(0, m.index - 60), m.index);
+      if (!/time|prayer|salat|salah|adhan|azan/i.test(before)) continue;
+      const times = m[0].match(/\d{1,2}:\d{2}/g);
+      if (times && (times.length === 5 || times.length === 6)) return { times };
+    }
+    return null;
+  }
+
+  // وصف مفصّل لصفحة وصلت بلا بيانات أوقات: يكشف كيف تُحمَّل الأوقات فعلاً (سكربتات، متغيرات، روابط API، سياق الأوقات)
+  function describeMawaqitHtmlDeep(html) {
+    const text = typeof html === 'string' ? html : '';
+    const lines = [];
+    const uniq = (arr, n) => [...new Set(arr)].slice(0, n);
+
+    const kw = ['confData', 'times', 'shuruq', 'iqama', 'calendar', 'fajr', 'prayer', 'uuid', 'jumua', 'data-page', '__NUXT__', '__INITIAL', 'application/json', 'ld+json'];
+    lines.push('كلمات: ' + kw.map((k) => `${k}=${(text.match(new RegExp(k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')) || []).length}`).join(' '));
+    lines.push(`&quot;times=${/&quot;times&quot;/.test(text)} \\"times=${/\\"times\\"/.test(text)} 'times'=${/'times'/.test(text)}`);
+
+    const srcs = uniq((text.match(/<script[^>]+src=["'][^"']+["']/gi) || []).map((x) => (x.match(/src=["']([^"']+)["']/i) || [])[1].split('?')[0]), 14);
+    lines.push('سكربتات: ' + srcs.join(' | '));
+
+    const names = uniq((text.match(/(?:\bvar|\blet|\bconst|window\.)\s*([A-Za-z_$][\w$]{2,})\s*=/g) || []).map((x) => x.replace(/\s+/g, ' ')), 25);
+    lines.push('متغيرات: ' + names.join(' ; '));
+
+    const apis = uniq(text.match(/(?:https?:)?\/\/[^\s"'<>]{0,60}\/api\/[^\s"'<>]{0,80}|["']\/api\/[^\s"'<>]{0,80}/g) || [], 10);
+    lines.push('روابط API: ' + (apis.join(' | ') || 'لا شيء'));
+
+    const timeCtx = [];
+    const timeRe = /\d{1,2}:\d{2}/g;
+    let tm;
+    let guard = 0;
+    while ((tm = timeRe.exec(text)) !== null && timeCtx.length < 3 && guard++ < 400) {
+      const ctx = text.slice(Math.max(0, tm.index - 70), tm.index + 90).replace(/\s+/g, ' ');
+      if (/fajr|dhuhr|shuruq|prayer|times|iqama|فجر/i.test(ctx)) timeCtx.push(ctx);
+    }
+    lines.push('سياق أوقات: ' + (timeCtx.join(' ⟶ ') || 'لا يوجد وقت HH:MM قرب كلمات الصلاة'));
+    return lines.join('\n');
+  }
+
   function extractMawaqitConfData(html) {
     if (typeof html !== 'string' || !html) return null;
 
@@ -2395,16 +2443,22 @@
     }
 
     // كائن confData موجود لكن بلا times (نعيده ليُستخدم تقويمه إن وُجد)
-    return direct || null;
+    if (direct) return direct;
+
+    // آخر محاولة: مصفوفة أوقات يسبقها اسم دال (بأي تنسيق اقتباس)
+    const loose = extractConfLoose(html) || (html.indexOf('&quot;') !== -1 ? extractConfLoose(decodeBasicHtmlEntities(html)) : null);
+    if (loose) return loose;
+    return null;
   }
 
   // ---------- سجل تشخيص الجلب: يوضّح بالضبط لماذا فشل جلب أوقات مسجد (يُعرض بزر «نسخ التشخيص») ----------
   const mawaqitDiag = {};
+  const mawaqitDeepLogged = {};
 
   function recordMawaqitDiag(slug, line) {
     if (!slug) return;
     if (!mawaqitDiag[slug]) mawaqitDiag[slug] = [];
-    if (mawaqitDiag[slug].length < 60) mawaqitDiag[slug].push(String(line).slice(0, 300));
+    if (mawaqitDiag[slug].length < 60) mawaqitDiag[slug].push(String(line).slice(0, 1800));
   }
 
   function describeMawaqitHtml(html) {
@@ -2416,8 +2470,26 @@
 
   function buildMawaqitDiagText() {
     const slugs = Object.keys(mawaqitDiag);
-    if (!slugs.length) return 'لا يوجد سجل تشخيص بعد (اضغط «إعادة المحاولة» ثم انسخ التشخيص)';
-    return slugs.map((sl) => `[${sl}]\n${mawaqitDiag[sl].join('\n')}`).join('\n\n');
+    let summary = '';
+    try {
+      const cache = loadMawaqitCache();
+      const rows = Object.keys(cache).map((sl) => {
+        const e = cache[sl] || {};
+        let timesDump = '';
+        try {
+          timesDump = JSON.stringify(e.times);
+        } catch (err) {
+          timesDump = '?';
+        }
+        return `${sl} | المصدر=${e.via || 'غير معروف (قبل التحديث)'} | مصدر الأوقات=${e.timesSource || '?'} | تقويم=${!!e.calendar} | يوم=${e.dateKey} | ${timesDump}`;
+      });
+      summary = rows.length ? `[المدخلات المحفوظة في الكاش]\n${rows.join('\n')}` : '[المدخلات المحفوظة في الكاش] لا شيء';
+    } catch (err) {
+      summary = '';
+    }
+    const body = slugs.map((sl) => `[${sl}]\n${mawaqitDiag[sl].join('\n')}`).join('\n\n');
+    if (!slugs.length && !summary) return 'لا يوجد سجل تشخيص بعد';
+    return [summary, body].filter(Boolean).join('\n\n');
   }
 
   async function copyMawaqitDiagToClipboard() {
@@ -2722,6 +2794,8 @@
     if (!slug) return false;
     const entry = buildEntryFromKnownConf(slug);
     if (!entry) return false;
+    entry.via = 'بيانات القائمة/البحث (عند التثبيت)';
+    recordMawaqitDiag(slug, `✓ نجح عبر ${entry.via} — مصدر الأوقات=${entry.timesSource} تقويم=${!!entry.calendar}`);
     saveMawaqitEntry(entry);
     delete mawaqitFailedAt[slug];
     delete mawaqitLastError[slug];
@@ -2866,9 +2940,12 @@
 
     const job = (async () => {
       mawaqitDiag[slug] = [];
+      delete mawaqitDeepLogged[slug];
       // البيانات القادمة أصلاً مع نتيجة البحث (slug الحقيقي + الأوقات/التقويم): تُعتمد مباشرة بلا أي تخمين لرابط الصفحة
       const knownEntry = buildEntryFromKnownConf(slug);
       if (knownEntry) {
+        knownEntry.via = 'بيانات القائمة/البحث';
+        recordMawaqitDiag(slug, `✓ نجح عبر ${knownEntry.via} — مصدر الأوقات=${knownEntry.timesSource} تقويم=${!!knownEntry.calendar}`);
         saveMawaqitEntry(knownEntry);
         delete mawaqitFailedAt[slug];
         delete mawaqitLastError[slug];
@@ -2933,6 +3010,14 @@
             const conf = extractMawaqitConfData(html);
             if (!conf) {
               recordMawaqitDiag(slug, `${diagLabel} → وصلت الصفحة لكن بلا بيانات أوقات: ${describeMawaqitHtml(html)}`);
+              if (!mawaqitDeepLogged[slug] && routeIdx === 0) {
+                mawaqitDeepLogged[slug] = true;
+                try {
+                  recordMawaqitDiag(slug, `تحليل مفصّل لهيكل الصفحة:\n${describeMawaqitHtmlDeep(html)}`);
+                } catch (deepErr) {
+                  // تجاهل: التشخيص اختياري
+                }
+              }
               throw new Error('لم يُعثر على بيانات الأوقات في صفحة المسجد');
             }
             const built = buildMawaqitEntry(conf, slug, new Date());
@@ -2946,6 +3031,8 @@
               recordMawaqitDiag(slug, `${diagLabel} → بيانات موجودة لكن الأوقات غير صالحة: times=${timesDump} shuruq=${conf.shuruq} calendar=${!!conf.calendar}`);
               throw new Error('بيانات الأوقات غير مكتملة');
             }
+            built.via = `صفحة المسجد (${diagLabel})`;
+            recordMawaqitDiag(slug, `✓ نجح عبر ${built.via} — مصدر الأوقات=${built.timesSource} تقويم=${!!built.calendar}`);
             if (routeIdx === 0) settled = true;
             return built;
           } finally {
@@ -2968,6 +3055,8 @@
       try {
         const viaApi = await fetchMawaqitEntryViaApi(slug);
         if (viaApi) {
+          viaApi.via = 'API مباشر';
+          recordMawaqitDiag(slug, `✓ نجح عبر ${viaApi.via} — مصدر الأوقات=${viaApi.timesSource} تقويم=${!!viaApi.calendar}`);
           saveMawaqitEntry(viaApi);
           delete mawaqitFailedAt[slug];
           delete mawaqitLastError[slug];
@@ -3079,7 +3168,7 @@
     if (info.source === 'mawaqit') {
       const official = info.officialName ? ` — ${escapeHtml(info.officialName)}` : '';
       if (info.mode === 'live') {
-        return `<span class="mq-src ok">✓ أوقات المسجد الرسمية من Mawaqit.net${official}</span>`;
+        return `<span class="mq-src ok">✓ أوقات المسجد الرسمية من Mawaqit.net${official} <button type="button" class="mq-retry" data-mq-diag="1">📋 تشخيص</button></span>`;
       }
       if (info.mode === 'calendar') {
         return `<span class="mq-src ok">✓ Mawaqit (من التقويم المحفوظ بلا إنترنت)${official}</span>`;
