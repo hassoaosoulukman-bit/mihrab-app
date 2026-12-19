@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 /* =========================================================
-   مِحْرَاب — تنزيل أصوات الأذان (الـ39 مؤذناً) وصوت التكبير أثناء البناء وحفظها محلياً في www/audio/
+   مِحْرَاب — تنزيل الأصوات الأساسية الخمسة وصوت التكبير أثناء البناء وحفظها محلياً في www/audio/
 
    المصدر الوحيد للحقيقة هو www/ibadah.js نفسه:
      - MUEZZIN_LIBRARY        : مفتاح كل مؤذن + رابط ملفه الصوتي
-     - BUNDLED_NATIVE_SOUNDS  : قائمة مفاتيح أصوات الإشعارات الأصلية
+     - BUNDLED_NATIVE_SOUNDS  : الأصوات الأساسية المدمجة داخل التطبيق (5 فقط): الحرم المكي الملا، الحرم النبوي،
+                                مشاري العفاسي، عبد الباسط عبد الصمد، ناصر القطامي
+   لا يُنزَّل هنا سوى هذه الخمسة + التكبير. باقي المؤذنين يحمّلهم المستخدم من داخل التطبيق بزر «⬇️ تحميل الصوت»
+   إلى ذاكرة التطبيق المحلية (IndexedDB) فلا يزيدون حجم الـ APK.
    فيُحفظ كل ملف باسم مفتاحه تماماً (www/audio/{المفتاح}.mp3) ولا يمكن أن تختلف الأسماء عن المكتبة.
 
    المخرجات:
-     www/audio/{المفتاح}.mp3   لكل مؤذن
+     www/audio/{المفتاح}.mp3   لكل صوت أساسي (5 ملفات)
      www/audio/takbeer.mp3     صوت التكبير البشري (أول "الله أكبر، الله أكبر" من أذان حقيقي)
      www/audio/manifest.json   قائمة ما نزل فعلاً + remote: الرابط المباشر الذي نجح تنزيله لكل مؤذن (يقرؤها التطبيق: المحلي أولاً ثم هذا الرابط احتياطاً)
      audio-report.json         تقرير للتدقيق (خارج www فلا يدخل التطبيق)
@@ -31,7 +34,7 @@ const REPORT = path.join(ROOT, 'audio-report.json');
 
 const ALLOW_MISSING = String(process.env.ALLOW_MISSING_AUDIO || '').toLowerCase() === 'true';
 const HOST_OVERRIDE = (process.env.AUDIO_HOST_OVERRIDE || '').replace(/\/+$/, '');
-const EXPECTED_MUEZZINS = 39;
+const EXPECTED_BUNDLED = 5;
 const MIN_BYTES = 20000;
 const MIN_SECONDS = 4;
 const CONCURRENCY = 2;
@@ -60,12 +63,13 @@ function parseLibrary(source) {
   if (end === -1) fail('تعذّر تحديد نهاية MUEZZIN_LIBRARY في www/ibadah.js');
   const block = source.slice(start, end);
 
+  // مرن مع ترتيب الحقول وأسطرها: مفتاح: { label: '...', url: '...', fallbackUrl: '...' }
   const re =
-    /^[ \t]{4}([a-z0-9_]+):\s*\{\s*label:\s*'((?:[^'\\]|\\.)*)',\s*url:\s*'([^']+)',\s*fallbackUrl:\s*'([^']+)'\s*\}/gm;
+    /^[ \t]{4}([a-z0-9_]+):\s*\{\s*label:\s*'((?:[^'\\]|\\.)*)',\s*url:\s*'([^']+)'(?:,\s*fallbackUrl:\s*'([^']+)')?\s*\}/gm;
   const entries = [];
   let m;
   while ((m = re.exec(block)) !== null) {
-    entries.push({ key: m[1], label: m[2], urls: [...new Set([m[3], m[4]])] });
+    entries.push({ key: m[1], label: m[2], urls: [...new Set([m[3], m[4]].filter(Boolean))] });
   }
   return entries;
 }
@@ -297,18 +301,28 @@ async function main() {
   const libKeys = entries.map((e) => e.key);
 
   if (entries.length === 0) fail('لم تُقرأ أي مؤذنين من MUEZZIN_LIBRARY');
-  if (entries.length !== EXPECTED_MUEZZINS) {
-    console.log(`::warning::عدد المؤذنين في ibadah.js هو ${entries.length} وليس ${EXPECTED_MUEZZINS}`);
-  }
   if (new Set(libKeys).size !== libKeys.length) fail('مفاتيح مكررة في MUEZZIN_LIBRARY');
-  const missingInBundled = libKeys.filter((k) => !bundled.includes(k));
-  const extraInBundled = bundled.filter((k) => !libKeys.includes(k));
-  if (missingInBundled.length || extraInBundled.length) {
-    fail(
-      `عدم تطابق بين MUEZZIN_LIBRARY و BUNDLED_NATIVE_SOUNDS — ناقص: [${missingInBundled}] زائد: [${extraInBundled}]`
-    );
+
+  // لا يجوز أن يتكرر رابط ملف بين مؤذنين مختلفين (يعني أن اسماً لا يطابق ملفه)
+  const urlOwner = new Map();
+  entries.forEach((e) => {
+    const u = e.urls[0];
+    if (urlOwner.has(u)) fail(`رابط مكرر بين مؤذنين: ${urlOwner.get(u)} و ${e.key} -> ${u}`);
+    urlOwner.set(u, e.key);
+  });
+
+  // الأصوات الأساسية يجب أن تكون خمسة بالضبط وكلها موجودة في المكتبة
+  if (new Set(bundled).size !== bundled.length) fail('مفاتيح مكررة في BUNDLED_NATIVE_SOUNDS');
+  if (bundled.length !== EXPECTED_BUNDLED) {
+    fail(`BUNDLED_NATIVE_SOUNDS يجب أن يحوي ${EXPECTED_BUNDLED} أصوات أساسية بالضبط وفيه ${bundled.length}: [${bundled}]`);
   }
-  log(`تطابق الأسماء: ${libKeys.length} مؤذناً في MUEZZIN_LIBRARY = BUNDLED_NATIVE_SOUNDS ✔`);
+  const bundledMissingInLib = bundled.filter((k) => !libKeys.includes(k));
+  if (bundledMissingInLib.length) {
+    fail(`أصوات أساسية غير موجودة في MUEZZIN_LIBRARY: [${bundledMissingInLib}]`);
+  }
+  // لا نُنزّل إلا الأصوات الأساسية؛ البقية يحمّلها المستخدم من التطبيق
+  const toDownload = entries.filter((e) => bundled.includes(e.key));
+  log(`المكتبة: ${libKeys.length} مؤذناً | أساسي مدمج: ${toDownload.length} (${bundled.join(', ')}) | الباقي (${libKeys.length - toDownload.length}) يحمّله المستخدم من التطبيق ✔`);
 
   const useProbe = hasFfprobe();
   const ffmpegAvailable = hasFfmpeg();
@@ -318,7 +332,7 @@ async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
 
   const results = await runPool(
-    entries,
+    toDownload,
     async (entry) => {
       const dest = path.join(OUT_DIR, `${entry.key}.mp3`);
       const r = await fetchValidAudio(entry.urls, dest, useProbe);
@@ -356,13 +370,13 @@ async function main() {
       remote[r.key] = r.url;
     });
 
-  // تدقيق نهائي حرفاً بحرف: كل مفتاح في MUEZZIN_LIBRARY يجب أن يملك www/audio/{المفتاح}.mp3 فعلياً، والتكبير takbeer.mp3
-  const missingOnDisk = libKeys.filter((k) => !fs.existsSync(path.join(OUT_DIR, `${k}.mp3`)));
+  // تدقيق نهائي حرفاً بحرف: كل مفتاح في BUNDLED_NATIVE_SOUNDS يجب أن يملك www/audio/{المفتاح}.mp3 فعلياً، والتكبير takbeer.mp3
+  const missingOnDisk = bundled.filter((k) => !fs.existsSync(path.join(OUT_DIR, `${k}.mp3`)));
   const takbeerOnDisk = fs.existsSync(path.join(OUT_DIR, 'takbeer.mp3'));
   const okButMissing = okKeys.filter((k) => missingOnDisk.includes(k));
   if (okButMissing.length) fail(`ملفات مسجّلة كناجحة لكنها غير موجودة في www/audio: [${okButMissing}]`);
   if (takbeer.ok && !takbeerOnDisk) fail('takbeer.mp3 مسجّل كناجح لكنه غير موجود في www/audio');
-  log(`تدقيق الأسماء على القرص: ${libKeys.length - missingOnDisk.length}/${libKeys.length} ملف مطابق لمفاتيح ibadah.js + takbeer.mp3 ${takbeerOnDisk ? 'موجود' : 'غير موجود'}`);
+  log(`تدقيق الأسماء على القرص: ${bundled.length - missingOnDisk.length}/${bundled.length} ملف مطابق لمفاتيح ibadah.js + takbeer.mp3 ${takbeerOnDisk ? 'موجود' : 'غير موجود'}`);
 
   fs.writeFileSync(
     path.join(OUT_DIR, 'manifest.json'),
@@ -379,7 +393,8 @@ async function main() {
     JSON.stringify(
       {
         generatedAt: new Date().toISOString(),
-        expected: entries.length,
+        expected: toDownload.length,
+        libraryTotal: entries.length,
         downloaded: okKeys.length,
         failed: failedKeys,
         takbeer,
@@ -400,8 +415,8 @@ async function main() {
   );
 
   const summary = [
-    '### أصوات الأذان المحلية (www/audio)',
-    `- نجح: ${okKeys.length} / ${entries.length} مؤذناً — الحجم الكلي ${(totalBytes / 1048576).toFixed(1)} ميغابايت`,
+    '### الأصوات الأساسية المحلية (www/audio)',
+    `- نجح: ${okKeys.length} / ${toDownload.length} صوتاً أساسياً — الحجم الكلي ${(totalBytes / 1048576).toFixed(1)} ميغابايت`,
     `- فشل: ${failedKeys.length ? failedKeys.join(', ') : 'لا شيء'}`,
     `- صوت التكبير: ${takbeer.ok ? `نجح (من ${takbeer.from}، ${takbeer.mode})` : 'فشل'}`
   ].join('\n');
@@ -410,7 +425,7 @@ async function main() {
 
   if ((failedKeys.length || !takbeer.ok) && !ALLOW_MISSING) {
     fail(
-      `تعذّر تنزيل ${failedKeys.length} ملف أذان${takbeer.ok ? '' : ' وصوت التكبير'}: [${failedKeys}]. ` +
+      `تعذّر تنزيل ${failedKeys.length} صوتاً أساسياً${takbeer.ok ? '' : ' وصوت التكبير'}: [${failedKeys}]. ` +
         'أوقفتُ البناء كي لا يصدر تطبيق يعطي أخطاء شبكة. شغّل Workflow يدوياً مع allow_missing_audio=true لتجاوز ذلك.'
     );
   }
