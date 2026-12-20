@@ -2412,6 +2412,27 @@
       if (/fajr|dhuhr|shuruq|prayer|times|iqama|فجر/i.test(ctx)) timeCtx.push(ctx);
     }
     lines.push('سياق أوقات: ' + (timeCtx.join(' ⟶ ') || 'لا يوجد وقت HH:MM قرب كلمات الصلاة'));
+
+    const ctxOf = (re, n, w) => {
+      const out = [];
+      let mm;
+      const r = new RegExp(re.source, 'gi');
+      while ((mm = r.exec(text)) !== null && out.length < n) {
+        out.push(text.slice(Math.max(0, mm.index - w), mm.index + mm[0].length + w).replace(/\s+/g, ' '));
+      }
+      return out;
+    };
+    lines.push('سياق "times": ' + (ctxOf(/times/, 4, 90).join(' ⟶ ') || 'لا شيء'));
+    lines.push('سياق "iqama": ' + (ctxOf(/iqama/, 2, 90).join(' ⟶ ') || 'لا شيء'));
+    const canon = (text.match(/<link[^>]+rel=["']canonical["'][^>]*>/i) || [''])[0];
+    const refresh = (text.match(/<meta[^>]+http-equiv=["']refresh["'][^>]*>/i) || [''])[0];
+    lines.push(`canonical: ${canon.slice(0, 200)} | refresh: ${refresh.slice(0, 160)}`);
+    const inline = (text.match(/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/gi) || [])
+      .map((x) => x.replace(/\s+/g, ' '))
+      .filter((x) => x.length > 60 && !/googletagmanager|gtag|dataLayer/i.test(x.slice(0, 200)))
+      .slice(0, 4)
+      .map((x) => `[${x.length}] ${x.slice(0, 260)}`);
+    lines.push('سكربتات مضمّنة: ' + (inline.join(' ⟶ ') || 'لا شيء'));
     return lines.join('\n');
   }
 
@@ -2522,10 +2543,24 @@
   function mapDayArrayToTimes(arr, shuruqFallback) {
     if (!Array.isArray(arr)) return null;
     const a = arr.map(toCleanHHMM);
+    const mins = a.map((v) => hhmmToMinutes(v));
     let t;
     if (arr.length >= 6) {
-      // 6 أوقات: [الفجر، الشروق، الظهر، العصر، المغرب، العشاء] — نتخطى خانة الشروق (index 1) في الصلوات الخمس
-      t = { Fajr: a[0], Sunrise: a[1], Dhuhr: a[2], Asr: a[3], Maghrib: a[4], Isha: a[5] };
+      // صف اليوم قد يحوي خانات زائدة (مثل تكرار الفجر في أوله) فتنزاح كل الصلوات؛ لذلك نبحث عن أول نافذة من 6 خانات
+      // متصاعدة بالترتيب الصحيح [الفجر، الشروق، الظهر، العصر، المغرب، العشاء] وظهرها بين 10:00 و15:30
+      let start = -1;
+      for (let i = 0; i + 6 <= arr.length && start < 0; i += 1) {
+        const w = mins.slice(i, i + 6);
+        if (w.some((v) => v === null)) continue;
+        let ok = true;
+        for (let k = 1; k < 6; k += 1) if (w[k] <= w[k - 1]) ok = false;
+        if (ok && w[2] >= 600 && w[2] <= 930) start = i;
+      }
+      if (start < 0) {
+        if (arr.length > 6) return null;
+        start = 0;
+      }
+      t = { Fajr: a[start], Sunrise: a[start + 1], Dhuhr: a[start + 2], Asr: a[start + 3], Maghrib: a[start + 4], Isha: a[start + 5] };
     } else if (arr.length === 5) {
       // مصفوفة من 5 عناصر يكون ثانيها وقت الشروق (بين الفجر والظهر بفارق أقل من 3 ساعات وقبل الظهر بأكثر من ساعتين)
       // هي مصفوفة مقصوصة [فجر، شروق، ظهر، عصر، مغرب] ينقصها العشاء: لا نعرض خانات مُزاحة، نرفضها ليُستعمل مصدر آخر
@@ -2602,7 +2637,14 @@
     const a = hhmmToMinutes(t.Asr);
     const m = hhmmToMinutes(t.Maghrib);
     if (f === null || d === null || a === null || m === null) return false;
-    return f < d && d < a && a < m;
+    if (!(f < d && d < a && a < m)) return false;
+    // الظهر بين 10:00 و15:30 بالتوقيت المحلي: يرفض الأوقات المُزاحة (مثل ظهر 08:24 حين يُقرأ الشروق مكان الظهر)
+    if (d < 600 || d > 930) return false;
+    const sr = hhmmToMinutes(t.Sunrise);
+    if (sr !== null && !(f < sr && sr < d)) return false;
+    const ish = hhmmToMinutes(t.Isha);
+    if (ish !== null && ish <= m && ish >= 180) return false;
+    return true;
   }
 
   function buildMawaqitEntry(conf, slug, now) {
@@ -2613,7 +2655,13 @@
     // تقويم السنة (confData.calendar) هو المرجع الدقيق لأوقات اليوم: صفحة المسجد تُخزَّن مؤقتاً وقد تبقى conf.times فيها من تاريخ أقدم
     // (كانت تُعرض أوقات أسابيع سابقة). لذلك نقرأ يوم اليوم من التقويم: الشهر now.getMonth() (من 0) واليوم now.getDate()
     // (مفتاح "اليوم" من 1، أو الفهرس اليوم−1 إن كان الشهر مصفوفة). ولا نلجأ إلى conf.times إلا إن غاب التقويم أو فسد.
-    const calToday = mapDayArrayToTimes(pickCalendarDay(conf.calendar, monthIdx, day), conf.shuruq);
+    const rawCalDay = pickCalendarDay(conf.calendar, monthIdx, day);
+    const calToday = mapDayArrayToTimes(rawCalDay, conf.shuruq);
+    try {
+      recordMawaqitDiag(slug, `صف التقويم الخام لليوم (${monthIdx + 1}/${day}): ${JSON.stringify(rawCalDay)} | conf.times=${JSON.stringify(conf.times)} | shuruq=${conf.shuruq}`);
+    } catch (e) {
+      // تشخيص فقط
+    }
     const confTimes = mapDayArrayToTimes(conf.times, conf.shuruq);
 
     let times = null;
@@ -2700,7 +2748,13 @@
 
   function loadMawaqitCache() {
     const stored = App.storage.get(MAWAQIT_TIMES_KEY, {});
-    return Object.assign({}, stored && typeof stored === 'object' ? stored : {}, mawaqitSessionEntries);
+    const merged = Object.assign({}, stored && typeof stored === 'object' ? stored : {}, mawaqitSessionEntries);
+    // مدخلات محفوظة بأوقات مُزاحة من نسخ سابقة: تُعامل كأنها غير موجودة ليُعاد جلبها بالمنطق الصحيح
+    Object.keys(merged).forEach((sl) => {
+      const e = merged[sl];
+      if (!e || !e.times || !mawaqitTimesAreSane(e.times)) delete merged[sl];
+    });
+    return merged;
   }
 
   function saveMawaqitEntry(entry) {
@@ -2940,7 +2994,8 @@
 
     const job = (async () => {
       mawaqitDiag[slug] = [];
-      delete mawaqitDeepLogged[slug];
+      delete mawaqitDeepLogged[`${slug}|m`];
+      delete mawaqitDeepLogged[`${slug}|full`];
       // البيانات القادمة أصلاً مع نتيجة البحث (slug الحقيقي + الأوقات/التقويم): تُعتمد مباشرة بلا أي تخمين لرابط الصفحة
       const knownEntry = buildEntryFromKnownConf(slug);
       if (knownEntry) {
@@ -2979,6 +3034,8 @@
         locales.forEach((loc) => pageUrls.push(`${MAWAQIT_BASE}/${loc}/m/${seg}`));
       });
       pageUrls.push(`${MAWAQIT_BASE}/en/${slugSegments[0]}`);
+      // صفحة المسجد الكاملة بلغات أخرى (بلا /m/): قد تحوي بيانات الأوقات حين تخلو نسخة الجوال منها
+      ['de', 'ar', 'fr'].forEach((loc) => pageUrls.push(`${MAWAQIT_BASE}/${loc}/${slugSegments[0]}`));
       let lastErr = null;
       for (const basePageUrl of pageUrls) {
         // معامل زمني يمنع أي كاش وسيط أو متصفح من إرجاع صفحة يوم سابق: نقرأ conf.times الحيّة لليوم الحالي
@@ -3010,8 +3067,9 @@
             const conf = extractMawaqitConfData(html);
             if (!conf) {
               recordMawaqitDiag(slug, `${diagLabel} → وصلت الصفحة لكن بلا بيانات أوقات: ${describeMawaqitHtml(html)}`);
-              if (!mawaqitDeepLogged[slug] && routeIdx === 0) {
-                mawaqitDeepLogged[slug] = true;
+              const deepKey = `${slug}|${/\/m\//.test(basePageUrl) ? 'm' : 'full'}`;
+              if (!mawaqitDeepLogged[deepKey] && routeIdx === 0) {
+                mawaqitDeepLogged[deepKey] = true;
                 try {
                   recordMawaqitDiag(slug, `تحليل مفصّل لهيكل الصفحة:\n${describeMawaqitHtmlDeep(html)}`);
                 } catch (deepErr) {
