@@ -1019,6 +1019,13 @@
   const MP3QURAN_TAFASIR_LIST_API = 'https://mp3quran.net/api/v3/tafasir?language=ar';
   const MP3QURAN_TAFSIR_API = 'https://mp3quran.net/api/v3/tafsir';
   const TAFSIR_BOOK_PREFERENCE = [/الأسمري|الاسمري/, /السعدي/];
+  // وضع صوت التفسير: 'saadi' = تسجيل «تفسير السعدي» (تفسير فقط بلا تلاوة قارئ) من mp3quran، ومكان الآية يُحسب من طول نص تفسير السعدي نفسه.
+  // 'asmari' = تسجيل archive.org القديم (فيه تلاوة صابر عبدالحكم ممزوجة بالتفسير، لذلك كان يُسمع قارئ آخر وآية غير المطلوبة).
+  const TAFSIR_AUDIO_MODE = 'saadi';
+  const SAADI_BOOK_RE = /السعدي|سعدي|saadi|sa'di|sadi/i;
+  // نصوص تفسير السعدي (لحساب مكان الآية في التسجيل): نجرّب الاسمين بالترتيب
+  const SAADI_TEXT_EDITIONS = ['ar-tafseer-al-saddi', 'ar-tafsir-as-saadi'];
+  let tafsirLastPrepError = '';
   // المفسّر يقرأ نص الآية أولاً ثم يشرحها؛ القراءة أبطأ من الشرح لكل حرف فنزيد وزن حروف الآية قليلاً
   const TAFSIR_AYAH_RECITE_WEIGHT = 1.3;
   const TAFSIR_START_TIMEOUT_MS = 30000;
@@ -1075,11 +1082,13 @@
       const books = items
         .map((it) => it.obj)
         .filter((o) => o && o.id !== undefined && o.id !== null && typeof o.name === 'string' && o.name.trim());
-      for (const re of TAFSIR_BOOK_PREFERENCE) {
+      const prefs = TAFSIR_AUDIO_MODE === 'saadi' ? [SAADI_BOOK_RE] : TAFSIR_BOOK_PREFERENCE;
+      for (const re of prefs) {
         const hit = books.find((b) => re.test(`${b.name} ${b.reciter || ''} ${b.reciter_name || ''}`));
         if (hit) return String(hit.id);
       }
-      throw new Error('لا يوجد تسجيل تفسير بشري مناسب في mp3quran');
+      const names = [...new Set(books.map((b) => String(b.name).trim()))].slice(0, 8).join(' | ');
+      throw new Error(`لا يوجد تسجيل تفسير السعدي في mp3quran. المتاح: ${names || 'لا شيء'}`);
     })();
     tafsirBookIdPromise = p;
     p.catch(() => {
@@ -1135,12 +1144,14 @@
     if (tafsirHumanUrlCache.has(surahNum)) return Promise.resolve(tafsirHumanUrlCache.get(surahNum));
     if (tafsirHumanUrlInflight.has(surahNum)) return tafsirHumanUrlInflight.get(surahNum);
     const p = (async () => {
-      try {
-        const archiveUrl = await resolveArchiveAsmariSurahUrl(surahNum);
-        tafsirHumanUrlCache.set(surahNum, archiveUrl);
-        return archiveUrl;
-      } catch (archiveErr) {
-        // نكمل إلى mp3quran
+      if (TAFSIR_AUDIO_MODE !== 'saadi') {
+        try {
+          const archiveUrl = await resolveArchiveAsmariSurahUrl(surahNum);
+          tafsirHumanUrlCache.set(surahNum, archiveUrl);
+          return archiveUrl;
+        } catch (archiveErr) {
+          // نكمل إلى mp3quran
+        }
       }
       const bookId = await resolveHumanTafsirBookId();
       const json = await fetchJsonSmart(
@@ -1170,6 +1181,35 @@
     const ayahs = surahNum === currentSurahNum && Array.isArray(currentAyahs) ? currentAyahs.slice() : [];
     if (ayahs.length === 0) throw new Error('آيات السورة غير جاهزة');
 
+    if (TAFSIR_AUDIO_MODE === 'saadi') {
+      // السعدي يشرح الآيات مجموعات: نصّ المجموعة يُخزَّن عند أول آية فيها، وبقية آياتها بلا نص (وزن شبه صفري)
+      // فيُنسب تفسير أي آية في المجموعة إلى نافذة المجموعة نفسها
+      let saadiJson = null;
+      let lastErr = null;
+      for (const edition of SAADI_TEXT_EDITIONS) {
+        try {
+          const j = await fetchJsonSmart(`https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/${edition}/${surahNum}.json`);
+          if (Array.isArray(j?.ayahs) && j.ayahs.length > 0) {
+            saadiJson = j;
+            break;
+          }
+        } catch (e) {
+          lastErr = e;
+        }
+      }
+      if (!saadiJson) throw new Error(`تعذر جلب نص تفسير السعدي لحساب موضع الآية${lastErr ? ` (${lastErr.message})` : ''}`);
+      const lenByAyah = new Map();
+      saadiJson.ayahs.forEach((it) => {
+        lenByAyah.set(Number(it.ayah), stripArabicMarksForLength(stripHtmlTags(it.text)).length);
+      });
+      const tafWs = ayahs.map((a) => lenByAyah.get(a.numberInSurah) || 0);
+      const numbersS = ayahs.map((a) => a.numberInSurah);
+      const weightsS = tafWs.map((w) => (w > 0 ? w : 0.01));
+      const outS = { weights: weightsS, numbers: numbersS, reciteW: null, tafW: tafWs, mode: 'saadi' };
+      tafsirWeightsCache.set(surahNum, outS);
+      return outS;
+    }
+
     const tafsirLenByAyah = new Map();
     try {
       const json = await fetchJsonSmart(
@@ -1198,8 +1238,25 @@
   //  - البداية تتخطى جزء قراءة نص الآية داخل نافذتها، فيشتغل صوت المفسّر مباشرة
   //  - النهاية = نهاية نافذة هذه الآية وحدها، فيتوقف التشغيل تلقائياً عندها ولا ينتقل للآية التالية
   function computeSingleAyahAudioBounds(weightsInfo, ayahNum, durationSec) {
-    const idx = weightsInfo.numbers.indexOf(ayahNum);
+    let idx = weightsInfo.numbers.indexOf(ayahNum);
     if (idx < 0 || !Number.isFinite(durationSec) || durationSec <= 0) return null;
+
+    if (weightsInfo.mode === 'saadi') {
+      // آية بلا نص خاص بها تتبع مجموعتها: نرجع لأقرب آية سابقة لها نص
+      while (idx > 0 && !(weightsInfo.tafW[idx] > 0)) idx -= 1;
+      const introS = Math.min(TAFSIR_INTRO_SECONDS, durationSec * 0.05);
+      const usableS = Math.max(1, durationSec - introS);
+      const totalS = weightsInfo.weights.reduce((a, b) => a + b, 0);
+      let beforeS = 0;
+      for (let i = 0; i < idx; i++) beforeS += weightsInfo.weights[i];
+      // نمتد حتى آخر آيات المجموعة (أوزانها شبه صفرية) فتدخل في نافذة المجموعة
+      let endIdxW = weightsInfo.weights[idx];
+      for (let j = idx + 1; j < weightsInfo.weights.length && !(weightsInfo.tafW[j] > 0); j++) endIdxW += weightsInfo.weights[j];
+      const startS = introS + (usableS * beforeS) / totalS;
+      const endS = Math.min(durationSec, introS + (usableS * (beforeS + endIdxW)) / totalS);
+      if (endS - startS < 1) return { start: Math.max(0, endS - 6), end: Math.min(durationSec, endS + 1), windowStart: startS };
+      return { start: startS, end: endS, windowStart: startS };
+    }
 
     const intro = Math.min(TAFSIR_INTRO_SECONDS, durationSec * 0.5);
     const usable = Math.max(1, durationSec - intro);
@@ -1306,8 +1363,14 @@
       getTafsirAyahWeights(surahNum),
       fetchMukhtasarTafsirText(surahNum, ayahNum).catch(() => '')
     ])
-      .then(([url, weightsInfo]) => ({ url, weightsInfo }))
-      .catch(() => null);
+      .then(([url, weightsInfo]) => {
+        tafsirLastPrepError = '';
+        return { url, weightsInfo };
+      })
+      .catch((e) => {
+        tafsirLastPrepError = (e && e.message) || '';
+        return null;
+      });
   }
 
   async function playHumanTafsirForAyah(sessionId, surahNum, ayahNum, prepared) {
@@ -1369,7 +1432,12 @@
       if (!prepared) {
         tafsirStarting = false;
         updateAsmariBtnUI(false);
-        App.showToast('لا يتوفر تسجيل صوتي بشري لتفسير هذه الآية حالياً، تأكد من الإنترنت ثم أعد المحاولة', 'warn');
+        App.showToast(
+          tafsirLastPrepError
+            ? `تعذر تجهيز صوت التفسير: ${tafsirLastPrepError}`
+            : 'لا يتوفر تسجيل صوتي بشري لتفسير هذه الآية حالياً، تأكد من الإنترنت ثم أعد المحاولة',
+          'warn'
+        );
         return;
       }
       await playHumanTafsirForAyah(sessionId, targetSurah, targetAyah, prepared);
