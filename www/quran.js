@@ -1355,9 +1355,111 @@
     }
   };
 
+  // ---------- تفسير السعدي المقطّع (archive.org): كل ملف يغطي مدى آيات محدداً مكتوباً في عنوانه ----------
+  // عنوان كل ملف: «قراءة تفسير السعدي – سورة X (n) من الآية (a) إلى الآية (b)». نختار الملف الذي يضم الآية المطلوبة،
+  // ثم نحدد موضع الآية داخله بنسبة طول نص السعدي لآيات الملف فقط (مدى صغير فدقته عالية). العنصر لا يغطي كل السور.
+  const SAADI_ARCHIVE_ID = 'Tafser-sa3di_up_by_ayoub-islam';
+  const SAADI_ARCHIVE_METADATA_URL = `https://archive.org/metadata/${SAADI_ARCHIVE_ID}`;
+  const SAADI_ARCHIVE_DOWNLOAD_BASE = `https://archive.org/download/${SAADI_ARCHIVE_ID}/`;
+  let saadiChunksPromise = null;
+
+  function normalizeSurahNameKey(name) {
+    return String(name || '')
+      .replace(/[\u064B-\u065F\u0670]/g, '')
+      .replace(/[أإآٱ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي')
+      .replace(/\s+/g, '')
+      .replace(/^ال/, '');
+  }
+
+  function arabicDigitsToLatin(str) {
+    return String(str || '')
+      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+  }
+
+  function loadSaadiArchiveChunks() {
+    if (saadiChunksPromise) return saadiChunksPromise;
+    const p = (async () => {
+      const json = await fetchJsonSmart(SAADI_ARCHIVE_METADATA_URL);
+      const files = Array.isArray(json?.files) ? json.files : [];
+      const baseOf = (n) => String(n || '').replace(/\.[A-Za-z0-9]+$/, '').toLowerCase();
+      const titleByBase = new Map();
+      files.forEach((f) => {
+        if (f && f.title) titleByBase.set(baseOf(f.name), String(f.title));
+      });
+      const keyToSurah = new Map();
+      SURAHS_META.forEach((m, i) => keyToSurah.set(normalizeSurahNameKey(m[0]), i + 1));
+
+      const bySurah = new Map();
+      const seen = new Set();
+      const re = /سورة\s+(.+?)\s*\(\s*\d+\s*\)\s*من\s+الآية\s*\(\s*(\d+)\s*\)\s*إلى\s+الآية\s*\(\s*(\d+)\s*\)/;
+      files.forEach((f) => {
+        const name = String(f?.name || '');
+        if (!/\.mp3$/i.test(name) || seen.has(name)) return;
+        const title = arabicDigitsToLatin(f.title || titleByBase.get(baseOf(name)) || '');
+        const m = title.match(re);
+        if (!m) return;
+        const surah = keyToSurah.get(normalizeSurahNameKey(m[1]));
+        if (!surah) return;
+        seen.add(name);
+        const list = bySurah.get(surah) || [];
+        list.push({ name, surah, from: Number(m[2]), to: Number(m[3]), length: parseFloat(f.length) || 0 });
+        bySurah.set(surah, list);
+      });
+      if (bySurah.size === 0) throw new Error('لم أجد ملفات تفسير السعدي المقطّعة في archive.org');
+      return bySurah;
+    })();
+    saadiChunksPromise = p;
+    p.catch(() => {
+      if (saadiChunksPromise === p) saadiChunksPromise = null;
+    });
+    return p;
+  }
+
+  async function prepareSaadiChunk(surahNum, ayahNum) {
+    const bySurah = await loadSaadiArchiveChunks();
+    const list = bySurah.get(surahNum) || [];
+    const chunk = list.find((c) => ayahNum >= c.from && ayahNum <= c.to);
+    if (!chunk) {
+      throw new Error(
+        list.length
+          ? `تسجيل السعدي لهذه السورة لا يغطي الآية ${ayahNum}`
+          : 'تسجيل تفسير السعدي الصوتي غير متوفر لهذه السورة حالياً (المصدر يغطي بعض السور فقط)'
+      );
+    }
+    const full = await getTafsirAyahWeights(surahNum);
+    const keep = [];
+    full.numbers.forEach((n, i) => {
+      if (n >= chunk.from && n <= chunk.to) keep.push(i);
+    });
+    if (keep.length === 0) throw new Error('آيات مدى التسجيل غير موجودة في السورة');
+    const weightsInfo = {
+      mode: 'saadi',
+      numbers: keep.map((i) => full.numbers[i]),
+      weights: keep.map((i) => full.weights[i]),
+      tafW: keep.map((i) => full.tafW[i]),
+      reciteW: null
+    };
+    const url = SAADI_ARCHIVE_DOWNLOAD_BASE + chunk.name.split('/').map(encodeURIComponent).join('/');
+    return { url, weightsInfo, knownDuration: chunk.length > 0 ? chunk.length : 0 };
+  }
+
   // تجهيز مسبق (يُستدعى عند الضغط المطول وعند فتح البطاقة): نص تفسير الآية + رابط تسجيل السورة + أوزان الآيات
   // يُرجع null إن تعذّر مصدر صوتي بشري (ولا يوجد أي بديل آلي)
   function ensureTafsirPrepared(surahNum, ayahNum) {
+    if (TAFSIR_AUDIO_MODE === 'saadi') {
+      return prepareSaadiChunk(surahNum, ayahNum)
+        .then((r) => {
+          tafsirLastPrepError = '';
+          return r;
+        })
+        .catch((e) => {
+          tafsirLastPrepError = (e && e.message) || '';
+          return null;
+        });
+    }
     return Promise.all([
       resolveHumanTafsirSurahUrl(surahNum),
       getTafsirAyahWeights(surahNum),
@@ -1383,7 +1485,7 @@
     if (sessionId !== tafsirPlaybackSessionId) return;
 
     const elementDur = tafsirAudio.duration;
-    const dur = tafsirKnownDuration.get(surahNum) || elementDur;
+    const dur = prepared.knownDuration || tafsirKnownDuration.get(surahNum) || elementDur;
     if (!Number.isFinite(dur) || dur <= 0) throw new Error('مدة التسجيل غير معروفة');
     const win = computeSingleAyahAudioBounds(prepared.weightsInfo, ayahNum, dur);
     if (!win) throw new Error('الآية غير موجودة في السورة');
