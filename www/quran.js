@@ -2069,6 +2069,9 @@
   const TFR_PREV_LIGHT_PAPER_KEY = 'mihrab_tafsir_prev_light_paper';
   const TFR_FONT_KEY = 'mihrab_tafsir_font_size';
   const TFR_MOM_KEY = 'mihrab_tafsir_mom_mode';
+  const TFR_SCROLL_SPEEDS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.7, 2];
+  const TFR_SCROLL_SPEED_KEY = 'mihrab_tafsir_scroll_speed';
+  const TFR_USER_SCROLL_PAUSE_MS = 2500;
 
   function tfrInitialPaper() {
     const saved = App.storage.get(TFR_PAPER_KEY, App.storage.get('mihrab_mushaf_paper', 'cream'));
@@ -2102,6 +2105,19 @@
     : 'cream';
   let tfrFontSize = tfrInitialFontSize();
   let tfrMomMode = Boolean(App.storage.get(TFR_MOM_KEY, false));
+  let tfrScrollSpeed = TFR_SCROLL_SPEEDS.includes(Number(App.storage.get(TFR_SCROLL_SPEED_KEY, 1)))
+    ? Number(App.storage.get(TFR_SCROLL_SPEED_KEY, 1))
+    : 1;
+  let tfrPageStarts = [];
+  let tfrPageOffset = 0;
+  let tfrScrollRaf = 0;
+  let tfrScrollLastTs = 0;
+  let tfrScrollPos = null;
+  let tfrScrollOffset = 0;
+  let tfrUserMoved = false;
+  let tfrUserHeld = false;
+  let tfrLastUserAt = 0;
+  const tfrPartDurations = new Map();
 
   function tfrEl(id) {
     return document.getElementById(id);
@@ -2264,6 +2280,9 @@
       if (token !== tfrLoadToken || !tfrOpen || tfrSurah !== surah) return;
       tfrAyahs = items;
       tfrPages = buildTfrPages(tfrAyahs);
+      buildTfrPageStarts();
+      tfrPageOffset = 0;
+      resetTfrScrollState();
       renderTfrPage(0, false);
       refreshTfrHudInfo();
     } catch (err) {
@@ -2502,6 +2521,7 @@
 
     tfrHideBars();
     tfrLandscape = true;
+    resetTfrScrollState();
     document.body.classList.add('tafsir-landscape-active');
     stage.classList.add('landscape-active');
 
@@ -2528,6 +2548,7 @@
     const stage = tfrEl('tfrStage');
     const hud = tfrEl('tfrHud');
     tfrLandscape = false;
+    resetTfrScrollState();
 
     document.body.classList.remove('tafsir-landscape-active');
     if (stage) stage.classList.remove('landscape-active');
@@ -2540,6 +2561,199 @@
     }
 
     if (tfrOpen && !skipShowBars) tfrShowBars();
+  }
+
+  // ---------- التمرير التلقائي البطيء بحسب تقدّم الصوت (بلا أي تظليل) ----------
+  // موضع التمرير = نسبة تقدم الصوت (currentTime/duration عبر كل أجزاء الملف) × سرعة التمرير،
+  // موزّعة على صفحات المصحف بحسب عدد حروف كل صفحة ثم على طول الصفحة الحالية.
+  // يتوقف مؤقتاً عند لمس المستخدم للورقة أو تمريره بيده، ويستأنف بهدوء من الموضع الذي تركه فيه.
+  function buildTfrPageStarts() {
+    const weights = tfrPages.map((pg) =>
+      pg.ayahIndices.reduce(
+        (sum, i) => sum + Math.max(1, stripArabicMarksForLength(tfrAyahs[i].text).replace(/\s/g, '').length),
+        0
+      )
+    );
+    const total = weights.reduce((sum, w) => sum + w, 0) || 1;
+    tfrPageStarts = [];
+    let acc = 0;
+    for (let i = 0; i < weights.length; i++) {
+      tfrPageStarts.push(acc / total);
+      acc += weights[i];
+    }
+  }
+
+  function recordTfrPartDuration() {
+    if (!tafsirCurrent || isTafsirSilentSrc()) return;
+    const d = tafsirPlayer.duration;
+    if (Number.isFinite(d) && d > 0) {
+      tfrPartDurations.set(`${tafsirCurrent.surah}:${tafsirCurrent.partIdx}`, d);
+    }
+  }
+
+  // نسبة تقدم الصوت من 0 إلى 1 عبر كل أجزاء ملف السورة (الجزء غير المعروف مدته يُقدَّر بمتوسط المعروف)
+  function getTfrAudioFraction() {
+    const cur = tafsirCurrent;
+    if (!cur || cur.surah !== tfrSurah || !tafsirSrcAssigned || isTafsirSilentSrc()) return null;
+    const d = tafsirPlayer.duration;
+    const t = tafsirPlayer.currentTime;
+    if (!Number.isFinite(d) || d <= 0 || !Number.isFinite(t)) return null;
+
+    const n = cur.parts.length;
+    const durs = [];
+    for (let i = 0; i < n; i++) {
+      const v = i === cur.partIdx ? d : tfrPartDurations.get(`${cur.surah}:${i}`);
+      durs.push(Number.isFinite(v) && v > 0 ? v : 0);
+    }
+    const known = durs.filter((v) => v > 0);
+    const avg = known.reduce((sum, v) => sum + v, 0) / (known.length || 1);
+    let total = 0;
+    let elapsed = 0;
+    for (let i = 0; i < n; i++) {
+      const v = durs[i] > 0 ? durs[i] : avg;
+      total += v;
+      if (i < cur.partIdx) elapsed += v;
+    }
+    elapsed += Math.min(Math.max(0, t), d);
+    return total > 0 ? Math.min(1, elapsed / total) : null;
+  }
+
+  function locateTfrPage(fraction) {
+    let page = 0;
+    for (let i = 0; i < tfrPageStarts.length; i++) {
+      if (tfrPageStarts[i] <= fraction + 1e-9) page = i;
+      else break;
+    }
+    const start = tfrPageStarts[page] || 0;
+    const end = page + 1 < tfrPageStarts.length ? tfrPageStarts[page + 1] : 1;
+    const local = end > start ? (fraction - start) / (end - start) : 0;
+    return { page, local: Math.min(1, Math.max(0, local)) };
+  }
+
+  function getTfrScrollEl() {
+    if (tfrLandscape) return tfrEl('tfrPaper');
+    return document.scrollingElement || document.documentElement;
+  }
+
+  function getTfrScrollTop() {
+    const el = getTfrScrollEl();
+    return el ? el.scrollTop || 0 : 0;
+  }
+
+  function getTfrMaxScroll() {
+    const el = getTfrScrollEl();
+    if (!el) return 0;
+    const viewH = tfrLandscape ? el.clientHeight : window.innerHeight || document.documentElement.clientHeight;
+    return Math.max(0, el.scrollHeight - viewH);
+  }
+
+  function setTfrScrollTop(y) {
+    const el = getTfrScrollEl();
+    if (!el) return;
+    if (tfrLandscape) {
+      el.scrollTop = y;
+    } else {
+      window.scrollTo(0, y);
+    }
+  }
+
+  function resetTfrScrollState() {
+    tfrScrollPos = null;
+    tfrScrollOffset = 0;
+    tfrUserMoved = false;
+    tfrUserHeld = false;
+    tfrLastUserAt = 0;
+  }
+
+  // بعد تنقل المستخدم بين الصفحات يدوياً: نحفظ الفرق بين الصفحة المعروضة وصفحة موضع الصوت كي لا نعيده قسراً
+  function syncTfrPageOffset() {
+    const f = getTfrAudioFraction();
+    const audioPage = f === null ? 0 : locateTfrPage(Math.min(1, f * tfrScrollSpeed)).page;
+    tfrPageOffset = tfrPageIdx - audioPage;
+  }
+
+  function tfrScrollFrame(ts) {
+    tfrScrollRaf = requestAnimationFrame(tfrScrollFrame);
+    const dt = tfrScrollLastTs ? Math.min(100, ts - tfrScrollLastTs) : 16;
+    tfrScrollLastTs = ts;
+    if (!tfrOpen || !tfrPages.length || !tfrPageStarts.length) return;
+
+    recordTfrPartDuration();
+    if (tafsirPlayer.paused || isTafsirSilentSrc()) return;
+    const f = getTfrAudioFraction();
+    if (f === null) return;
+
+    const now = Date.now();
+    const actual = getTfrScrollTop();
+
+    // حركة لم نصنعها نحن (سحب أو زخم تمرير بإصبع المستخدم): نتوقف مؤقتاً
+    if (tfrScrollPos !== null && Math.abs(actual - tfrScrollPos) > 3) {
+      tfrUserMoved = true;
+      tfrLastUserAt = now;
+      tfrScrollPos = actual;
+      return;
+    }
+    if (tfrUserHeld || now - tfrLastUserAt < TFR_USER_SCROLL_PAUSE_MS) return;
+
+    const loc = locateTfrPage(Math.min(1, f * tfrScrollSpeed));
+    const shown = Math.max(0, Math.min(tfrPages.length - 1, loc.page + tfrPageOffset));
+    if (shown !== tfrPageIdx) {
+      renderTfrPage(shown, false);
+      setTfrScrollTop(0);
+      tfrScrollPos = 0;
+      tfrScrollOffset = 0;
+      tfrUserMoved = false;
+      return;
+    }
+
+    const max = getTfrMaxScroll();
+    if (max <= 0) return;
+    const base = loc.local * max;
+
+    // استئناف بعد تمرير يدوي: نبقى حيث تركنا المستخدم ونكمل من هناك بنفس الإيقاع
+    if (tfrUserMoved) {
+      tfrScrollOffset = actual - base;
+      tfrScrollPos = actual;
+      tfrUserMoved = false;
+    }
+    if (tfrScrollPos === null) tfrScrollPos = actual;
+
+    const target = Math.min(max, Math.max(0, base + tfrScrollOffset));
+    const diff = target - tfrScrollPos;
+    if (Math.abs(diff) < 0.05) return;
+    tfrScrollPos += diff * (1 - Math.exp(-dt / 300));
+    const r = Math.round(tfrScrollPos);
+    if (r !== Math.round(actual)) setTfrScrollTop(r);
+  }
+
+  function startTfrAutoScroll() {
+    if (tfrScrollRaf) return;
+    resetTfrScrollState();
+    tfrScrollLastTs = 0;
+    tfrScrollRaf = requestAnimationFrame(tfrScrollFrame);
+  }
+
+  function stopTfrAutoScroll() {
+    if (tfrScrollRaf) cancelAnimationFrame(tfrScrollRaf);
+    tfrScrollRaf = 0;
+    resetTfrScrollState();
+  }
+
+  function refreshTfrScrollSpeedLabel() {
+    const text = `سرعة التمرير ${tfrScrollSpeed.toFixed(1)}×`;
+    const label = tfrEl('tfrScrollLabel');
+    if (label) label.textContent = text;
+  }
+
+  function changeTfrScrollSpeed(direction) {
+    let i = TFR_SCROLL_SPEEDS.indexOf(tfrScrollSpeed);
+    if (i < 0) i = TFR_SCROLL_SPEEDS.indexOf(1);
+    i = Math.max(0, Math.min(TFR_SCROLL_SPEEDS.length - 1, i + direction));
+    tfrScrollSpeed = TFR_SCROLL_SPEEDS[i];
+    App.storage.set(TFR_SCROLL_SPEED_KEY, tfrScrollSpeed);
+    refreshTfrScrollSpeedLabel();
+    if (tfrLandscape) App.showToast(`سرعة التمرير ${tfrScrollSpeed.toFixed(1)}×`, 'info');
+    syncTfrPageOffset();
   }
 
   // ---------- فتح القارئ وإغلاقه ----------
@@ -2577,6 +2791,9 @@
     refreshTfrPlayButtons();
     refreshTfrHudInfo();
     tfrShowBars();
+    tfrPageOffset = 0;
+    tfrPageStarts = [];
+    startTfrAutoScroll();
     loadTfrSurahText(surah);
   }
 
@@ -2584,6 +2801,7 @@
     if (!tfrOpen) return;
     if (tfrLandscape) exitTfrLandscape(true);
     tfrHideBars();
+    stopTfrAutoScroll();
     tfrOpen = false;
     tfrLoadToken += 1;
     tfrScrubbing = false;
@@ -2667,10 +2885,16 @@
     onTap('tfrBtnNight', () => toggleTfrNightMode());
     onTap('tfrBtnLandscape', () => enterTfrLandscape());
     onTap('tfrBtnPrevPage', () => {
-      if (tfrPageIdx > 0) renderTfrPage(tfrPageIdx - 1, true);
+      if (tfrPageIdx > 0) {
+        renderTfrPage(tfrPageIdx - 1, true);
+        syncTfrPageOffset();
+      }
     });
     onTap('tfrBtnNextPage', () => {
-      if (tfrPageIdx + 1 < tfrPages.length) renderTfrPage(tfrPageIdx + 1, true);
+      if (tfrPageIdx + 1 < tfrPages.length) {
+        renderTfrPage(tfrPageIdx + 1, true);
+        syncTfrPageOffset();
+      }
     });
     onTap('tfrBtnMom', () => {
       tfrMomMode = !tfrMomMode;
@@ -2694,6 +2918,45 @@
     onTap('tfrBtnBack15', () => skipTafsir(-TAFSIR_SKIP_SECONDS));
     onTap('tfrBtnFwd15', () => skipTafsir(TAFSIR_SKIP_SECONDS));
     onTap('tfrBtnSpeed', () => cycleTfrSpeed());
+
+    // زرّا سرعة التمرير التلقائي (-/+) داخل المشغل العائم (يُنشآن هنا كي لا يُعدَّل index.html)
+    const floatingBar = tfrEl('tfrPlayerBar');
+    if (floatingBar && !tfrEl('tfrScrollRow')) {
+      const row = document.createElement('div');
+      row.id = 'tfrScrollRow';
+      row.className = 'tafsir-controls';
+      row.style.justifyContent = 'center';
+      row.style.gap = '12px';
+      row.innerHTML =
+        '<button id="tfrBtnScrollSlower" class="tafsir-ctl-btn" type="button" title="إبطاء التمرير التلقائي" aria-label="إبطاء التمرير التلقائي">-</button>' +
+        '<span id="tfrScrollLabel" class="tafsir-now-sub"></span>' +
+        '<button id="tfrBtnScrollFaster" class="tafsir-ctl-btn" type="button" title="تسريع التمرير التلقائي" aria-label="تسريع التمرير التلقائي">+</button>';
+      floatingBar.appendChild(row);
+    }
+    onTap('tfrBtnScrollSlower', () => changeTfrScrollSpeed(-1));
+    onTap('tfrBtnScrollFaster', () => changeTfrScrollSpeed(1));
+
+    // أزرار السرعة في شريط العرض الأفقي (حيث يختفي المشغل العائم)
+    const hudAudio = document.querySelector('#tfrHud .hud-audio-group');
+    if (hudAudio && !tfrEl('tfrBtnHudScrollSlower')) {
+      const slower = document.createElement('button');
+      slower.id = 'tfrBtnHudScrollSlower';
+      slower.className = 'hud-mini-btn';
+      slower.type = 'button';
+      slower.title = 'إبطاء التمرير التلقائي';
+      slower.textContent = '↕-';
+      const faster = document.createElement('button');
+      faster.id = 'tfrBtnHudScrollFaster';
+      faster.className = 'hud-mini-btn';
+      faster.type = 'button';
+      faster.title = 'تسريع التمرير التلقائي';
+      faster.textContent = '↕+';
+      hudAudio.insertBefore(faster, hudAudio.firstChild);
+      hudAudio.insertBefore(slower, hudAudio.firstChild);
+    }
+    onTap('tfrBtnHudScrollSlower', () => changeTfrScrollSpeed(-1), true);
+    onTap('tfrBtnHudScrollFaster', () => changeTfrScrollSpeed(1), true);
+    refreshTfrScrollSpeedLabel();
 
     const playerBar = tfrEl('tfrPlayerBar');
     if (playerBar) {
@@ -2743,14 +3006,52 @@
     onTap('tfrBtnHudFontPlus', () => changeTfrFontSize(2), true);
     onTap('tfrBtnHudFontMinus', () => changeTfrFontSize(-2), true);
     onTap('tfrBtnHudPrevPage', () => {
-      if (tfrPageIdx > 0) renderTfrPage(tfrPageIdx - 1, true);
+      if (tfrPageIdx > 0) {
+        renderTfrPage(tfrPageIdx - 1, true);
+        syncTfrPageOffset();
+      }
     }, true);
     onTap('tfrBtnHudNextPage', () => {
-      if (tfrPageIdx + 1 < tfrPages.length) renderTfrPage(tfrPageIdx + 1, true);
+      if (tfrPageIdx + 1 < tfrPages.length) {
+        renderTfrPage(tfrPageIdx + 1, true);
+        syncTfrPageOffset();
+      }
     }, true);
     onTap('tfrBtnHudPlay', () => toggleTafsirPlayPause(), true);
     onTap('tfrBtnHudBack15', () => skipTafsir(-TAFSIR_SKIP_SECONDS), true);
     onTap('tfrBtnHudFwd15', () => skipTafsir(TAFSIR_SKIP_SECONDS), true);
+
+    // لمس الورقة لتمريرها يدوياً يوقف التمرير التلقائي مؤقتاً (لمس الأشرطة لا يوقفه)
+    const touchPaper = tfrEl('tfrPaper');
+    if (touchPaper) {
+      touchPaper.addEventListener(
+        'touchstart',
+        () => {
+          tfrUserHeld = true;
+          tfrUserMoved = true;
+          tfrLastUserAt = Date.now();
+        },
+        { passive: true }
+      );
+      ['touchend', 'touchcancel'].forEach((ev) => {
+        touchPaper.addEventListener(
+          ev,
+          () => {
+            tfrUserHeld = false;
+            tfrLastUserAt = Date.now();
+          },
+          { passive: true }
+        );
+      });
+      touchPaper.addEventListener(
+        'wheel',
+        () => {
+          tfrUserMoved = true;
+          tfrLastUserAt = Date.now();
+        },
+        { passive: true }
+      );
+    }
 
     // لمسة على منطقة الآيات: إخفاء الأشرطة إن كانت ظاهرة وإظهارها فوراً إن كانت مخفية
     const paper = tfrEl('tfrPaper');
