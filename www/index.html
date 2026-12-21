@@ -14,6 +14,83 @@
   <link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri:wght@400;700&family=Cairo:wght@400;600;700;800&family=Scheherazade+New:wght@400;700&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="style.css" />
+
+  <!-- تنسيقات تبويب «التفسير» المستقل (مضمَّنة هنا كي لا يُعدَّل style.css) -->
+  <style id="tafsirTabStyles">
+    /* ستة تبويبات في الشريط السفلي بدل خمسة */
+    .bottom-nav { grid-template-columns: repeat(6, 1fr); padding-left: 2px; padding-right: 2px; }
+    .bottom-nav .nav-item { padding-left: 1px; padding-right: 1px; font-size: 0.68rem; }
+
+    #view-tafsir { padding-bottom: 20px; }
+    .tafsir-hero-card { display: flex; flex-direction: column; gap: 8px; text-align: center; align-items: center; }
+    .tafsir-hero-card .input-with-clear { width: 100%; }
+    .tafsir-hero-title { margin: 0; font-family: 'Amiri', 'Cairo', serif; font-size: 1.35rem; line-height: 1.55; font-weight: 700; color: var(--gold-light); }
+    .tafsir-source-note { margin: 0; font-size: 0.78rem; line-height: 1.6; }
+    .tafsir-source-note.is-error { color: #fca5a5; }
+    .tafsir-retry-btn { margin-top: 2px; }
+
+    .tafsir-surah-list { display: flex; flex-direction: column; gap: 8px; }
+    .tafsir-empty { padding: 18px; text-align: center; color: var(--text-muted); font-size: 0.9rem; }
+    .tafsir-row {
+      display: flex; align-items: center; gap: 12px; width: 100%;
+      padding: 10px 12px; border-radius: var(--radius-md);
+      border: 1px solid var(--border-gold); background: var(--bg-card);
+      color: var(--text-main); font-family: inherit; text-align: right; cursor: pointer;
+      transition: border-color 0.18s ease, background 0.18s ease, transform 0.12s ease;
+    }
+    .tafsir-row:active { transform: scale(0.985); border-color: var(--gold-primary); }
+    .tafsir-row.is-active { border-color: var(--border-gold-strong); background: rgba(212, 175, 55, 0.14); }
+    .tafsir-row-num {
+      width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(212, 175, 55, 0.14); border: 1px solid var(--border-gold-strong);
+      color: var(--gold-light); font-size: 0.8rem; font-weight: 800;
+    }
+    .tafsir-row.is-active .tafsir-row-num { background: linear-gradient(135deg, var(--gold-light), var(--gold-primary)); color: #041f18; }
+    .tafsir-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .tafsir-row-name { font-size: 1rem; font-weight: 800; line-height: 1.35; }
+    .tafsir-row-meta { font-size: 0.72rem; color: var(--text-muted); line-height: 1.4; }
+    .tafsir-row-dl {
+      flex-shrink: 0; min-width: 40px; height: 34px; padding: 0 8px; border-radius: 999px;
+      border: 1px solid var(--border-gold); background: var(--bg-elevated); color: var(--gold-light);
+      font-family: inherit; font-size: 0.74rem; font-weight: 800; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+    }
+    .tafsir-row-dl.is-done { color: #6ee7b7; border-color: rgba(16, 185, 129, 0.5); }
+    .tafsir-row-dl.is-busy { color: var(--gold-primary); border-color: var(--border-gold-strong); }
+    .tafsir-row-dl.is-armed { color: #fecaca; border-color: rgba(248, 113, 113, 0.7); background: rgba(127, 29, 29, 0.45); }
+
+    .tafsir-player {
+      position: sticky; bottom: calc(76px + var(--safe-bottom)); z-index: 40;
+      display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 12px;
+      border-radius: var(--radius-lg); border: 1px solid var(--border-gold-strong);
+      background: var(--bg-card-solid); box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.5);
+    }
+    .tafsir-now-title { display: block; font-size: 0.95rem; font-weight: 800; color: var(--gold-light); line-height: 1.35; }
+    .tafsir-now-sub { display: block; font-size: 0.72rem; color: var(--text-muted); line-height: 1.4; min-height: 1em; }
+    .tafsir-seek { width: 100%; height: 4px; margin: 4px 0 0; display: block; accent-color: var(--gold-primary); cursor: pointer; direction: ltr; }
+    .tafsir-time-row { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--text-muted); font-variant-numeric: tabular-nums; direction: ltr; }
+    .tafsir-controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; direction: ltr; }
+    .tafsir-ctl-btn {
+      min-width: 44px; height: 40px; padding: 0 8px; border-radius: 999px;
+      border: 1px solid var(--border-gold); background: var(--bg-elevated); color: var(--text-main);
+      font-family: inherit; font-size: 0.78rem; font-weight: 800; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .tafsir-ctl-btn:active { transform: scale(0.95); }
+    .tafsir-play-btn {
+      width: 52px; height: 52px; border-radius: 50%; border: none; flex-shrink: 0;
+      background: linear-gradient(135deg, var(--gold-light), var(--gold-primary)); color: #041f18;
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+    .tafsir-play-btn:active { transform: scale(0.95); }
+    .tafsir-play-btn svg { width: 24px; height: 24px; }
+    .tafsir-dl-status { font-size: 0.72rem; color: var(--text-muted); text-align: center; min-height: 1.1em; line-height: 1.4; }
+    .tafsir-ctl-btn.is-done { color: #6ee7b7; border-color: rgba(16, 185, 129, 0.5); }
+    .tafsir-ctl-btn.is-busy { color: var(--gold-primary); border-color: var(--border-gold-strong); }
+    .tafsir-ctl-btn.is-armed { color: #fecaca; border-color: rgba(248, 113, 113, 0.7); background: rgba(127, 29, 29, 0.45); }
+  </style>
 </head>
 <body>
   <!-- خلفية زخرفية خفيفة -->
@@ -107,7 +184,7 @@
         <button class="quick-card" type="button" data-goto="quran">
           <div class="quick-icon">📖</div>
           <div class="quick-label">المصحف الشريف</div>
-          <div class="quick-sub">قراءة صافية + تفسير المختصر</div>
+          <div class="quick-sub">قراءة صافية بالرسم العثماني</div>
         </button>
         <button class="quick-card" type="button" data-goto="adhan">
           <div class="quick-icon">🕌</div>
@@ -295,7 +372,6 @@
               <button id="btnLandscapeNextPage" class="hud-mini-btn" type="button" title="الصفحة التالية">ص ▶</button>
             </div>
             <div class="hud-audio-group">
-              <button id="btnLandscapeTafsir" class="hud-mini-btn" type="button" title="تفسير الآية">📖</button>
               <button id="btnLandscapePrev" class="hud-mini-btn" type="button" title="الآية السابقة">⏮</button>
               <button id="btnLandscapePlayPause" class="hud-play-btn" type="button" title="تشغيل/إيقاف">▶</button>
               <button id="btnLandscapeNext" class="hud-mini-btn" type="button" title="الآية التالية">⏭</button>
@@ -322,32 +398,6 @@
               <span id="mushafPageBottomInfo" class="mushaf-page-bottom-info">صفحة ١ • الجزء ١</span>
             </div>
           </div>
-
-          <!-- بطاقة التفسير المختصر (Bottom Sheet) متوافقة مع الوضع العادي والأفقي -->
-          <div id="tafsirBackdrop" class="tafsir-backdrop hidden"></div>
-          <div id="tafsirBottomSheet" class="tafsir-bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="tafsirSheetTitle">
-            <div class="tafsir-sheet-handle"></div>
-            <div class="tafsir-sheet-header">
-              <div>
-                <span class="badge-gold">المختصر في تفسير القرآن الكريم</span>
-                <h3 id="tafsirSheetTitle" class="tafsir-sheet-title">سورة الفاتحة • الآية ١</h3>
-              </div>
-              <button id="btnCloseTafsirSheet" class="modal-close-btn" type="button" aria-label="إغلاق التفسير">✕</button>
-            </div>
-
-            <div id="tafsirAyahSnippet" class="tafsir-ayah-snippet uthmani-text"></div>
-
-            <div class="tafsir-audio-bar">
-              <button id="btnListenAsmariTafsir" class="btn-royal-gold btn-asmari" type="button">
-                <span id="asmariBtnIcon">🔊</span>
-                <span id="asmariBtnText">استماع للتفسير بصوت د. عبد الله الأسمري</span>
-              </button>
-            </div>
-
-            <div id="tafsirBodyText" class="tafsir-body-text">
-              جاري جلب التفسير المعتمد من مركز تفسير للدراسات القرآنية...
-            </div>
-          </div>
         </div>
 
         <!-- 3. المشغل الصوتي السفلي الرفيع والمضغوط (سطر واحد أنيق يختفي ويظهر باللمس) -->
@@ -355,10 +405,6 @@
           <input id="playerSeekBar" class="player-seek-bar slim" type="range" min="0" max="100" value="0" step="0.1" aria-label="شريط التقدم الصوتي" />
 
           <div class="slim-player-row">
-            <button id="btnOpenCurrentTafsir" class="slim-tafsir-btn" type="button" title="تفسير الآية الحالية">
-              <span>📖 تفسير الآية</span>
-            </button>
-
             <div class="slim-player-meta">
               <span id="playerNowPlaying" class="player-now-playing">سورة الفاتحة • ١</span>
               <span class="player-time-readout">
@@ -642,6 +688,51 @@
       </div>
     </section>
 
+    <!-- ==================== 6. التفسير: «المختصر في تفسير القرآن الكريم» صوتياً (قسم مستقل) ==================== -->
+    <section id="view-tafsir" class="tab-view" aria-label="التفسير الصوتي">
+      <div class="card tafsir-hero-card">
+        <span class="badge-gold">إصدار مركز تفسير للدراسات القرآنية</span>
+        <h2 class="tafsir-hero-title">المختصر في تفسير القرآن الكريم صوتياً</h2>
+        <p id="tafsirSourceNote" class="small-muted tafsir-source-note">اضغط على أي سورة ليبدأ صوت المختصر في تفسير القرآن الكريم فوراً.</p>
+        <button id="btnTafsirRetry" class="btn-outline-gold btn-sm tafsir-retry-btn hidden" type="button">إعادة المحاولة</button>
+
+        <div class="input-with-clear">
+          <input id="tafsirSurahSearch" class="luxury-input" type="search" enterkeyhint="search" placeholder="ابحث عن سورة: البقرة، يس، 18..." autocomplete="off" />
+          <button id="btnClearTafsirSearch" class="clear-input-btn hidden" type="button" aria-label="مسح">✕</button>
+        </div>
+      </div>
+
+      <div id="tafsirSurahList" class="tafsir-surah-list">
+        <!-- يُبنى عبر quran.js: 114 سورة -->
+      </div>
+
+      <!-- مشغل التفسير (يظهر بعد اختيار أول سورة) -->
+      <div id="tafsirPlayerBar" class="tafsir-player hidden" role="region" aria-label="مشغل التفسير الصوتي">
+        <div class="tafsir-player-meta">
+          <span id="tafsirNowTitle" class="tafsir-now-title">---</span>
+          <span id="tafsirNowSub" class="tafsir-now-sub"></span>
+        </div>
+
+        <input id="tafsirSeekBar" class="tafsir-seek" type="range" min="0" max="100" value="0" step="0.1" aria-label="شريط التقدم الصوتي للتفسير" />
+        <div class="tafsir-time-row">
+          <span id="tafsirCurTime">00:00</span>
+          <span id="tafsirDurTime">00:00</span>
+        </div>
+
+        <div class="tafsir-controls">
+          <button id="btnTafsirSpeed" class="tafsir-ctl-btn" type="button" title="سرعة الصوت" aria-label="سرعة الصوت">1×</button>
+          <button id="btnTafsirBack15" class="tafsir-ctl-btn" type="button" title="تأخير 15 ثانية" aria-label="تأخير 15 ثانية">−15ث</button>
+          <button id="btnTafsirPlayPause" class="tafsir-play-btn" type="button" title="تشغيل / إيقاف مؤقت" aria-label="تشغيل / إيقاف مؤقت">
+            <svg id="tafsirPlayIcon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+            <svg id="tafsirPauseIcon" class="hidden" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" /></svg>
+          </button>
+          <button id="btnTafsirFwd15" class="tafsir-ctl-btn" type="button" title="تقديم 15 ثانية" aria-label="تقديم 15 ثانية">+15ث</button>
+          <button id="btnTafsirDownload" class="tafsir-ctl-btn" type="button" title="تحميل السورة للاستماع بدون إنترنت" aria-label="تحميل السورة للاستماع بدون إنترنت">⬇</button>
+        </div>
+        <div id="tafsirDlStatus" class="tafsir-dl-status"></div>
+      </div>
+    </section>
+
   </main>
 
   <!-- شريط التنقل السفلي -->
@@ -683,6 +774,18 @@
         <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
       </svg>
       <span>القبلة</span>
+    </button>
+
+    <button class="nav-item" type="button" data-tab="tafsir">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 14v-2a8 8 0 0 1 16 0v2" />
+        <rect x="2.5" y="14" width="3.5" height="6" rx="1.2" />
+        <rect x="18" y="14" width="3.5" height="6" rx="1.2" />
+        <path d="M12 19.5v-7" />
+        <path d="M12 12.5c-1-.9-2.5-1.2-4-1v7c1.5-.2 3 .1 4 1" />
+        <path d="M12 12.5c1-.9 2.5-1.2 4-1v7c-1.5-.2-3 .1-4 1" />
+      </svg>
+      <span>التفسير</span>
     </button>
   </nav>
 

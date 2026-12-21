@@ -526,30 +526,16 @@
     }
     lastBackEventAt = now;
 
-    // أ-1) بطاقة التفسير مفتوحة -> إغلاقها فقط (عبر زرها ليتوقف صوتها أيضاً)
-    const tafsirSheet = document.getElementById('tafsirBottomSheet');
-    if (tafsirSheet && !tafsirSheet.classList.contains('hidden')) {
-      const closeBtn = document.getElementById('btnCloseTafsirSheet');
-      if (closeBtn) {
-        closeBtn.click();
-      } else {
-        tafsirSheet.classList.add('hidden');
-        const tafsirBackdrop = document.getElementById('tafsirBackdrop');
-        if (tafsirBackdrop) tafsirBackdrop.classList.add('hidden');
-      }
-      return;
-    }
-
-    // أ-2) أي نافذة منبثقة أخرى مفتوحة (الإعدادات/الثيمات، تثبيت آية، اختيار مسجد... إلخ) -> إغلاقها فقط
+    // أ-1) أي نافذة منبثقة مفتوحة (الإعدادات/الثيمات، تثبيت آية، اختيار مسجد... إلخ) -> إغلاقها فقط
     const openDialogs = Array.from(
       document.querySelectorAll('.modal-backdrop:not(.hidden), [role="dialog"]:not(.hidden)')
-    ).filter((el) => el.id !== 'tafsirBottomSheet');
+    );
     if (openDialogs.length > 0) {
       openDialogs.forEach((el) => el.classList.add('hidden'));
       return;
     }
 
-    // أ-3) قائمة نتائج بحث القراء مفتوحة -> إغلاقها فقط
+    // أ-2) قائمة نتائج بحث القراء مفتوحة -> إغلاقها فقط
     const reciterResults = document.getElementById('reciterSearchResults');
     if (reciterResults && !reciterResults.classList.contains('hidden')) {
       reciterResults.classList.add('hidden');
@@ -558,7 +544,7 @@
       return;
     }
 
-    // أ-4) وضع ملء الشاشة بالعرض للمصحف مفعّل -> الخروج منه فقط
+    // أ-3) وضع ملء الشاشة بالعرض للمصحف مفعّل -> الخروج منه فقط
     if (document.body.classList.contains('quran-landscape-active')) {
       const exitLandscapeBtn = document.getElementById('btnExitLandscape');
       if (exitLandscapeBtn) exitLandscapeBtn.click();
