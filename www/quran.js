@@ -1293,6 +1293,7 @@
     }
     const btn = document.getElementById('btnTafsirSpeed');
     if (btn) btn.textContent = `${tafsirSpeed}×`;
+    refreshTfrSpeedLabel();
   }
 
   function updateTafsirPlayButton() {
@@ -1305,6 +1306,7 @@
     tafsirRowEls.forEach((row, n) => {
       row.classList.toggle('is-active', n === tafsirSelectedSurah);
     });
+    refreshTfrPlayButtons();
   }
 
   function updateTafsirNowPlayingUI(statusText) {
@@ -1329,9 +1331,11 @@
     }
     updateTafsirPlayButton();
     refreshTafsirDownloadUI();
+    refreshTfrNowPlaying();
   }
 
   function updateTafsirProgressUI() {
+    refreshTfrProgressUI();
     if (tafsirScrubbing) return;
     const seek = document.getElementById('tafsirSeekBar');
     const cur = document.getElementById('tafsirCurTime');
@@ -1912,7 +1916,7 @@
         return;
       }
       const row = e.target.closest('.tafsir-row');
-      if (row) playTafsirSurah(Number(row.dataset.surah));
+      if (row) openTafsirReader(Number(row.dataset.surah));
     });
     list.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -1920,7 +1924,7 @@
       const row = e.target.closest('.tafsir-row');
       if (row) {
         e.preventDefault();
-        playTafsirSurah(Number(row.dataset.surah));
+        openTafsirReader(Number(row.dataset.surah));
       }
     });
 
@@ -2051,6 +2055,862 @@
       if (document.visibilityState === 'hidden') persistTafsirPosition(true);
     });
     window.addEventListener('pagehide', () => persistTafsirPosition(true));
+
+    bindTafsirReader();
+  }
+
+  // ==================== قارئ آيات التفسير: صفحة المصحف نفسها + تظليل وتمرير متزامنان مع صوت المختصر ====================
+  // مستقل تماماً عن قارئ المصحف: معرّفات tfr* وحالة وإعدادات محفوظة خاصة به، ولا يغيّر أي حالة في قسم القرآن.
+  // لا توجد توقيتات رسمية لكل آية في تسجيل المختصر، لذلك تُحدَّد الآية الحالية بتقدير نسبي:
+  // موضع التشغيل من إجمالي مدة التسجيل (وكل أجزائه) موزّعاً على الآيات بحسب طول حروفها + وزن ثابت لكل آية.
+  const TFR_SPEEDS = [1, 1.25, 1.5];
+  const TFR_PAPERS = ['cream', 'white', 'sage', 'dark'];
+  const TFR_BARS_IDLE_MS = 5000;
+  const TFR_INTRO_MAX_SEC = 6;
+  const TFR_INTRO_MAX_FRACTION = 0.02;
+  const TFR_AYAH_BASE_WEIGHT = 24;
+  const TFR_PAPER_KEY = 'mihrab_tafsir_paper';
+  const TFR_PREV_LIGHT_PAPER_KEY = 'mihrab_tafsir_prev_light_paper';
+  const TFR_FONT_KEY = 'mihrab_tafsir_font_size';
+  const TFR_MOM_KEY = 'mihrab_tafsir_mom_mode';
+  const TFR_AUTOSCROLL_KEY = 'mihrab_tafsir_autoscroll';
+
+  function tfrInitialPaper() {
+    const saved = App.storage.get(TFR_PAPER_KEY, App.storage.get('mihrab_mushaf_paper', 'cream'));
+    return TFR_PAPERS.includes(saved) ? saved : 'cream';
+  }
+
+  function tfrInitialFontSize() {
+    const n = Number(App.storage.get(TFR_FONT_KEY, App.storage.get('mihrab_quran_font_size', 26)));
+    return Number.isFinite(n) ? Math.max(18, Math.min(44, n)) : 26;
+  }
+
+  let tfrBound = false;
+  let tfrOpen = false;
+  let tfrSurah = 0;
+  let tfrAyahs = [];
+  let tfrWeightStarts = [];
+  let tfrPages = [];
+  let tfrPageIdx = 0;
+  let tfrActiveIdx = -1;
+  let tfrLoadToken = 0;
+  let tfrListScrollY = 0;
+  let tfrBarsVisible = false;
+  let tfrBarsTimer = null;
+  let tfrScrubbing = false;
+  let tfrLandscape = false;
+  let tfrLandscapeRotated = false;
+  let tfrGeometryBound = false;
+  let tfrTouchBound = false;
+  let tfrHudTimer = null;
+  let tfrPaperStyle = tfrInitialPaper();
+  let tfrPrevLightPaper = TFR_PAPERS.includes(App.storage.get(TFR_PREV_LIGHT_PAPER_KEY, 'cream'))
+    ? App.storage.get(TFR_PREV_LIGHT_PAPER_KEY, 'cream')
+    : 'cream';
+  let tfrFontSize = tfrInitialFontSize();
+  let tfrMomMode = Boolean(App.storage.get(TFR_MOM_KEY, false));
+  const tfrPartDurations = new Map();
+
+  function tfrEl(id) {
+    return document.getElementById(id);
+  }
+
+  function isTfrAutoScrollOn() {
+    const box = tfrEl('tfrAutoScroll');
+    return !box || box.checked;
+  }
+
+  // ---------- إعدادات العرض (الخط، الورق، الوضع الليلي، وضع الوالدة) ----------
+  function applyTfrFontSize() {
+    const view = tfrEl('tfrReadingView');
+    if (view) view.style.setProperty('--quran-font-size', `${tfrFontSize}px`);
+    App.storage.set(TFR_FONT_KEY, tfrFontSize);
+  }
+
+  function applyTfrMomUI() {
+    const view = tfrEl('tfrReadingView');
+    if (view) view.classList.toggle('tfr-mom', tfrMomMode);
+    const btn = tfrEl('tfrBtnMom');
+    if (btn) {
+      btn.classList.toggle('active', tfrMomMode);
+      btn.innerHTML = tfrMomMode ? '<span>🌙 وضع الوالدة: مفعّل</span>' : '<span>🌙 وضع الوالدة: مغلق</span>';
+    }
+  }
+
+  function applyTfrPaperStyle(paperStyle, savePrevLight = true) {
+    const valid = TFR_PAPERS.includes(paperStyle) ? paperStyle : 'cream';
+    tfrPaperStyle = valid;
+    App.storage.set(TFR_PAPER_KEY, valid);
+
+    if (savePrevLight && valid !== 'dark') {
+      tfrPrevLightPaper = valid;
+      App.storage.set(TFR_PREV_LIGHT_PAPER_KEY, valid);
+    }
+
+    const paperEl = tfrEl('tfrPaper');
+    if (paperEl) paperEl.setAttribute('data-paper', valid);
+
+    document.querySelectorAll('#tfrTopBar .tfr-bg-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.paper === valid);
+    });
+
+    const isDark = valid === 'dark';
+    const nightBtn = tfrEl('tfrBtnNight');
+    const nightIcon = tfrEl('tfrNightIcon');
+    if (nightBtn) nightBtn.classList.toggle('active', isDark);
+    if (nightIcon) nightIcon.textContent = isDark ? '☀️' : '🌙';
+    refreshTfrHudInfo();
+  }
+
+  function toggleTfrNightMode() {
+    if (tfrPaperStyle === 'dark') {
+      applyTfrPaperStyle(tfrPrevLightPaper || 'cream', true);
+      App.showToast('تمت العودة لخلفية المصحف النهارية', 'info');
+    } else {
+      applyTfrPaperStyle('dark', false);
+      App.showToast('تم تفعيل الوضع الليلي الداكن للقراءة', 'success');
+    }
+  }
+
+  function changeTfrFontSize(delta) {
+    tfrFontSize = Math.max(18, Math.min(44, tfrFontSize + delta));
+    applyTfrFontSize();
+  }
+
+  // ---------- النص العثماني وصفحات المصحف ----------
+  function buildTfrWeightStarts() {
+    const weights = tfrAyahs.map(
+      (a) => Math.max(1, stripArabicMarksForLength(a.text).replace(/\s/g, '').length) + TFR_AYAH_BASE_WEIGHT
+    );
+    const total = weights.reduce((sum, w) => sum + w, 0) || 1;
+    tfrWeightStarts = [];
+    let acc = 0;
+    for (let i = 0; i < weights.length; i++) {
+      tfrWeightStarts.push(acc / total);
+      acc += weights[i];
+    }
+  }
+
+  function buildTfrPages(ayahs) {
+    const pagesMap = new Map();
+    ayahs.forEach((ayah, i) => {
+      const pNum = ayah.page || 1;
+      if (!pagesMap.has(pNum)) {
+        pagesMap.set(pNum, { page: pNum, juz: ayah.juz || 1, ayahIndices: [] });
+      }
+      pagesMap.get(pNum).ayahIndices.push(i);
+    });
+    return Array.from(pagesMap.values());
+  }
+
+  function findTfrPageIndex(ayahIdx) {
+    for (let i = 0; i < tfrPages.length; i++) {
+      if (tfrPages[i].ayahIndices.includes(ayahIdx)) return i;
+    }
+    return 0;
+  }
+
+  function renderTfrPage(pageIdx, scrollToTop = false) {
+    if (!tfrPages.length || !(tfrSurah >= 1)) return;
+    tfrPageIdx = Math.max(0, Math.min(pageIdx, tfrPages.length - 1));
+    const pageObj = tfrPages[tfrPageIdx];
+    const meta = SURAHS_META[tfrSurah - 1];
+
+    const headerCard = tfrEl('tfrHeaderCard');
+    const basmalaEl = tfrEl('tfrBasmala');
+    const titleEl = tfrEl('tfrSurahTitle');
+    const metaEl = tfrEl('tfrSurahMeta');
+    const topSurahName = tfrEl('tfrTopSurahName');
+    if (titleEl) titleEl.textContent = `سورة ${meta[0]}`;
+    if (topSurahName) topSurahName.textContent = `سورة ${meta[0]}`;
+    if (metaEl) metaEl.textContent = `${meta[2]} • ${App.toArabicDigits(meta[1])} آيات`;
+
+    if (headerCard) headerCard.classList.toggle('hidden', tfrPageIdx !== 0);
+    if (basmalaEl) {
+      basmalaEl.classList.toggle('hidden', tfrPageIdx !== 0 || tfrSurah === 1 || tfrSurah === 9);
+    }
+
+    const pageInfoText = `صفحة ${App.toArabicDigits(pageObj.page)} • الجزء ${App.toArabicDigits(pageObj.juz)}`;
+    const topPageLabel = tfrEl('tfrPageLabel');
+    const bottomInfo = tfrEl('tfrPageBottomInfo');
+    if (topPageLabel) topPageLabel.textContent = pageInfoText;
+    if (bottomInfo) bottomInfo.textContent = `سورة ${meta[0]} — ${pageInfoText}`;
+
+    const disablePrev = tfrPageIdx <= 0;
+    const disableNext = tfrPageIdx >= tfrPages.length - 1;
+    ['tfrBtnPrevPage', 'tfrBtnHudPrevPage'].forEach((id) => {
+      const btn = tfrEl(id);
+      if (btn) btn.disabled = disablePrev;
+    });
+    ['tfrBtnNextPage', 'tfrBtnHudNextPage'].forEach((id) => {
+      const btn = tfrEl(id);
+      if (btn) btn.disabled = disableNext;
+    });
+
+    const container = tfrEl('tfrAyahs');
+    if (!container) return;
+    container.innerHTML = '';
+
+    const frag = document.createDocumentFragment();
+    pageObj.ayahIndices.forEach((ayahIdx) => {
+      const ayah = tfrAyahs[ayahIdx];
+      const span = document.createElement('span');
+      span.className = 'mushaf-ayah';
+      span.id = `tfr-ayah-${ayahIdx}`;
+      span.dataset.index = String(ayahIdx);
+      if (tfrActiveIdx === ayahIdx) span.classList.add('active-ayah');
+      span.innerHTML = `${ayah.text}<span class="mushaf-ayah-num">﴿${App.toArabicDigits(ayah.numberInSurah)}﴾</span> `;
+      span.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+      });
+      frag.appendChild(span);
+    });
+    container.appendChild(frag);
+
+    if (scrollToTop) {
+      if (tfrLandscape) {
+        const paperEl = tfrEl('tfrPaper');
+        if (paperEl) paperEl.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        (document.scrollingElement || document.documentElement).scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+  }
+
+  async function loadTfrSurahText(surah) {
+    const token = ++tfrLoadToken;
+    const container = tfrEl('tfrAyahs');
+    if (container) {
+      container.innerHTML = '<div class="loading-state">جاري تحميل النص العثماني المعتمد...</div>';
+    }
+    try {
+      const items = await fetchUthmaniSurahText(surah);
+      if (token !== tfrLoadToken || !tfrOpen || tfrSurah !== surah) return;
+      tfrAyahs = items;
+      tfrPages = buildTfrPages(tfrAyahs);
+      buildTfrWeightStarts();
+      tfrActiveIdx = -1;
+
+      const synced = computeTfrAyahIndex();
+      const startIdx = synced >= 0 ? synced : 0;
+      tfrActiveIdx = startIdx;
+      renderTfrPage(findTfrPageIndex(startIdx), false);
+      if (synced > 0 && isTfrAutoScrollOn()) {
+        setTimeout(() => scrollToTfrAyahCentered(startIdx), 140);
+      }
+      refreshTfrHudInfo();
+    } catch (err) {
+      if (token !== tfrLoadToken) return;
+      if (container) {
+        container.innerHTML = '<div class="loading-state">تعذر تحميل نص السورة، تحقق من اتصال الإنترنت ثم أعد فتح السورة.</div>';
+      }
+      App.showToast('تعذر جلب نص السورة من الخادم', 'warn');
+    }
+  }
+
+  // ---------- مزامنة التظليل مع تقدّم صوت المختصر ----------
+  function recordTfrPartDuration() {
+    if (!tafsirCurrent || isTafsirSilentSrc()) return;
+    const d = tafsirPlayer.duration;
+    if (Number.isFinite(d) && d > 0) {
+      tfrPartDurations.set(`${tafsirCurrent.surah}:${tafsirCurrent.partIdx}`, d);
+    }
+  }
+
+  // الزمن المنقضي والإجمالي عبر كل أجزاء ملف السورة (الجزء غير المعروف مدته يُقدَّر بمتوسط المعروف)
+  function getTfrOverallProgress() {
+    const cur = tafsirCurrent;
+    if (!cur || cur.surah !== tfrSurah || !tafsirSrcAssigned || isTafsirSilentSrc()) return null;
+    const d = tafsirPlayer.duration;
+    const t = tafsirPlayer.currentTime;
+    if (!Number.isFinite(d) || d <= 0 || !Number.isFinite(t)) return null;
+
+    const n = cur.parts.length;
+    const durs = [];
+    for (let i = 0; i < n; i++) {
+      const v = i === cur.partIdx ? d : tfrPartDurations.get(`${cur.surah}:${i}`);
+      durs.push(Number.isFinite(v) && v > 0 ? v : 0);
+    }
+    const known = durs.filter((v) => v > 0);
+    const avg = known.reduce((sum, v) => sum + v, 0) / (known.length || 1);
+
+    let total = 0;
+    let elapsed = 0;
+    for (let i = 0; i < n; i++) {
+      const v = durs[i] > 0 ? durs[i] : avg;
+      total += v;
+      if (i < cur.partIdx) elapsed += v;
+    }
+    elapsed += Math.min(Math.max(0, t), d);
+    return { elapsed, total };
+  }
+
+  function computeTfrAyahIndex() {
+    if (!tfrWeightStarts.length) return -1;
+    const prog = getTfrOverallProgress();
+    if (!prog) return -1;
+    const intro = Math.min(TFR_INTRO_MAX_SEC, prog.total * TFR_INTRO_MAX_FRACTION);
+    const content = Math.max(1, prog.total - intro);
+    const f = Math.min(1, Math.max(0, (prog.elapsed - intro) / content));
+
+    let lo = 0;
+    let hi = tfrWeightStarts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (tfrWeightStarts[mid] <= f + 1e-9) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  }
+
+  function markTfrActiveAyahElement(idx) {
+    document.querySelectorAll('#tfrAyahs .mushaf-ayah.active-ayah').forEach((el) => {
+      el.classList.remove('active-ayah');
+    });
+    const el = tfrEl(`tfr-ayah-${idx}`);
+    if (el) el.classList.add('active-ayah');
+  }
+
+  function scrollToTfrAyahCentered(index) {
+    const targetEl = tfrEl(`tfr-ayah-${index}`);
+    if (!targetEl) return;
+
+    if (tfrLandscape) {
+      const paper = tfrEl('tfrPaper');
+      if (paper) {
+        const relTop = getRelativeOffsetTop(targetEl, paper);
+        const desired = Math.max(0, relTop - paper.clientHeight * 0.42);
+        paper.scrollTo({ top: desired, behavior: 'smooth' });
+        return;
+      }
+    }
+
+    const scrollHost = document.scrollingElement || document.documentElement;
+    const rect = targetEl.getBoundingClientRect();
+    const currentScrollTop = scrollHost.scrollTop || window.scrollY || 0;
+    const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+    const desiredTop = Math.max(0, currentScrollTop + rect.top - viewportHeight * 0.4);
+    scrollHost.scrollTo({ top: desiredTop, behavior: 'smooth' });
+  }
+
+  function setTfrActiveAyah(idx, allowScroll) {
+    if (!tfrAyahs[idx]) return;
+    tfrActiveIdx = idx;
+    const follow = allowScroll && isTfrAutoScrollOn();
+
+    const targetPage = findTfrPageIndex(idx);
+    if (follow && targetPage !== tfrPageIdx) {
+      renderTfrPage(targetPage, false);
+    }
+    markTfrActiveAyahElement(idx);
+    if (follow) scrollToTfrAyahCentered(idx);
+    refreshTfrHudInfo();
+  }
+
+  function syncTfrHighlight() {
+    if (!tfrOpen || !tfrAyahs.length) return;
+    const idx = computeTfrAyahIndex();
+    if (idx < 0 || idx === tfrActiveIdx) return;
+    setTfrActiveAyah(idx, true);
+  }
+
+  function onTfrAudioProgress() {
+    if (!tfrOpen) return;
+    recordTfrPartDuration();
+    syncTfrHighlight();
+  }
+
+  // ---------- تحديث واجهة المشغل العائم (تُستدعى من دوال مشغل التفسير الأصلية) ----------
+  function refreshTfrPlayButtons() {
+    if (!tfrOpen) return;
+    const showPause = !tafsirPlayer.paused && !isTafsirSilentSrc() ? true : tafsirPreparing;
+    const playIcon = tfrEl('tfrPlayIcon');
+    const pauseIcon = tfrEl('tfrPauseIcon');
+    if (playIcon) playIcon.classList.toggle('hidden', showPause);
+    if (pauseIcon) pauseIcon.classList.toggle('hidden', !showPause);
+    const hudPlay = tfrEl('tfrBtnHudPlay');
+    if (hudPlay) hudPlay.textContent = showPause ? '⏸' : '▶';
+  }
+
+  function refreshTfrSpeedLabel() {
+    const btn = tfrEl('tfrBtnSpeed');
+    if (btn) btn.textContent = `${tafsirSpeed}×`;
+  }
+
+  function refreshTfrNowPlaying() {
+    if (!tfrOpen) return;
+    const titleEl = tfrEl('tfrNowTitle');
+    const subEl = tfrEl('tfrNowSub');
+    const srcTitle = tfrEl('tafsirNowTitle');
+    const srcSub = tfrEl('tafsirNowSub');
+    if (titleEl) titleEl.textContent = srcTitle && srcTitle.textContent ? srcTitle.textContent : `سورة ${tafsirSurahName(tfrSurah)}`;
+    if (subEl) subEl.textContent = srcSub ? srcSub.textContent : '';
+  }
+
+  function refreshTfrProgressUI() {
+    if (!tfrOpen || tfrScrubbing) return;
+    const seek = tfrEl('tfrSeekBar');
+    const cur = tfrEl('tfrCurTime');
+    const dur = tfrEl('tfrDurTime');
+    const d = tafsirPlayer.duration;
+    const t = tafsirPlayer.currentTime || 0;
+    const hasDur = Number.isFinite(d) && d > 0 && !isTafsirSilentSrc();
+    if (seek) {
+      seek.max = hasDur ? String(d) : '100';
+      seek.value = hasDur ? String(t) : '0';
+    }
+    if (cur) cur.textContent = formatTafsirTime(hasDur ? t : 0);
+    if (dur) dur.textContent = hasDur ? formatTafsirTime(d) : '00:00';
+  }
+
+  function refreshTfrHudInfo() {
+    const label = tfrEl('tfrHudLabel');
+    const nightBtn = tfrEl('tfrBtnHudNight');
+    if (label && tfrSurah >= 1) {
+      const ayahNum = tfrActiveIdx >= 0 && tfrAyahs[tfrActiveIdx] ? tfrAyahs[tfrActiveIdx].numberInSurah : 1;
+      label.textContent = `سورة ${tafsirSurahName(tfrSurah)} • آية ${App.toArabicDigits(ayahNum)}`;
+    }
+    if (nightBtn) nightBtn.textContent = tfrPaperStyle === 'dark' ? '☀️' : '🌙';
+  }
+
+  // ---------- إظهار/إخفاء الأشرطة باللمس ----------
+  function tfrShowBars() {
+    if (!tfrOpen || tfrLandscape) return;
+    const topBar = tfrEl('tfrTopBar');
+    const playerBar = tfrEl('tfrPlayerBar');
+    if (topBar) topBar.classList.remove('bar-hidden');
+    if (playerBar) playerBar.classList.remove('bar-hidden');
+    tfrBarsVisible = true;
+
+    if (tfrBarsTimer) clearTimeout(tfrBarsTimer);
+    tfrBarsTimer = setTimeout(() => {
+      if (tfrScrubbing) {
+        tfrShowBars();
+        return;
+      }
+      tfrHideBars();
+    }, TFR_BARS_IDLE_MS);
+  }
+
+  function tfrHideBars() {
+    const topBar = tfrEl('tfrTopBar');
+    const playerBar = tfrEl('tfrPlayerBar');
+    if (topBar) topBar.classList.add('bar-hidden');
+    if (playerBar) playerBar.classList.add('bar-hidden');
+    tfrBarsVisible = false;
+    if (tfrBarsTimer) {
+      clearTimeout(tfrBarsTimer);
+      tfrBarsTimer = null;
+    }
+  }
+
+  function showTfrHudTemporarily() {
+    if (!tfrLandscape) return;
+    const hud = tfrEl('tfrHud');
+    if (!hud) return;
+    hud.classList.remove('hidden');
+    hud.classList.remove('hud-hidden');
+    if (tfrHudTimer) clearTimeout(tfrHudTimer);
+    tfrHudTimer = setTimeout(() => {
+      if (tfrLandscape) hideTfrHud();
+    }, TFR_BARS_IDLE_MS);
+  }
+
+  function hideTfrHud() {
+    const hud = tfrEl('tfrHud');
+    if (hud) hud.classList.add('hud-hidden');
+    if (tfrHudTimer) {
+      clearTimeout(tfrHudTimer);
+      tfrHudTimer = null;
+    }
+  }
+
+  function toggleTfrBarsOnTap() {
+    if (!tfrOpen) return;
+    if (tfrLandscape) {
+      const hud = tfrEl('tfrHud');
+      const hudShown = hud && !hud.classList.contains('hidden') && !hud.classList.contains('hud-hidden');
+      if (hudShown) hideTfrHud();
+      else showTfrHudTemporarily();
+      return;
+    }
+    if (tfrBarsVisible) tfrHideBars();
+    else tfrShowBars();
+  }
+
+  // ---------- العرض الأفقي بملء الشاشة (نفس آلية المصحف على مسرح مستقل) ----------
+  function applyTfrLandscapeGeometry() {
+    const stage = tfrEl('tfrStage');
+    if (!stage || !tfrLandscape) return;
+
+    const vv = window.visualViewport;
+    const viewW = Math.round((vv && vv.width) || window.innerWidth || document.documentElement.clientWidth || 0);
+    const viewH = Math.round((vv && vv.height) || window.innerHeight || document.documentElement.clientHeight || 0);
+    if (viewW <= 0 || viewH <= 0) return;
+
+    if (viewH > viewW) {
+      tfrLandscapeRotated = true;
+      stage.style.setProperty('--ls-w', `${viewH}px`);
+      stage.style.setProperty('--ls-h', `${viewW}px`);
+      stage.style.setProperty('--ls-transform', `translateX(${viewW}px) rotate(90deg)`);
+    } else {
+      tfrLandscapeRotated = false;
+      stage.style.setProperty('--ls-w', `${viewW}px`);
+      stage.style.setProperty('--ls-h', `${viewH}px`);
+      stage.style.setProperty('--ls-transform', 'none');
+    }
+    stage.classList.toggle('landscape-rotated', tfrLandscapeRotated);
+  }
+
+  function clearTfrLandscapeGeometry() {
+    const stage = tfrEl('tfrStage');
+    tfrLandscapeRotated = false;
+    if (!stage) return;
+    stage.style.removeProperty('--ls-w');
+    stage.style.removeProperty('--ls-h');
+    stage.style.removeProperty('--ls-transform');
+    stage.classList.remove('landscape-rotated');
+  }
+
+  function bindTfrLandscapeGeometryListeners() {
+    if (tfrGeometryBound) return;
+    tfrGeometryBound = true;
+    const onViewportChange = () => {
+      if (tfrLandscape) {
+        applyTfrLandscapeGeometry();
+        setTimeout(() => {
+          if (tfrLandscape) applyTfrLandscapeGeometry();
+        }, 220);
+      }
+    };
+    window.addEventListener('resize', onViewportChange);
+    window.addEventListener('orientationchange', onViewportChange);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', onViewportChange);
+    }
+  }
+
+  function bindTfrRotatedTouchScroll() {
+    if (tfrTouchBound) return;
+    const paper = tfrEl('tfrPaper');
+    if (!paper) return;
+    tfrTouchBound = true;
+
+    let lastX = 0;
+    let dragging = false;
+
+    paper.addEventListener(
+      'touchstart',
+      (e) => {
+        if (!tfrLandscape || !tfrLandscapeRotated || e.touches.length !== 1) return;
+        dragging = true;
+        lastX = e.touches[0].clientX;
+      },
+      { passive: true }
+    );
+
+    paper.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!dragging || !tfrLandscape || !tfrLandscapeRotated || e.touches.length !== 1) return;
+        const x = e.touches[0].clientX;
+        const dx = x - lastX;
+        lastX = x;
+        paper.scrollTop += dx;
+        if (e.cancelable) e.preventDefault();
+      },
+      { passive: false }
+    );
+
+    ['touchend', 'touchcancel'].forEach((evName) => {
+      paper.addEventListener(
+        evName,
+        () => {
+          dragging = false;
+        },
+        { passive: true }
+      );
+    });
+  }
+
+  async function enterTfrLandscape() {
+    const stage = tfrEl('tfrStage');
+    if (!stage || !tfrOpen) return;
+
+    tfrHideBars();
+    tfrLandscape = true;
+    document.body.classList.add('tafsir-landscape-active');
+    stage.classList.add('landscape-active');
+
+    bindTfrLandscapeGeometryListeners();
+    bindTfrRotatedTouchScroll();
+    applyTfrLandscapeGeometry();
+    refreshTfrHudInfo();
+    refreshTfrPlayButtons();
+    showTfrHudTemporarily();
+
+    const locked = await lockScreenLandscapeIfPossible();
+    if (!tfrLandscape) {
+      unlockScreenOrientationIfPossible();
+      return;
+    }
+    if (locked) {
+      setTimeout(() => {
+        if (tfrLandscape) applyTfrLandscapeGeometry();
+      }, 350);
+    }
+
+    if (tfrActiveIdx >= 0) {
+      setTimeout(() => scrollToTfrAyahCentered(tfrActiveIdx), 520);
+    }
+  }
+
+  function exitTfrLandscape(skipShowBars) {
+    const stage = tfrEl('tfrStage');
+    const hud = tfrEl('tfrHud');
+    tfrLandscape = false;
+
+    document.body.classList.remove('tafsir-landscape-active');
+    if (stage) stage.classList.remove('landscape-active');
+    clearTfrLandscapeGeometry();
+    unlockScreenOrientationIfPossible();
+    if (hud) hud.classList.add('hidden');
+    if (tfrHudTimer) {
+      clearTimeout(tfrHudTimer);
+      tfrHudTimer = null;
+    }
+
+    if (tfrOpen && !skipShowBars) tfrShowBars();
+  }
+
+  // ---------- فتح القارئ وإغلاقه ----------
+  function showTfrReader(surah) {
+    tfrSurah = surah;
+    tfrOpen = true;
+    tfrActiveIdx = -1;
+    tfrAyahs = [];
+    tfrWeightStarts = [];
+    tfrPages = [];
+    tfrPageIdx = 0;
+    tfrListScrollY = window.scrollY || (document.scrollingElement && document.scrollingElement.scrollTop) || 0;
+
+    const tabView = tfrEl('view-tafsir');
+    const readingView = tfrEl('tfrReadingView');
+    if (tabView) tabView.classList.add('tfr-open');
+    if (readingView) readingView.classList.remove('hidden');
+    document.body.classList.add('tafsir-reading-active');
+
+    const meta = SURAHS_META[surah - 1];
+    const topSurahName = tfrEl('tfrTopSurahName');
+    const titleEl = tfrEl('tfrSurahTitle');
+    const metaEl = tfrEl('tfrSurahMeta');
+    if (topSurahName) topSurahName.textContent = `سورة ${meta[0]}`;
+    if (titleEl) titleEl.textContent = `سورة ${meta[0]}`;
+    if (metaEl) metaEl.textContent = `${meta[2]} • ${App.toArabicDigits(meta[1])} آيات`;
+    const headerCard = tfrEl('tfrHeaderCard');
+    const basmalaEl = tfrEl('tfrBasmala');
+    if (headerCard) headerCard.classList.remove('hidden');
+    if (basmalaEl) basmalaEl.classList.toggle('hidden', surah === 1 || surah === 9);
+
+    window.scrollTo({ top: 0, behavior: 'auto' });
+
+    applyTafsirSpeed();
+    refreshTfrNowPlaying();
+    refreshTfrProgressUI();
+    refreshTfrPlayButtons();
+    refreshTfrHudInfo();
+    tfrShowBars();
+    loadTfrSurahText(surah);
+  }
+
+  function closeTafsirReader() {
+    if (!tfrOpen) return;
+    if (tfrLandscape) exitTfrLandscape(true);
+    tfrHideBars();
+    tfrOpen = false;
+    tfrLoadToken += 1;
+    tfrScrubbing = false;
+
+    const tabView = tfrEl('view-tafsir');
+    const readingView = tfrEl('tfrReadingView');
+    if (readingView) readingView.classList.add('hidden');
+    if (tabView) tabView.classList.remove('tfr-open');
+    document.body.classList.remove('tafsir-reading-active');
+
+    window.scrollTo({ top: tfrListScrollY, behavior: 'auto' });
+  }
+
+  // الضغط على سورة في قائمة التفسير: يفتح صفحة آياتها ويبدأ صوت المختصر (إلا إن كانت هي الجارية فيستمر حالها كما هو)
+  function openTafsirReader(surah) {
+    if (!(surah >= 1 && surah <= 114)) return;
+    const alreadyLoaded =
+      tafsirCurrent && tafsirCurrent.surah === surah && tafsirSrcAssigned && tafsirSelectedSurah === surah;
+    if (!alreadyLoaded) {
+      // داخل لمسة المستخدم مباشرة كي يبقى تشغيل الصوت مسموحاً في WebView أندرويد
+      playTafsirSurah(surah);
+    }
+    showTfrReader(surah);
+  }
+
+  function cycleTfrSpeed() {
+    const i = TFR_SPEEDS.indexOf(tafsirSpeed);
+    tafsirSpeed = TFR_SPEEDS[(i + 1) % TFR_SPEEDS.length];
+    App.storage.set(TAFSIR_SPEED_KEY, tafsirSpeed);
+    applyTafsirSpeed();
+  }
+
+  // ---------- ربط الأحداث ----------
+  function bindTafsirReader() {
+    if (tfrBound) return;
+    const view = tfrEl('tfrReadingView');
+    if (!view) return;
+    tfrBound = true;
+
+    const autoBox = tfrEl('tfrAutoScroll');
+    if (autoBox) autoBox.checked = Boolean(App.storage.get(TFR_AUTOSCROLL_KEY, true));
+
+    applyTfrFontSize();
+    applyTfrMomUI();
+    applyTfrPaperStyle(tfrPaperStyle, tfrPaperStyle !== 'dark');
+    refreshTfrSpeedLabel();
+
+    // يربط زراً بدالة مع منع انتقال اللمسة للورقة وتجديد مهلة الإخفاء التلقائي
+    const onTap = (id, handler, hudButton) => {
+      const el = tfrEl(id);
+      if (!el) return;
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (hudButton) showTfrHudTemporarily();
+        else tfrShowBars();
+        handler(e);
+      });
+    };
+
+    onTap('tfrBtnBack', () => closeTafsirReader());
+    onTap('tfrBtnFontPlus', () => changeTfrFontSize(2));
+    onTap('tfrBtnFontMinus', () => changeTfrFontSize(-2));
+    onTap('tfrBtnNight', () => toggleTfrNightMode());
+    onTap('tfrBtnLandscape', () => enterTfrLandscape());
+    onTap('tfrBtnPrevPage', () => {
+      if (tfrPageIdx > 0) renderTfrPage(tfrPageIdx - 1, true);
+    });
+    onTap('tfrBtnNextPage', () => {
+      if (tfrPageIdx + 1 < tfrPages.length) renderTfrPage(tfrPageIdx + 1, true);
+    });
+    onTap('tfrBtnMom', () => {
+      tfrMomMode = !tfrMomMode;
+      App.storage.set(TFR_MOM_KEY, tfrMomMode);
+      applyTfrMomUI();
+      if (tfrMomMode) {
+        App.showToast('تم تفعيل وضع الوالدة (خط كبير وتباين عالٍ)', 'success');
+        if (tfrActiveIdx >= 0) scrollToTfrAyahCentered(tfrActiveIdx);
+      }
+    });
+
+    document.querySelectorAll('#tfrTopBar .tfr-bg-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        tfrShowBars();
+        applyTfrPaperStyle(btn.dataset.paper, true);
+      });
+    });
+
+    if (autoBox) {
+      autoBox.addEventListener('click', (e) => e.stopPropagation());
+      autoBox.addEventListener('change', () => {
+        App.storage.set(TFR_AUTOSCROLL_KEY, autoBox.checked);
+        tfrShowBars();
+        if (autoBox.checked && tfrActiveIdx >= 0) {
+          const page = findTfrPageIndex(tfrActiveIdx);
+          if (page !== tfrPageIdx) renderTfrPage(page, false);
+          markTfrActiveAyahElement(tfrActiveIdx);
+          scrollToTfrAyahCentered(tfrActiveIdx);
+        }
+      });
+    }
+
+    // أزرار المشغل العائم
+    onTap('tfrBtnPlay', () => toggleTafsirPlayPause());
+    onTap('tfrBtnBack15', () => skipTafsir(-TAFSIR_SKIP_SECONDS));
+    onTap('tfrBtnFwd15', () => skipTafsir(TAFSIR_SKIP_SECONDS));
+    onTap('tfrBtnSpeed', () => cycleTfrSpeed());
+
+    const playerBar = tfrEl('tfrPlayerBar');
+    if (playerBar) {
+      ['pointerdown', 'touchstart'].forEach((ev) => {
+        playerBar.addEventListener(ev, () => tfrShowBars(), { passive: true });
+      });
+      playerBar.addEventListener('click', (e) => e.stopPropagation());
+    }
+    const topBar = tfrEl('tfrTopBar');
+    if (topBar) {
+      ['pointerdown', 'touchstart'].forEach((ev) => {
+        topBar.addEventListener(ev, () => tfrShowBars(), { passive: true });
+      });
+    }
+
+    const seek = tfrEl('tfrSeekBar');
+    if (seek) {
+      const endScrub = () => {
+        setTimeout(() => {
+          tfrScrubbing = false;
+          refreshTfrProgressUI();
+        }, 300);
+      };
+      seek.addEventListener('input', () => {
+        tfrScrubbing = true;
+        tfrShowBars();
+        const cur = tfrEl('tfrCurTime');
+        if (cur) cur.textContent = formatTafsirTime(Number(seek.value));
+      });
+      seek.addEventListener('change', () => {
+        if (tafsirSrcAssigned && !isTafsirSilentSrc()) {
+          try {
+            tafsirPlayer.currentTime = Number(seek.value);
+          } catch (e) {
+            // تجاهل
+          }
+        }
+        tfrScrubbing = false;
+        refreshTfrProgressUI();
+        syncTfrHighlight();
+      });
+      ['pointerup', 'touchend', 'touchcancel', 'pointercancel'].forEach((ev) => seek.addEventListener(ev, endScrub));
+    }
+
+    // أزرار شريط العرض الأفقي
+    onTap('tfrBtnExitLandscape', () => exitTfrLandscape(false), true);
+    onTap('tfrBtnHudNight', () => toggleTfrNightMode(), true);
+    onTap('tfrBtnHudFontPlus', () => changeTfrFontSize(2), true);
+    onTap('tfrBtnHudFontMinus', () => changeTfrFontSize(-2), true);
+    onTap('tfrBtnHudPrevPage', () => {
+      if (tfrPageIdx > 0) renderTfrPage(tfrPageIdx - 1, true);
+    }, true);
+    onTap('tfrBtnHudNextPage', () => {
+      if (tfrPageIdx + 1 < tfrPages.length) renderTfrPage(tfrPageIdx + 1, true);
+    }, true);
+    onTap('tfrBtnHudPlay', () => toggleTafsirPlayPause(), true);
+    onTap('tfrBtnHudBack15', () => skipTafsir(-TAFSIR_SKIP_SECONDS), true);
+    onTap('tfrBtnHudFwd15', () => skipTafsir(TAFSIR_SKIP_SECONDS), true);
+
+    // لمسة على منطقة الآيات: إخفاء الأشرطة إن كانت ظاهرة وإظهارها فوراً إن كانت مخفية
+    const paper = tfrEl('tfrPaper');
+    if (paper) {
+      paper.addEventListener('click', (e) => {
+        if (e.target.closest('#tfrTopBar, #tfrPlayerBar, #tfrHud')) return;
+        toggleTfrBarsOnTap();
+      });
+    }
+
+    // تتبّع صوت التفسير: التظليل والتمرير يتحركان مع التقدم والتقديم والتأخير
+    ['timeupdate', 'loadedmetadata', 'durationchange', 'seeked', 'playing'].forEach((ev) => {
+      tafsirPlayer.addEventListener(ev, onTfrAudioProgress);
+    });
+
+    window.addEventListener('mihrab:tabchange', (e) => {
+      const tab = e.detail && e.detail.tab;
+      if (tab !== 'tafsir' && tfrOpen) closeTafsirReader();
+    });
   }
 
   // ==================== جلب النص العثماني وبناء روابط القراء ====================

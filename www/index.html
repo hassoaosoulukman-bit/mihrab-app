@@ -90,6 +90,77 @@
     .tafsir-ctl-btn.is-done { color: #6ee7b7; border-color: rgba(16, 185, 129, 0.5); }
     .tafsir-ctl-btn.is-busy { color: var(--gold-primary); border-color: var(--border-gold-strong); }
     .tafsir-ctl-btn.is-armed { color: #fecaca; border-color: rgba(248, 113, 113, 0.7); background: rgba(127, 29, 29, 0.45); }
+
+    /* ==================== قارئ آيات التفسير: تصميم صفحة المصحف نفسه بمعرّفات مستقلة (tfr*) ==================== */
+    /* عند فتح القارئ تُخفى قائمة السور والمشغل الجانبي فقط (لا يُحذف شيء منهما) */
+    #view-tafsir.tfr-open > :not(#tfrReadingView) { display: none !important; }
+
+    /* وضع القراءة الخالص: إخفاء الترويسة وشريط التنقل السفلي */
+    body.tafsir-reading-active .app-header,
+    body.tafsir-reading-active .bottom-nav { display: none !important; }
+    body.tafsir-reading-active .app-main {
+      padding: calc(10px + var(--safe-top)) 10px calc(24px + var(--safe-bottom));
+      max-width: 780px;
+    }
+    @media (orientation: portrait) {
+      #tfrReadingView .mushaf-paper { margin-bottom: 104px; }
+    }
+    @media (orientation: landscape) {
+      body.tafsir-reading-active .app-main { max-width: 100%; width: 100%; padding: 0; margin: 0; }
+      body.tafsir-reading-active #tfrReadingView .mushaf-paper {
+        width: 100%; min-height: 100vh; min-height: 100dvh; margin: 0; border-radius: 0;
+        padding: 14px max(20px, env(safe-area-inset-right, 20px)) 24px max(20px, env(safe-area-inset-left, 20px));
+        display: flex; flex-direction: column;
+      }
+      body.tafsir-reading-active #tfrReadingView .mushaf-flow-container { flex: 1 0 auto; }
+    }
+
+    /* العرض الأفقي بملء الشاشة (نفس قواعد المصحف لكن بصنف مستقل للجسم) */
+    html:has(body.tafsir-landscape-active),
+    body.tafsir-landscape-active {
+      overflow: hidden !important; width: 100% !important; height: 100% !important;
+      max-height: 100vh !important; max-height: 100dvh !important;
+      margin: 0 !important; padding: 0 !important; background: var(--bg-deep) !important;
+    }
+    body.tafsir-landscape-active .app-header,
+    body.tafsir-landscape-active .bottom-nav,
+    body.tafsir-landscape-active #tfrTopBar,
+    body.tafsir-landscape-active #tfrPlayerBar { display: none !important; }
+    body.tafsir-landscape-active .app-main {
+      padding: 0 !important; margin: 0 !important; max-width: none !important;
+      width: 100% !important; height: 100% !important;
+    }
+    body.tafsir-landscape-active #view-tafsir,
+    body.tafsir-landscape-active #tfrReadingView {
+      animation: none !important; transform: none !important;
+      width: 100% !important; height: 100% !important; margin: 0 !important; padding: 0 !important;
+    }
+
+    /* أدوات الشريط العلوي */
+    .tfr-bg-btn {
+      padding: 4px 8px; border-radius: 999px; border: 1px solid var(--border-gold);
+      background: var(--bg-card-solid); color: var(--text-main);
+      font-family: inherit; font-size: 0.71rem; font-weight: 700; cursor: pointer;
+    }
+    .tfr-bg-btn.active { background: var(--gold-primary); color: #041f18; border-color: var(--gold-light); }
+
+    /* وضع الوالدة الخاص بالتفسير (مستقل عن وضع الوالدة في القرآن) */
+    #tfrReadingView.tfr-mom .mushaf-flow-container { font-size: calc(var(--quran-font-size) + 6px); line-height: 2.5; }
+    body.mom-mode-active #tfrReadingView:not(.tfr-mom) .mushaf-flow-container { font-size: var(--quran-font-size); line-height: 2.3; }
+
+    /* المشغل الصوتي العائم: يختفي ويظهر باللمس */
+    .tfr-player-bar {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: calc(10px + var(--safe-bottom)); width: calc(100% - 16px); max-width: 720px; z-index: 9950;
+      display: flex; flex-direction: column; gap: 5px; padding: 8px 12px 10px;
+      border-radius: 16px; background: var(--bg-header); border: 1.5px solid var(--gold-primary);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65); backdrop-filter: blur(14px);
+      transition: transform 0.28s ease, opacity 0.28s ease;
+    }
+    .tfr-player-bar.bar-hidden { transform: translate(-50%, 155%); opacity: 0; pointer-events: none; }
+    .tfr-player-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+    .tfr-player-meta .tafsir-now-title { white-space: nowrap; }
+    .tfr-player-meta .tafsir-now-sub { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -730,6 +801,121 @@
           <button id="btnTafsirDownload" class="tafsir-ctl-btn" type="button" title="تحميل السورة للاستماع بدون إنترنت" aria-label="تحميل السورة للاستماع بدون إنترنت">⬇</button>
         </div>
         <div id="tafsirDlStatus" class="tafsir-dl-status"></div>
+      </div>
+
+      <!-- قارئ آيات السورة داخل التفسير: نفس تصميم وأدوات المصحف، والتظليل والتمرير يتبعان صوت المختصر -->
+      <div id="tfrReadingView" class="quran-reading-view hidden">
+
+        <div id="tfrTopBar" class="reading-top-bar bar-hidden" role="toolbar" aria-label="أدوات عرض آيات التفسير">
+          <div class="reading-bar-row1">
+            <button id="tfrBtnBack" class="reading-bar-btn back-btn" type="button" title="الرجوع لقائمة سور التفسير" aria-label="الرجوع لقائمة سور التفسير">
+              <span>→ السور</span>
+            </button>
+
+            <h2 id="tfrTopSurahName" class="reading-bar-surah">سورة الفاتحة</h2>
+
+            <div class="reading-bar-right-tools">
+              <button id="tfrBtnFontMinus" class="reading-circle-btn" type="button" aria-label="تصغير الخط">أ-</button>
+              <button id="tfrBtnFontPlus" class="reading-circle-btn" type="button" aria-label="تكبير الخط">أ+</button>
+              <button id="tfrBtnNight" class="reading-circle-btn" type="button" title="الوضع الليلي">
+                <span id="tfrNightIcon">🌙</span>
+              </button>
+              <button id="tfrBtnLandscape" class="reading-bar-btn landscape-btn" type="button" title="عرض أفقي بملء الشاشة">
+                <span>عرض أفقي ⛶</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="reading-bar-row2">
+            <div class="mushaf-bg-options compact">
+              <button type="button" class="tfr-bg-btn active" data-paper="cream">كريمي</button>
+              <button type="button" class="tfr-bg-btn" data-paper="white">أبيض</button>
+              <button type="button" class="tfr-bg-btn" data-paper="sage">أخضر</button>
+              <button type="button" class="tfr-bg-btn" data-paper="dark">ليلي</button>
+            </div>
+
+            <div class="reading-page-nav">
+              <button id="tfrBtnPrevPage" class="reading-page-btn" type="button">السابقة</button>
+              <span id="tfrPageLabel" class="reading-page-label">صفحة ١ • الجزء ١</span>
+              <button id="tfrBtnNextPage" class="reading-page-btn" type="button">التالية</button>
+            </div>
+          </div>
+
+          <div class="reading-bar-row3">
+            <button id="tfrBtnMom" class="mom-mode-toggle compact" type="button">
+              <span>🌙 وضع الوالدة: مغلق</span>
+            </button>
+            <label class="autoscroll-check">
+              <input id="tfrAutoScroll" type="checkbox" checked />
+              <span>تمرير تلقائي</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="tfrStage" class="quran-landscape-stage">
+          <div id="tfrHud" class="landscape-hud-bar hidden">
+            <button id="tfrBtnExitLandscape" class="hud-icon-btn" type="button" title="خروج من العرض الأفقي">✕</button>
+            <button id="tfrBtnHudNight" class="hud-icon-btn" type="button" title="الوضع الليلي">🌙</button>
+            <span id="tfrHudLabel" class="hud-title">سورة الفاتحة • آية ١</span>
+            <div class="hud-font-group">
+              <button id="tfrBtnHudFontMinus" class="hud-mini-btn" type="button">أ-</button>
+              <button id="tfrBtnHudFontPlus" class="hud-mini-btn" type="button">أ+</button>
+            </div>
+            <div class="hud-page-group">
+              <button id="tfrBtnHudPrevPage" class="hud-mini-btn" type="button" title="الصفحة السابقة">◀ ص</button>
+              <button id="tfrBtnHudNextPage" class="hud-mini-btn" type="button" title="الصفحة التالية">ص ▶</button>
+            </div>
+            <div class="hud-audio-group">
+              <button id="tfrBtnHudBack15" class="hud-mini-btn" type="button" title="تأخير 15 ثانية">⏪ 15</button>
+              <button id="tfrBtnHudPlay" class="hud-play-btn" type="button" title="تشغيل/إيقاف">▶</button>
+              <button id="tfrBtnHudFwd15" class="hud-mini-btn" type="button" title="تقديم 15 ثانية">15 ⏩</button>
+            </div>
+          </div>
+
+          <div id="tfrPaper" class="mushaf-paper" data-paper="cream">
+            <div id="tfrHeaderCard" class="mushaf-surah-frame">
+              <div class="mushaf-surah-ornament">
+                <h2 id="tfrSurahTitle" class="mushaf-surah-title">سُورَةُ ٱلْفَاتِحَةِ</h2>
+                <p id="tfrSurahMeta" class="mushaf-surah-meta">مكية • ٧ آيات</p>
+              </div>
+              <div id="tfrBasmala" class="mushaf-basmala uthmani-text">
+                بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
+              </div>
+            </div>
+
+            <div id="tfrAyahs" class="mushaf-flow-container uthmani-text">
+              <div class="loading-state">جاري تحميل النص العثماني المعتمد...</div>
+            </div>
+
+            <div class="mushaf-page-footer-nav">
+              <span id="tfrPageBottomInfo" class="mushaf-page-bottom-info">صفحة ١ • الجزء ١</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- المشغل الصوتي العائم للتفسير: يختفي ويظهر باللمس -->
+        <div id="tfrPlayerBar" class="tfr-player-bar bar-hidden" role="region" aria-label="مشغل صوت التفسير">
+          <div class="tfr-player-meta">
+            <span id="tfrNowTitle" class="tafsir-now-title">---</span>
+            <span id="tfrNowSub" class="tafsir-now-sub"></span>
+          </div>
+
+          <input id="tfrSeekBar" class="tafsir-seek" type="range" min="0" max="100" value="0" step="0.1" aria-label="شريط التقدم الصوتي للتفسير" />
+          <div class="tafsir-time-row">
+            <span id="tfrCurTime">00:00</span>
+            <span id="tfrDurTime">00:00</span>
+          </div>
+
+          <div class="tafsir-controls">
+            <button id="tfrBtnSpeed" class="tafsir-ctl-btn" type="button" title="سرعة الصوت" aria-label="سرعة الصوت">1×</button>
+            <button id="tfrBtnBack15" class="tafsir-ctl-btn" type="button" title="تأخير 15 ثانية" aria-label="تأخير 15 ثانية">⏪ 15ث</button>
+            <button id="tfrBtnPlay" class="tafsir-play-btn" type="button" title="تشغيل / إيقاف مؤقت" aria-label="تشغيل / إيقاف مؤقت">
+              <svg id="tfrPlayIcon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+              <svg id="tfrPauseIcon" class="hidden" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" /></svg>
+            </button>
+            <button id="tfrBtnFwd15" class="tafsir-ctl-btn" type="button" title="تقديم 15 ثانية" aria-label="تقديم 15 ثانية">15ث ⏩</button>
+          </div>
+        </div>
       </div>
     </section>
 
