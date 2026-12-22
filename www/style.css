@@ -2808,3 +2808,36 @@ body.mom-mode-active .mushaf-flow-container {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+
+/* ==================== الرئيسية: بطاقتا المسجدين المختصرتان ==================== */
+#view-home .home-mq-card { padding: 10px; display: flex; flex-direction: column; gap: 8px; border-color: var(--border-gold-strong); }
+#view-home .home-mq-next { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#view-home .home-mq-next-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+#view-home #homeNextPrayerName { font-size: 0.95rem; color: var(--text-main); }
+#view-home #homeNextPrayerTime { font-size: 1.05rem; font-weight: 800; color: var(--gold-light); }
+#view-home #homeNextPrayerCountdown { font-size: 0.74rem; font-weight: 600; color: #8ce5c3; font-variant-numeric: tabular-nums; }
+#view-home .home-mq-source { font-size: 0.7rem; color: var(--text-muted); line-height: 1.4; }
+#view-home #homeSelectedMosquesList .mq-pair { gap: 8px; }
+#view-home #homeSelectedMosquesList .mq-card { padding: 8px; }
+#view-home #homeSelectedMosquesList .mq-top { flex-wrap: nowrap; }
+#view-home #homeSelectedMosquesList .mq-name { margin: 0; min-width: 0; font-size: 0.9rem; color: var(--gold-light); }
+#view-home #homeSelectedMosquesList .mq-remove { flex-shrink: 0; }
+#view-home #homeSelectedMosquesList .mq-times { gap: 4px; }
+#view-home #homeSelectedMosquesList .mq-time { padding: 4px 1px; }
+#view-home #homeSelectedMosquesList .mq-empty { opacity: 1; }
+#view-home #homeSelectedMosquesList .mq-empty p { margin: 0 0 6px; }
+#view-home .home-mq-active { border-color: var(--emerald-bright); }
+#view-home .home-mq-note { margin-top: 4px; font-size: 0.68rem; color: #f0b860; }
+#view-home .home-mq-actions { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+#view-home .home-mq-adhan { flex: 1; min-width: 0; padding: 6px 8px; border-radius: 999px; border: 1px solid var(--border-gold-strong); background: rgba(212, 175, 55, 0.12); color: var(--gold-light); font-family: inherit; font-size: 0.75rem; font-weight: 800; cursor: pointer; }
+#view-home .home-mq-adhan.on { background: rgba(16, 185, 129, 0.2); border-color: var(--emerald-bright); color: #6ee7b7; }
+#view-home .home-mq-actions .mq-nav { flex-shrink: 0; white-space: nowrap; }
+
+/* ==================== الرئيسية: تصغير بطاقة «الاستكمال من حيث توقفتِ» ==================== */
+#view-home .mom-hero-card { padding: 10px 12px; }
+#view-home .mom-hero-header { margin-bottom: 6px; }
+#view-home .mom-badge-row { margin-bottom: 2px; }
+#view-home .mom-hero-card .card-title-gold { margin: 2px 0; font-size: 0.95rem; line-height: 1.5; }
+#view-home .mom-resume-text { margin: 0; font-size: 0.78rem; line-height: 1.5; }
+#view-home #btnHomeMomResume { width: 100%; padding: 7px 12px; gap: 6px; font-size: 0.85rem; border-radius: 12px; }
+#view-home #btnHomeMomResume .icon-md { width: 16px; height: 16px; }

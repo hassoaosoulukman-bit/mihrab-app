@@ -283,19 +283,18 @@
 
     <!-- ==================== 1. الشاشة الرئيسية ==================== -->
     <section id="view-home" class="tab-view active" aria-label="الرئيسية">
-      <div class="card hero-prayer-card">
-        <div class="hero-prayer-top">
-          <div>
-            <span class="badge-gold">الصلاة القادمة</span>
-            <h2 id="homeNextPrayerName" class="hero-prayer-name">---</h2>
+      <!-- المسجدان المثبتان (#١ و #٢) + العد التنازلي للصلاة القادمة -->
+      <div id="homeSelectedMosquesCard" class="card home-mq-card">
+        <div class="home-mq-next">
+          <div class="home-mq-next-main">
+            <strong id="homeNextPrayerName">---</strong>
+            <span id="homeNextPrayerTime">--:--</span>
+            <span id="homeNextPrayerCountdown">بانتظار تحديد الموقع</span>
           </div>
-          <div class="hero-prayer-time-box">
-            <div id="homeNextPrayerTime" class="hero-prayer-time">--:--</div>
-            <div id="homeNextPrayerCountdown" class="hero-countdown">بانتظار تحديد الموقع</div>
-          </div>
+          <button class="pill-action-btn" type="button" data-mq-manage="1">📍 تغيير</button>
         </div>
-
-        <div id="homePrayersStrip" class="home-prayers-strip"></div>
+        <div id="homeNextPrayerSource" class="home-mq-source"></div>
+        <div id="homeSelectedMosquesList"></div>
       </div>
 
       <div class="card mom-hero-card">
@@ -313,7 +312,7 @@
           <svg class="icon-md" viewBox="0 0 24 24" fill="currentColor">
             <path d="M8 5v14l11-7z" />
           </svg>
-          <span>اضغط للتشغيل فوراً بضغطة واحدة</span>
+          <span>اضغط للتشغيل فوراً</span>
         </button>
       </div>
 

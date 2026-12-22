@@ -662,10 +662,112 @@
     return adjusted;
   }
 
+  // ==================== مصدر الأذان: أحد المسجدين المثبتين (أو التوقيت الفلكي) ====================
+  const ADHAN_MOSQUE_KEY = 'mihrab_adhan_mosque_uid';
+  let adhanRescheduleTimer = null;
+
+  function getAdhanMosque() {
+    const uid = App.storage.get(ADHAN_MOSQUE_KEY, '');
+    if (!uid) return null;
+    return getSelectedMosquesList().find((m) => m && m.uid === uid) || null;
+  }
+
+  // أوقات مسجد الأذان ليوم معيّن، أو null إن لم تتوفر له أوقات Mawaqit
+  function getAdhanMosqueTimes(mosque, date = new Date()) {
+    const slug = mosque && mosque.mawaqit && mosque.mawaqit.slug;
+    if (!slug) return null;
+    const entry = loadMawaqitCache()[slug];
+    if (!entry) return null;
+
+    let day = mawaqitTimesForToday(entry, date);
+    // أيام الجدولة القادمة لمسجد بلا تقويم محفوظ: نعتمد أوقات اليوم (تتجدد الجدولة يومياً)
+    if (!day && date.getTime() > Date.now() && entry.tzOffset === date.getTimezoneOffset()) {
+      day = mawaqitTimesForToday(entry, new Date());
+    }
+    if (!day || !day.times) return null;
+
+    const times = { ...day.times };
+    if (!times.Sunrise && rawTimings) times.Sunrise = rawTimings.Sunrise;
+    if (date.getDay() === 5 && entry.jumua && !entry.jumuaAsDuhr) times.Dhuhr = entry.jumua;
+    return times;
+  }
+
+  function getBaseTimings() {
+    return getAdhanMosqueTimes(getAdhanMosque()) || rawTimings;
+  }
+
+  // يعيد حساب أوقات الأذان عند تغيّر مصدره، ويحدّث العرض ويعيد جدولة الإشعارات
+  function syncAdhanSource() {
+    if (App.storage.get(ADHAN_MOSQUE_KEY, '') && !getAdhanMosque()) {
+      App.storage.set(ADHAN_MOSQUE_KEY, '');
+    }
+    if (!rawTimings) return;
+    const next = applyAdhanOffsets(getBaseTimings());
+    if (JSON.stringify(next) === JSON.stringify(currentTimings)) return;
+    currentTimings = next;
+
+    document.querySelectorAll('.prayer-studio-card').forEach((card) => {
+      const el = card.querySelector('.prayer-time-display');
+      if (el && currentTimings[card.dataset.prayer]) el.textContent = currentTimings[card.dataset.prayer];
+    });
+    updateNextPrayerCountdown();
+
+    clearTimeout(adhanRescheduleTimer);
+    adhanRescheduleTimer = setTimeout(() => autoRescheduleAdhanIfNeeded(true), 1500);
+  }
+
+  function updateHomeAdhanSourceLabel() {
+    const el = document.getElementById('homeNextPrayerSource');
+    if (!el) return;
+    const m = getAdhanMosque();
+    let text = 'الأذان حسب التوقيت الفلكي لموقعك';
+    if (m) {
+      text = getAdhanMosqueTimes(m)
+        ? `الأذان على توقيت: ${m.name}`
+        : '⚠ أوقات الجامع المعتمد غير متاحة الآن — الأذان على التوقيت الفلكي';
+    }
+    if (PRAYERS_KEYS.some((key) => getPrayerOffsetMinutes(key) !== 0)) text += ' (مع تعديلك بالدقائق)';
+    if (el.textContent !== text) el.textContent = text;
+  }
+
+  function bindHomeMosqueActions() {
+    document.addEventListener('click', (e) => {
+      if (!e.target || !e.target.closest) return;
+      if (e.target.closest('[data-mq-manage]')) {
+        App.switchTab('mosques');
+        return;
+      }
+      const btn = e.target.closest('[data-mq-adhan]');
+      if (!btn) return;
+      const uid = btn.getAttribute('data-mq-adhan');
+      const m = getSelectedMosquesList().find((item) => item && item.uid === uid);
+      if (!m) return;
+
+      if (App.storage.get(ADHAN_MOSQUE_KEY, '') === uid) {
+        App.storage.set(ADHAN_MOSQUE_KEY, '');
+        App.showToast('عاد الأذان إلى التوقيت الفلكي لموقعك', 'info');
+      } else {
+        if (!getAdhanMosqueTimes(m)) {
+          App.showToast(
+            m.mawaqit && m.mawaqit.slug
+              ? 'لم تصل أوقات هذا الجامع من Mawaqit بعد — أعد المحاولة بعد قليل'
+              : 'هذا الجامع غير مرتبط بـ Mawaqit — اربطه من شاشة «الأذان» أولاً',
+            'warn'
+          );
+          return;
+        }
+        App.storage.set(ADHAN_MOSQUE_KEY, uid);
+        App.showToast(`يأذن الآن على توقيت "${m.name}"`, 'success');
+      }
+      renderSelectedMosquesEverywhere();
+      updateHomeAdhanSourceLabel();
+    });
+  }
+
   // تحديث كل ما يعرض الأوقات بعد حفظ تعديل جديد (بطاقات الصلوات، الشريط الرئيسي، العد التنازلي، المساجد)
   function refreshDisplayedTimesAfterOffsetChange() {
     if (!rawTimings) return;
-    currentTimings = applyAdhanOffsets(rawTimings);
+    currentTimings = applyAdhanOffsets(getBaseTimings());
 
     document.querySelectorAll('.prayer-studio-card').forEach((card) => {
       const k = card.dataset.prayer;
@@ -817,7 +919,7 @@
 
     // حفظ المواقيت الأصلية ثم تطبيق تعديل الدقائق المحفوظ لكل صلاة
     rawTimings = { ...currentTimings };
-    currentTimings = applyAdhanOffsets(rawTimings);
+    currentTimings = applyAdhanOffsets(getBaseTimings());
 
     renderHomePrayersStrip();
     renderPrayersStudioList();
@@ -888,6 +990,7 @@
     if (homeName) homeName.textContent = `صلاة ${info.name}`;
     if (homeTime) homeTime.textContent = info.timeStr;
     if (homeCd) homeCd.textContent = `المتبقي ${hms}`;
+    updateHomeAdhanSourceLabel();
 
     document.querySelectorAll('#homePrayersStrip .home-prayer-chip').forEach((chip) => {
       chip.classList.toggle('next', chip.dataset.homePrayer === info.key);
@@ -1623,6 +1726,9 @@
   async function getTimingsForDate(date, lat, lon) {
     const isToday = date.toDateString() === new Date().toDateString();
     if (isToday && currentTimings) return currentTimings;
+
+    const mosqueTimes = getAdhanMosqueTimes(getAdhanMosque(), date);
+    if (mosqueTimes) return applyAdhanOffsets(mosqueTimes);
 
     try {
       const ts = Math.floor(date.getTime() / 1000);
@@ -3187,7 +3293,7 @@
   // ---------- أوقات مسجد واحد (الرسمية من Mawaqit، أو تقريبية مع تنبيه صريح) ----------
   function getMosqueTimesInfo(m) {
     const slug = m && m.mawaqit && m.mawaqit.slug;
-    const approx = () => currentTimings || computeOfflinePrayerTimes(App.locationState.lat, App.locationState.lon);
+    const approx = () => (rawTimings ? applyAdhanOffsets(rawTimings) : computeOfflinePrayerTimes(App.locationState.lat, App.locationState.lon));
 
     if (!slug) {
       return { source: 'calc', times: approx(), iqama: null };
@@ -4227,13 +4333,74 @@
     bindMosqueLinkForms(container);
   }
 
+  // بطاقتا الرئيسية المختصرتان: الاسم، الصلوات الخمس، الاتجاهات، واعتماد الأذان
+  function buildHomeMosqueCards(container) {
+    if (!container) return;
+    ensureMosquePairStyles();
+    const picked = getSelectedMosquesList().slice(0, 2);
+
+    if (picked.length === 0) {
+      container.innerHTML = `
+        <div class="mq-card mq-empty">
+          <p class="small-muted">لم تُثبّت أي مسجد بعد.</p>
+          <button type="button" class="btn-outline-gold btn-sm" data-mq-manage="1">📍 اختيار مسجد</button>
+        </div>
+      `;
+      return;
+    }
+
+    ensureMawaqitDataFor(picked);
+    const adhanMosque = getAdhanMosque();
+
+    const cards = picked.map((m) => {
+      const info = getMosqueTimesInfo(m);
+      const nextKey = nextPrayerKeyForTimes(info.times);
+      const isAdhan = !!adhanMosque && adhanMosque.uid === m.uid;
+      const timesAttr = info.times ? ` data-mq-times="${escapeHtml(JSON.stringify(info.times))}"` : '';
+
+      const timesHtml = PRAYERS_KEYS.map((key) => `
+          <div class="mq-time${nextKey === key ? ' mq-next' : ''}" data-prayer="${key}">
+            <span>${getPrayerDisplayName(key)}</span>
+            <strong>${escapeHtml((info.times && info.times[key]) || '--:--')}</strong>
+          </div>
+        `).join('');
+
+      let note = '';
+      if (info.source === 'calc') note = '≈ أوقات تقريبية لموقعك، لا أوقات الجامع';
+      else if (info.source === 'mawaqit-pending') note = '⏳ جاري جلب الأوقات…';
+      else if (info.source === 'mawaqit-failed') note = `⚠ تعذر جلب الأوقات <button type="button" class="mq-retry" data-mq-retry="${escapeHtml(info.slug || '')}">↻ إعادة</button>`;
+      else if (info.mode !== 'live' && info.mode !== 'calendar') note = `⚠ آخر تحديث ${escapeHtml(info.dateKey)}`;
+
+      return `
+        <div class="mq-card${isAdhan ? ' home-mq-active' : ''}" data-mq-uid="${escapeHtml(m.uid)}"${timesAttr}>
+          <div class="mq-top">
+            <h4 class="mq-name">${escapeHtml(m.name)}</h4>
+            <button type="button" class="mq-remove" data-mq-remove="${escapeHtml(m.uid)}" aria-label="إلغاء تثبيت ${escapeHtml(m.name)}">✕ إزالة</button>
+          </div>
+          <div class="mq-times">${timesHtml}</div>
+          ${note ? `<div class="home-mq-note">${note}</div>` : ''}
+          <div class="home-mq-actions">
+            <button type="button" class="home-mq-adhan${isAdhan ? ' on' : ''}" data-mq-adhan="${escapeHtml(m.uid)}" aria-pressed="${isAdhan}">
+              ${isAdhan ? '✓ يأذن على توقيت هذا الجامع' : '🔔 اعتماد أذان هذا الجامع'}
+            </button>
+            <a class="mq-nav" href="${escapeHtml(mosqueMapsUrl(m))}" target="_blank" rel="noopener noreferrer">🗺️ الاتجاهات</a>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    container.innerHTML = `<div class="mq-pair">${cards}</div>`;
+  }
+
   // عرض كلا المسجدين المثبتين معاً في الواجهة الرئيسية وفي شاشة الأذان
   function renderSelectedMosquesEverywhere() {
     const adhanContainer = document.getElementById('adhanSelectedMosquesList');
     buildTwoMosquesHtmlNodes(adhanContainer);
 
+    syncAdhanSource();
+
     const homeContainer = ensureHomeMosquesCardExists();
-    buildTwoMosquesHtmlNodes(homeContainer);
+    buildHomeMosqueCards(homeContainer);
   }
 
   function renderMosquesSelectionCards() {
@@ -5618,6 +5785,7 @@
     ensureMawaqitSearchUi();
     bindMawaqitRetryHandler();
     bindMosqueRemoveHandler();
+    bindHomeMosqueActions();
     ensureCompassCalibrationUi();
     renderSelectedMosquesEverywhere();
     applyQiblaPanoramaPreset(selectedPanoramaKey);
