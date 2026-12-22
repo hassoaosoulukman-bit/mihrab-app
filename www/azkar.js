@@ -1,6 +1,7 @@
 /* =========================================================
-   مِحْرَاب — قسم «جميع الأذكار» (أذكار الصباح والمساء من حصن المسلم)
+   مِحْرَاب — قسم «جميع الأذكار»: ٢٧ قسماً مع بحث وعدّاد تكرار
    ملف مستقل تماماً: لا يعدّل أي دالة أو قسم آخر في التطبيق
+   أبواب «حصن المسلم» تُنزَّل مرة واحدة من المصدر المفتوح rn0x/Adhkar-json
    ========================================================= */
 
 (function () {
@@ -8,6 +9,8 @@
 
   const FONT_KEY = 'mihrab_azkar_font';
   const PROGRESS_KEY = 'mihrab_azkar_progress';
+  const DATA_KEY = 'mihrab_azkar_hisn_v1';
+  const DATA_URL = 'https://raw.githubusercontent.com/rn0x/Adhkar-json/main/adhkar.json';
   const FONT_MIN = 1.05;
   const FONT_MAX = 2.35;
   const FONT_STEP = 0.13;
@@ -145,13 +148,197 @@
     }
   ];
 
-  const PERIODS = {
-    m: { title: 'أذكار الصباح' },
-    e: { title: 'أذكار المساء' }
-  };
+  // ==================== محتوى الأقسام المضمَّن ====================
+  // D(النص، التكرار، المصدر، إضافات) — التكرار 0 يعني بطاقة للقراءة فقط
+  const D = (t, count, source, extra) => Object.assign({ t, count, source }, extra || {});
+  const Q = (title, t, source, count) => D(t, count === undefined ? 1 : count, source || '', { title, quran: true });
+  const BASE = (id, changes) => Object.assign({}, AZKAR.find((z) => z.id === id), { only: undefined, note: undefined }, changes || {});
 
-  let activePeriod = null;
+  const AFTER_PRAYER = [
+    D('أَسْتَغْفِرُ اللَّهَ.', 3, 'مسلم'),
+    D('اللَّهُمَّ أَنْتَ السَّلَامُ، وَمِنْكَ السَّلَامُ، تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ.', 1, 'مسلم'),
+    D('لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، اللَّهُمَّ لَا مَانِعَ لِمَا أَعْطَيْتَ، وَلَا مُعْطِيَ لِمَا مَنَعْتَ، وَلَا يَنْفَعُ ذَا الْجَدِّ مِنْكَ الْجَدُّ.', 1, 'البخاري ومسلم'),
+    D('لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ، لَا إِلَٰهَ إِلَّا اللَّهُ، وَلَا نَعْبُدُ إِلَّا إِيَّاهُ، لَهُ النِّعْمَةُ وَلَهُ الْفَضْلُ وَلَهُ الثَّنَاءُ الْحَسَنُ، لَا إِلَٰهَ إِلَّا اللَّهُ مُخْلِصِينَ لَهُ الدِّينَ وَلَوْ كَرِهَ الْكَافِرُونَ.', 1, 'مسلم'),
+    D('سُبْحَانَ اللَّهِ.', 33, 'مسلم'),
+    D('الْحَمْدُ لِلَّهِ.', 33, 'مسلم'),
+    D('اللَّهُ أَكْبَرُ.', 33, 'مسلم'),
+    D('لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ.', 1, 'مسلم', { note: 'تمام المائة.' }),
+    BASE('kursi', { source: 'النسائي' }),
+    BASE('ikhlas', { count: 1, source: 'أبو داود والنسائي', note: 'ثلاث مرات بعد الفجر والمغرب.' }),
+    BASE('falaq', { count: 1, source: 'أبو داود والنسائي', note: 'ثلاث مرات بعد الفجر والمغرب.' }),
+    BASE('nas', { count: 1, source: 'أبو داود والنسائي', note: 'ثلاث مرات بعد الفجر والمغرب.' }),
+    D('لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ يُحْيِي وَيُمِيتُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ.', 10, 'الترمذي وأحمد', { note: 'بعد صلاة المغرب والفجر.' }),
+    BASE('ilm', { source: 'ابن ماجه', note: 'بعد السلام من صلاة الفجر.' })
+  ];
+
+  const SLEEP = [
+    BASE('ikhlas', { source: 'البخاري', note: 'يجمع كفيه وينفث فيهما ويقرأ السور الثلاث، ثم يمسح بهما ما استطاع من جسده، ثلاث مرات.' }),
+    BASE('falaq', { source: 'البخاري' }),
+    BASE('nas', { source: 'البخاري' }),
+    BASE('kursi', { source: 'البخاري' }),
+    BASE('baqarah', { source: 'البخاري ومسلم' }),
+    D('بِاسْمِكَ رَبِّي وَضَعْتُ جَنْبِي، وَبِكَ أَرْفَعُهُ، فَإِنْ أَمْسَكْتَ نَفْسِي فَارْحَمْهَا، وَإِنْ أَرْسَلْتَهَا فَاحْفَظْهَا بِمَا تَحْفَظُ بِهِ عِبَادَكَ الصَّالِحِينَ.', 1, 'البخاري ومسلم'),
+    D('اللَّهُمَّ إِنَّكَ خَلَقْتَ نَفْسِي وَأَنْتَ تَوَفَّاهَا، لَكَ مَمَاتُهَا وَمَحْيَاهَا، إِنْ أَحْيَيْتَهَا فَاحْفَظْهَا، وَإِنْ أَمَتَّهَا فَاغْفِرْ لَهَا، اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَافِيَةَ.', 1, 'مسلم'),
+    D('اللَّهُمَّ قِنِي عَذَابَكَ يَوْمَ تَبْعَثُ عِبَادَكَ.', 3, 'أبو داود والترمذي'),
+    D('بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا.', 1, 'البخاري ومسلم'),
+    D('سُبْحَانَ اللَّهِ.', 33, 'البخاري ومسلم'),
+    D('الْحَمْدُ لِلَّهِ.', 33, 'البخاري ومسلم'),
+    D('اللَّهُ أَكْبَرُ.', 34, 'البخاري ومسلم'),
+    D('اللَّهُمَّ رَبَّ السَّمَاوَاتِ السَّبْعِ وَرَبَّ الْعَرْشِ الْعَظِيمِ، رَبَّنَا وَرَبَّ كُلِّ شَيْءٍ، فَالِقَ الْحَبِّ وَالنَّوَى، وَمُنْزِلَ التَّوْرَاةِ وَالْإِنْجِيلِ وَالْفُرْقَانِ، أَعُوذُ بِكَ مِنْ شَرِّ كُلِّ شَيْءٍ أَنْتَ آخِذٌ بِنَاصِيَتِهِ. اللَّهُمَّ أَنْتَ الْأَوَّلُ فَلَيْسَ قَبْلَكَ شَيْءٌ، وَأَنْتَ الْآخِرُ فَلَيْسَ بَعْدَكَ شَيْءٌ، وَأَنْتَ الظَّاهِرُ فَلَيْسَ فَوْقَكَ شَيْءٌ، وَأَنْتَ الْبَاطِنُ فَلَيْسَ دُونَكَ شَيْءٌ، اقْضِ عَنَّا الدَّيْنَ وَأَغْنِنَا مِنَ الْفَقْرِ.', 1, 'مسلم'),
+    D('الْحَمْدُ لِلَّهِ الَّذِي أَطْعَمَنَا وَسَقَانَا، وَكَفَانَا وَآوَانَا، فَكَمْ مِمَّنْ لَا كَافِيَ لَهُ وَلَا مُؤْوِيَ.', 1, 'مسلم'),
+    BASE('alim', { source: 'أبو داود والترمذي' }),
+    D('يَقْرَأُ سُورَةَ السَّجْدَةِ وَسُورَةَ الْمُلْكِ.', 1, 'الترمذي والنسائي'),
+    D('اللَّهُمَّ أَسْلَمْتُ نَفْسِي إِلَيْكَ، وَفَوَّضْتُ أَمْرِي إِلَيْكَ، وَوَجَّهْتُ وَجْهِي إِلَيْكَ، وَأَلْجَأْتُ ظَهْرِي إِلَيْكَ، رَغْبَةً وَرَهْبَةً إِلَيْكَ، لَا مَلْجَأَ وَلَا مَنْجَا مِنْكَ إِلَّا إِلَيْكَ، آمَنْتُ بِكِتَابِكَ الَّذِي أَنْزَلْتَ، وَبِنَبِيِّكَ الَّذِي أَرْسَلْتَ.', 1, 'البخاري ومسلم')
+  ];
+
+  const WAKE = [
+    D('الْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا وَإِلَيْهِ النُّشُورُ.', 1, 'البخاري ومسلم'),
+    D('لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، سُبْحَانَ اللَّهِ، وَالْحَمْدُ لِلَّهِ، وَلَا إِلَٰهَ إِلَّا اللَّهُ، وَاللَّهُ أَكْبَرُ، وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ الْعَلِيِّ الْعَظِيمِ، رَبِّ اغْفِرْ لِي.', 1, 'البخاري'),
+    D('الْحَمْدُ لِلَّهِ الَّذِي عَافَانِي فِي جَسَدِي، وَرَدَّ عَلَيَّ رُوحِي، وَأَذِنَ لِي بِذِكْرِهِ.', 1, 'الترمذي'),
+    Q('خواتيم سورة آل عمران: ١٩٠ - ٢٠٠', 'إِنَّ فِي خَلْقِ السَّمَاوَاتِ وَالْأَرْضِ وَاخْتِلَافِ اللَّيْلِ وَالنَّهَارِ لَآيَاتٍ لِأُولِي الْأَلْبَابِ ﴿١٩٠﴾ الَّذِينَ يَذْكُرُونَ اللَّهَ قِيَامًا وَقُعُودًا وَعَلَىٰ جُنُوبِهِمْ وَيَتَفَكَّرُونَ فِي خَلْقِ السَّمَاوَاتِ وَالْأَرْضِ رَبَّنَا مَا خَلَقْتَ هَٰذَا بَاطِلًا سُبْحَانَكَ فَقِنَا عَذَابَ النَّارِ ﴿١٩١﴾ رَبَّنَا إِنَّكَ مَنْ تُدْخِلِ النَّارَ فَقَدْ أَخْزَيْتَهُ ۖ وَمَا لِلظَّالِمِينَ مِنْ أَنْصَارٍ ﴿١٩٢﴾ رَبَّنَا إِنَّنَا سَمِعْنَا مُنَادِيًا يُنَادِي لِلْإِيمَانِ أَنْ آمِنُوا بِرَبِّكُمْ فَآمَنَّا ۚ رَبَّنَا فَاغْفِرْ لَنَا ذُنُوبَنَا وَكَفِّرْ عَنَّا سَيِّئَاتِنَا وَتَوَفَّنَا مَعَ الْأَبْرَارِ ﴿١٩٣﴾ رَبَّنَا وَآتِنَا مَا وَعَدْتَنَا عَلَىٰ رُسُلِكَ وَلَا تُخْزِنَا يَوْمَ الْقِيَامَةِ ۗ إِنَّكَ لَا تُخْلِفُ الْمِيعَادَ ﴿١٩٤﴾ فَاسْتَجَابَ لَهُمْ رَبُّهُمْ أَنِّي لَا أُضِيعُ عَمَلَ عَامِلٍ مِنْكُمْ مِنْ ذَكَرٍ أَوْ أُنْثَىٰ ۖ بَعْضُكُمْ مِنْ بَعْضٍ ۖ فَالَّذِينَ هَاجَرُوا وَأُخْرِجُوا مِنْ دِيَارِهِمْ وَأُوذُوا فِي سَبِيلِي وَقَاتَلُوا وَقُتِلُوا لَأُكَفِّرَنَّ عَنْهُمْ سَيِّئَاتِهِمْ وَلَأُدْخِلَنَّهُمْ جَنَّاتٍ تَجْرِي مِنْ تَحْتِهَا الْأَنْهَارُ ثَوَابًا مِنْ عِنْدِ اللَّهِ ۗ وَاللَّهُ عِنْدَهُ حُسْنُ الثَّوَابِ ﴿١٩٥﴾ لَا يَغُرَّنَّكَ تَقَلُّبُ الَّذِينَ كَفَرُوا فِي الْبِلَادِ ﴿١٩٦﴾ مَتَاعٌ قَلِيلٌ ثُمَّ مَأْوَاهُمْ جَهَنَّمُ ۚ وَبِئْسَ الْمِهَادُ ﴿١٩٧﴾ لَٰكِنِ الَّذِينَ اتَّقَوْا رَبَّهُمْ لَهُمْ جَنَّاتٌ تَجْرِي مِنْ تَحْتِهَا الْأَنْهَارُ خَالِدِينَ فِيهَا نُزُلًا مِنْ عِنْدِ اللَّهِ ۗ وَمَا عِنْدَ اللَّهِ خَيْرٌ لِلْأَبْرَارِ ﴿١٩٨﴾ وَإِنَّ مِنْ أَهْلِ الْكِتَابِ لَمَنْ يُؤْمِنُ بِاللَّهِ وَمَا أُنْزِلَ إِلَيْكُمْ وَمَا أُنْزِلَ إِلَيْهِمْ خَاشِعِينَ لِلَّهِ لَا يَشْتَرُونَ بِآيَاتِ اللَّهِ ثَمَنًا قَلِيلًا ۗ أُولَٰئِكَ لَهُمْ أَجْرُهُمْ عِنْدَ رَبِّهِمْ ۗ إِنَّ اللَّهَ سَرِيعُ الْحِسَابِ ﴿١٩٩﴾ يَا أَيُّهَا الَّذِينَ آمَنُوا اصْبِرُوا وَصَابِرُوا وَرَابِطُوا وَاتَّقُوا اللَّهَ لَعَلَّكُمْ تُفْلِحُونَ ﴿٢٠٠﴾', 'البخاري ومسلم')
+  ];
+
+  const TASABIH = [
+    D('سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ.', 100, 'البخاري ومسلم'),
+    D('سُبْحَانَ اللَّهِ، وَالْحَمْدُ لِلَّهِ، وَلَا إِلَٰهَ إِلَّا اللَّهُ، وَاللَّهُ أَكْبَرُ.', 100, 'مسلم'),
+    D('لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ.', 100, 'البخاري ومسلم'),
+    BASE('subhan100'), BASE('tahlil100'), BASE('istighfar'), BASE('salat')
+  ];
+
+  const JAWAMI = [
+    D('اللَّهُمَّ رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً، وَفِي الْآخِرَةِ حَسَنَةً، وَقِنَا عَذَابَ النَّارِ.', 1, 'البخاري ومسلم'),
+    D('اللَّهُمَّ إِنِّي أَسْأَلُكَ الْهُدَى وَالتُّقَى، وَالْعَفَافَ وَالْغِنَى.', 1, 'مسلم'),
+    D('اللَّهُمَّ أَصْلِحْ لِي دِينِي الَّذِي هُوَ عِصْمَةُ أَمْرِي، وَأَصْلِحْ لِي دُنْيَايَ الَّتِي فِيهَا مَعَاشِي، وَأَصْلِحْ لِي آخِرَتِي الَّتِي فِيهَا مَعَادِي، وَاجْعَلِ الْحَيَاةَ زِيَادَةً لِي فِي كُلِّ خَيْرٍ، وَاجْعَلِ الْمَوْتَ رَاحَةً لِي مِنْ كُلِّ شَرٍّ.', 1, 'مسلم'),
+    D('يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَى دِينِكَ.', 1, 'الترمذي'),
+    D('اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي.', 1, 'الترمذي وابن ماجه')
+  ];
+
+  const NABAWI = [
+    D('اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْهَمِّ وَالْحَزَنِ، وَالْعَجْزِ وَالْكَسَلِ، وَالْبُخْلِ وَالْجُبْنِ، وَضَلَعِ الدَّيْنِ وَغَلَبَةِ الرِّجَالِ.', 1, 'البخاري'),
+    D('اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنْ زَوَالِ نِعْمَتِكَ، وَتَحَوُّلِ عَافِيَتِكَ، وَفُجَاءَةِ نِقْمَتِكَ، وَجَمِيعِ سَخَطِكَ.', 1, 'مسلم'),
+    D('اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنْ جَهْدِ الْبَلَاءِ، وَدَرَكِ الشَّقَاءِ، وَسُوءِ الْقَضَاءِ، وَشَمَاتَةِ الْأَعْدَاءِ.', 1, 'البخاري ومسلم'),
+    D('اللَّهُمَّ مُصَرِّفَ الْقُلُوبِ صَرِّفْ قُلُوبَنَا عَلَى طَاعَتِكَ.', 1, 'مسلم'),
+    D('اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ، وَشُكْرِكَ، وَحُسْنِ عِبَادَتِكَ.', 1, 'أبو داود والنسائي'),
+    D('اللَّهُمَّ إِنِّي ظَلَمْتُ نَفْسِي ظُلْمًا كَثِيرًا، وَلَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ، فَاغْفِرْ لِي مَغْفِرَةً مِنْ عِنْدِكَ، وَارْحَمْنِي، إِنَّكَ أَنْتَ الْغَفُورُ الرَّحِيمُ.', 1, 'البخاري ومسلم')
+  ];
+
+  const QURANIC = [
+    Q('البقرة: ٢٠١', 'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ'),
+    Q('آل عمران: ٨', 'رَبَّنَا لَا تُزِغْ قُلُوبَنَا بَعْدَ إِذْ هَدَيْتَنَا وَهَبْ لَنَا مِنْ لَدُنْكَ رَحْمَةً ۚ إِنَّكَ أَنْتَ الْوَهَّابُ'),
+    Q('إبراهيم: ٤٠ - ٤١', 'رَبِّ اجْعَلْنِي مُقِيمَ الصَّلَاةِ وَمِنْ ذُرِّيَّتِي ۚ رَبَّنَا وَتَقَبَّلْ دُعَاءِ ﴿٤٠﴾ رَبَّنَا اغْفِرْ لِي وَلِوَالِدَيَّ وَلِلْمُؤْمِنِينَ يَوْمَ يَقُومُ الْحِسَابُ ﴿٤١﴾'),
+    Q('الكهف: ١٠', 'رَبَّنَا آتِنَا مِنْ لَدُنْكَ رَحْمَةً وَهَيِّئْ لَنَا مِنْ أَمْرِنَا رَشَدًا'),
+    Q('طه: ١١٤', 'رَبِّ زِدْنِي عِلْمًا'),
+    Q('الفرقان: ٧٤', 'رَبَّنَا هَبْ لَنَا مِنْ أَزْوَاجِنَا وَذُرِّيَّاتِنَا قُرَّةَ أَعْيُنٍ وَاجْعَلْنَا لِلْمُتَّقِينَ إِمَامًا'),
+    Q('الحشر: ١٠', 'رَبَّنَا اغْفِرْ لَنَا وَلِإِخْوَانِنَا الَّذِينَ سَبَقُونَا بِالْإِيمَانِ وَلَا تَجْعَلْ فِي قُلُوبِنَا غِلًّا لِلَّذِينَ آمَنُوا رَبَّنَا إِنَّكَ رَءُوفٌ رَحِيمٌ')
+  ];
+
+  const PROPHETS = [
+    Q('آدم عليه السلام — الأعراف: ٢٣', 'رَبَّنَا ظَلَمْنَا أَنْفُسَنَا وَإِنْ لَمْ تَغْفِرْ لَنَا وَتَرْحَمْنَا لَنَكُونَنَّ مِنَ الْخَاسِرِينَ'),
+    Q('نوح عليه السلام — هود: ٤٧', 'رَبِّ إِنِّي أَعُوذُ بِكَ أَنْ أَسْأَلَكَ مَا لَيْسَ لِي بِهِ عِلْمٌ ۖ وَإِلَّا تَغْفِرْ لِي وَتَرْحَمْنِي أَكُنْ مِنَ الْخَاسِرِينَ'),
+    Q('إبراهيم عليه السلام — البقرة: ١٢٧', 'رَبَّنَا تَقَبَّلْ مِنَّا ۖ إِنَّكَ أَنْتَ السَّمِيعُ الْعَلِيمُ'),
+    Q('موسى عليه السلام — طه: ٢٥ - ٢٨', 'رَبِّ اشْرَحْ لِي صَدْرِي ﴿٢٥﴾ وَيَسِّرْ لِي أَمْرِي ﴿٢٦﴾ وَاحْلُلْ عُقْدَةً مِنْ لِسَانِي ﴿٢٧﴾ يَفْقَهُوا قَوْلِي ﴿٢٨﴾'),
+    Q('موسى عليه السلام — القصص: ٢٤', 'رَبِّ إِنِّي لِمَا أَنْزَلْتَ إِلَيَّ مِنْ خَيْرٍ فَقِيرٌ'),
+    Q('أيوب عليه السلام — الأنبياء: ٨٣', 'أَنِّي مَسَّنِيَ الضُّرُّ وَأَنْتَ أَرْحَمُ الرَّاحِمِينَ'),
+    Q('يونس عليه السلام — الأنبياء: ٨٧', 'لَا إِلَٰهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ'),
+    Q('زكريا عليه السلام — الأنبياء: ٨٩', 'رَبِّ لَا تَذَرْنِي فَرْدًا وَأَنْتَ خَيْرُ الْوَارِثِينَ'),
+    Q('سليمان عليه السلام — النمل: ١٩', 'رَبِّ أَوْزِعْنِي أَنْ أَشْكُرَ نِعْمَتَكَ الَّتِي أَنْعَمْتَ عَلَيَّ وَعَلَىٰ وَالِدَيَّ وَأَنْ أَعْمَلَ صَالِحًا تَرْضَاهُ وَأَدْخِلْنِي بِرَحْمَتِكَ فِي عِبَادِكَ الصَّالِحِينَ')
+  ];
+
+  const FADL_DUA = [
+    Q('غافر: ٦٠', 'وَقَالَ رَبُّكُمُ ادْعُونِي أَسْتَجِبْ لَكُمْ', '', 0),
+    Q('البقرة: ١٨٦', 'وَإِذَا سَأَلَكَ عِبَادِي عَنِّي فَإِنِّي قَرِيبٌ ۖ أُجِيبُ دَعْوَةَ الدَّاعِ إِذَا دَعَانِ', '', 0),
+    D('«الدُّعَاءُ هُوَ الْعِبَادَةُ».', 0, 'أبو داود والترمذي'),
+    D('«لَيْسَ شَيْءٌ أَكْرَمَ عَلَى اللَّهِ تَعَالَى مِنَ الدُّعَاءِ».', 0, 'الترمذي وابن ماجه')
+  ];
+
+  const FADL_DHIKR = [
+    Q('البقرة: ١٥٢', 'فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ', '', 0),
+    Q('الرعد: ٢٨', 'أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ', '', 0),
+    D('«مَثَلُ الَّذِي يَذْكُرُ رَبَّهُ وَالَّذِي لَا يَذْكُرُ رَبَّهُ مَثَلُ الْحَيِّ وَالْمَيِّتِ».', 0, 'البخاري'),
+    D('«كَلِمَتَانِ خَفِيفَتَانِ عَلَى اللِّسَانِ، ثَقِيلَتَانِ فِي الْمِيزَانِ، حَبِيبَتَانِ إِلَى الرَّحْمَنِ: سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ».', 0, 'البخاري ومسلم')
+  ];
+
+  const FADL_SUWAR = [
+    D('«الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ هِيَ السَّبْعُ الْمَثَانِي وَالْقُرْآنُ الْعَظِيمُ الَّذِي أُوتِيتُهُ».', 0, 'البخاري', { title: 'سورة الفاتحة' }),
+    D('«إِنَّ الشَّيْطَانَ يَنْفِرُ مِنَ الْبَيْتِ الَّذِي تُقْرَأُ فِيهِ سُورَةُ الْبَقَرَةِ».', 0, 'مسلم', { title: 'سورة البقرة' }),
+    D('«مَنْ حَفِظَ عَشْرَ آيَاتٍ مِنْ أَوَّلِ سُورَةِ الْكَهْفِ عُصِمَ مِنَ الدَّجَّالِ».', 0, 'مسلم', { title: 'سورة الكهف' }),
+    D('«إِنَّ سُورَةً مِنَ الْقُرْآنِ ثَلَاثُونَ آيَةً شَفَعَتْ لِرَجُلٍ حَتَّى غُفِرَ لَهُ، وَهِيَ: تَبَارَكَ الَّذِي بِيَدِهِ الْمُلْكُ».', 0, 'أبو داود والترمذي', { title: 'سورة الملك' }),
+    D('«وَالَّذِي نَفْسِي بِيَدِهِ إِنَّهَا لَتَعْدِلُ ثُلُثَ الْقُرْآنِ».', 0, 'البخاري', { title: 'سورة الإخلاص' })
+  ];
+
+  const FADL_QURAN = [
+    Q('الإسراء: ٩', 'إِنَّ هَٰذَا الْقُرْآنَ يَهْدِي لِلَّتِي هِيَ أَقْوَمُ', '', 0),
+    D('«خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ».', 0, 'البخاري'),
+    D('«اقْرَءُوا الْقُرْآنَ فَإِنَّهُ يَأْتِي يَوْمَ الْقِيَامَةِ شَفِيعًا لِأَصْحَابِهِ».', 0, 'مسلم'),
+    D('«مَنْ قَرَأَ حَرْفًا مِنْ كِتَابِ اللَّهِ فَلَهُ بِهِ حَسَنَةٌ، وَالْحَسَنَةُ بِعَشْرِ أَمْثَالِهَا».', 0, 'الترمذي')
+  ];
+
+  const NAMES = 'اللَّهُ، الرَّحْمَنُ، الرَّحِيمُ، الْمَلِكُ، الْقُدُّوسُ، السَّلَامُ، الْمُؤْمِنُ، الْمُهَيْمِنُ، الْعَزِيزُ، الْجَبَّارُ، الْمُتَكَبِّرُ، الْخَالِقُ، الْبَارِئُ، الْمُصَوِّرُ، الْغَفَّارُ، الْقَهَّارُ، الْوَهَّابُ، الرَّزَّاقُ، الْفَتَّاحُ، الْعَلِيمُ، الْقَابِضُ، الْبَاسِطُ، الْخَافِضُ، الرَّافِعُ، الْمُعِزُّ، الْمُذِلُّ، السَّمِيعُ، الْبَصِيرُ، الْحَكَمُ، الْعَدْلُ، اللَّطِيفُ، الْخَبِيرُ، الْحَلِيمُ، الْعَظِيمُ، الْغَفُورُ، الشَّكُورُ، الْعَلِيُّ، الْكَبِيرُ، الْحَفِيظُ، الْمُقِيتُ، الْحَسِيبُ، الْجَلِيلُ، الْكَرِيمُ، الرَّقِيبُ، الْمُجِيبُ، الْوَاسِعُ، الْحَكِيمُ، الْوَدُودُ، الْمَجِيدُ، الْبَاعِثُ، الشَّهِيدُ، الْحَقُّ، الْوَكِيلُ، الْقَوِيُّ، الْمَتِينُ، الْوَلِيُّ، الْحَمِيدُ، الْمُحْصِي، الْمُبْدِئُ، الْمُعِيدُ، الْمُحْيِي، الْمُمِيتُ، الْحَيُّ، الْقَيُّومُ، الْوَاجِدُ، الْمَاجِدُ، الْوَاحِدُ، الصَّمَدُ، الْقَادِرُ، الْمُقْتَدِرُ، الْمُقَدِّمُ، الْمُؤَخِّرُ، الْأَوَّلُ، الْآخِرُ، الظَّاهِرُ، الْبَاطِنُ، الْوَالِي، الْمُتَعَالِي، الْبَرُّ، التَّوَّابُ، الْمُنْتَقِمُ، الْعَفُوُّ، الرَّءُوفُ، مَالِكُ الْمُلْكِ، ذُو الْجَلَالِ وَالْإِكْرَامِ، الْمُقْسِطُ، الْجَامِعُ، الْغَنِيُّ، الْمُغْنِي، الْمَانِعُ، الضَّارُّ، النَّافِعُ، النُّورُ، الْهَادِي، الْبَدِيعُ، الْبَاقِي، الْوَارِثُ، الرَّشِيدُ، الصَّبُورُ';
+
+  const ASMA = [
+    D('«إِنَّ لِلَّهِ تِسْعَةً وَتِسْعِينَ اسْمًا، مِائَةً إِلَّا وَاحِدًا، مَنْ أَحْصَاهَا دَخَلَ الْجَنَّةَ».', 0, 'البخاري ومسلم'),
+    D(NAMES + '.', 0, 'الترمذي', { note: 'سرد الأسماء بهذا الترتيب ضعّفه كثير من أهل العلم، أما أصل الحديث فصحيح.' })
+  ];
+
+  const MAYYIT = [
+    D('اللَّهُمَّ اغْفِرْ لَهُ وَارْحَمْهُ، وَعَافِهِ وَاعْفُ عَنْهُ، وَأَكْرِمْ نُزُلَهُ، وَوَسِّعْ مُدْخَلَهُ، وَاغْسِلْهُ بِالْمَاءِ وَالثَّلْجِ وَالْبَرَدِ، وَنَقِّهِ مِنَ الْخَطَايَا كَمَا نَقَّيْتَ الثَّوْبَ الْأَبْيَضَ مِنَ الدَّنَسِ، وَأَبْدِلْهُ دَارًا خَيْرًا مِنْ دَارِهِ، وَأَهْلًا خَيْرًا مِنْ أَهْلِهِ، وَزَوْجًا خَيْرًا مِنْ زَوْجِهِ، وَأَدْخِلْهُ الْجَنَّةَ، وَأَعِذْهُ مِنْ عَذَابِ الْقَبْرِ وَعَذَابِ النَّارِ.', 1, 'مسلم'),
+    D('اللَّهُمَّ اغْفِرْ لِحَيِّنَا وَمَيِّتِنَا، وَشَاهِدِنَا وَغَائِبِنَا، وَصَغِيرِنَا وَكَبِيرِنَا، وَذَكَرِنَا وَأُنْثَانَا. اللَّهُمَّ مَنْ أَحْيَيْتَهُ مِنَّا فَأَحْيِهِ عَلَى الْإِسْلَامِ، وَمَنْ تَوَفَّيْتَهُ مِنَّا فَتَوَفَّهُ عَلَى الْإِيمَانِ.', 1, 'أبو داود والترمذي')
+  ];
+
+  const RUQYA = [
+    Q('سورة الفاتحة', 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ﴿١﴾ الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ ﴿٢﴾ الرَّحْمَٰنِ الرَّحِيمِ ﴿٣﴾ مَالِكِ يَوْمِ الدِّينِ ﴿٤﴾ إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ ﴿٥﴾ اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ ﴿٦﴾ صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ ﴿٧﴾', 'البخاري ومسلم'),
+    BASE('kursi', { source: 'البخاري' }), BASE('baqarah', { source: 'البخاري ومسلم' }),
+    BASE('ikhlas', { source: 'البخاري ومسلم' }), BASE('falaq', { source: 'البخاري ومسلم' }), BASE('nas', { source: 'البخاري ومسلم' }),
+    D('اللَّهُمَّ رَبَّ النَّاسِ، أَذْهِبِ الْبَأْسَ، اشْفِ أَنْتَ الشَّافِي، لَا شِفَاءَ إِلَّا شِفَاؤُكَ، شِفَاءً لَا يُغَادِرُ سَقَمًا.', 1, 'البخاري ومسلم'),
+    D('بِسْمِ اللَّهِ.', 3, 'مسلم', { note: 'ضع يدك على موضع الألم، ثم قل الذكر التالي.' }),
+    D('أَعُوذُ بِاللَّهِ وَقُدْرَتِهِ مِنْ شَرِّ مَا أَجِدُ وَأُحَاذِرُ.', 7, 'مسلم'),
+    D('أَسْأَلُ اللَّهَ الْعَظِيمَ، رَبَّ الْعَرْشِ الْعَظِيمِ، أَنْ يَشْفِيَكَ.', 7, 'أبو داود والترمذي'),
+    D('بِسْمِ اللَّهِ أَرْقِيكَ، مِنْ كُلِّ شَيْءٍ يُؤْذِيكَ، مِنْ شَرِّ كُلِّ نَفْسٍ أَوْ عَيْنِ حَاسِدٍ، اللَّهُ يَشْفِيكَ، بِسْمِ اللَّهِ أَرْقِيكَ.', 1, 'مسلم')
+  ];
+
+  // ==================== الأقسام الـ 27 ====================
+  // remote: أسماء أبواب حصن المسلم كما وردت في ملف المصدر
+  const S = (id, icon, title, local, remote) => ({ id, icon, title, local: local || [], remote: remote || [] });
+  const forPeriod = (p) => AZKAR.filter((z) => !z.only || z.only === p)
+    .map((z) => Object.assign({}, z, { t: z.t || z[p] }));
+
+  const SECTIONS = [
+    S('m', '🌅', 'أَذْكَارُ الصَّبَاحِ', forPeriod('m')),
+    S('e', '🌙', 'أَذْكَارُ الْمَسَاءِ', forPeriod('e')),
+    S('prayer-after', '📿', 'أَذْكَارُ بَعْدَ الصَّلَاةِ', AFTER_PRAYER),
+    S('tasabih', '✨', 'تَسَابِيحُ', TASABIH),
+    S('sleep', '🛏️', 'أَذْكَارُ النَّوْمِ', SLEEP),
+    S('wake', '⏰', 'أَذْكَارُ الِاسْتِيقَاظِ', WAKE),
+    S('salah', '🧎', 'أَذْكَارُ الصَّلَاةِ', [], ['دعاء الاستفتاح', 'دعاء الركوع', 'دعاء الرفع من الركوع', 'دعاء السجود', 'دعاء الجلسة بين السجدتين', 'دعاء سجود التلاوة', 'التشهد', 'الصلاة على النبي بعد التشهد', 'الدعاء بعد التشهد الأخير قبل السلام', 'دعاء صلاة الاستخارة', 'دعاء قنوت الوتر', 'الذكر عقب السلام من الوتر', 'دعاء الوسوسة في الصلاة و القراءة']),
+    S('jawami', '🤲', 'جَوَامِعُ الدُّعَاءِ', JAWAMI),
+    S('nabawi', '🕌', 'أَدْعِيَةٌ نَبَوِيَّةٌ', NABAWI),
+    S('quranic', '📖', 'الْأَدْعِيَةُ الْقُرْآنِيَّةُ', QURANIC),
+    S('prophets', '🌟', 'أَدْعِيَةُ الْأَنْبِيَاءِ', PROPHETS),
+    S('misc', '🗂️', 'أَذْكَارٌ مُتَفَرِّقَةٌ'),
+    S('adhan', '📢', 'أَذْكَارُ الْآذَانِ', [], ['أذكار الآذان']),
+    S('mosque', '🕋', 'أَذْكَارُ الْمَسْجِدِ', [], ['دعاء الذهاب إلى المسجد', 'دعاء دخول المسجد', 'دعاء الخروج من المسجد']),
+    S('wudu', '💧', 'أَذْكَارُ الْوُضُوءِ', [], ['الذكر قبل الوضوء', 'الذكر بعد الفراغ من الوضوء']),
+    S('home', '🏠', 'أَذْكَارُ الْمَنْزِلِ', [], ['الذكر عند الخروج من المنزل', 'الذكر عند دخول المنزل']),
+    S('khala', '🚪', 'أَذْكَارُ الْخَلَاءِ', [], ['دعاء دخول الخلاء', 'دعاء الخروج من الخلاء']),
+    S('food', '🍽️', 'أَذْكَارُ الطَّعَامِ', [], ['الدعاء عند إفطار الصائم', 'الدعاء قبل الطعام', 'الدعاء عند الفراغ من الطعام', 'دعاء الضيف لصاحب الطعام', 'التعريض بالدعاء لطلب الطعام أو الشراب', 'الدعاء إذا أفطر عند أهل بيت', 'دعاء الصائم إذا حضر الطعام ولم يفطر', 'ما يقول الصائم إذا سابه أحد', 'الدعاء عند رؤية باكورة الثمر']),
+    S('hajj', '⛰️', 'أَذْكَارُ الْحَجِّ وَالْعُمْرَةِ', [], ['كيف يلبي المحرم في الحج أو العمرة ؟', 'التكبير إذا أتى الركن الأسود', 'الدعاء بين الركن اليماني والحجر الأسود', 'دعاء الوقوف على الصفا والمروة', 'الدعاء يوم عرفة', 'الذكر عند المشعر الحرام', 'التكبير عند رمي الجمار مع كل حصاة']),
+    S('travel', '✈️', 'أَذْكَارُ السَّفَرِ', [], ['دعاء الركوب', 'دعاء السفر', 'دعاء دخول القرية أو البلدة', 'دعاء دخول السوق', 'الدعاء إذا تعس المركوب', 'دعاء المسافر للمقيم', 'دعاء المقيم للمسافر', 'التكبير و التسبيح في سير السفر', 'دعاء المسافر إذا أسحر', 'الدعاء إذا نزل مترلا في سفر أو غيره', 'ذكر الرجوع من السفر']),
+    S('fadl-dua', '🙏', 'فَضْلُ الدُّعَاءِ', FADL_DUA),
+    S('fadl-dhikr', '💚', 'فَضْلُ الذِّكْرِ', FADL_DHIKR),
+    S('fadl-suwar', '📜', 'فَضْلُ السُّوَرِ', FADL_SUWAR),
+    S('fadl-quran', '📚', 'فَضْلُ الْقُرْآنِ', FADL_QURAN),
+    S('asma', '💎', 'أَسْمَاءُ اللَّهِ الْحُسْنَى', ASMA),
+    S('mayyit', '🕊️', 'أَدْعِيَةٌ لِلْمَيِّتِ', MAYYIT, ['تلقين المحتضر', 'دعاء من أصيب بمصيبة', 'الدعاء عند إغماض الميت', 'الدعاء للميت في الصلاة عليه', 'الدعاء للفرط في الصلاة عليه', 'دعاء التعزية', 'الدعاء عند إدخال الميت القبر', 'الدعاء بعد دفن الميت', 'دعاء زيارة القبور']),
+    S('ruqya', '🛡️', 'الرُّقْيَةُ الشَّرْعِيَّةُ', RUQYA)
+  ];
+
+  // أبواب لها نسخة مضمَّنة بالتخريج فلا تُكرَّر في «متفرقة»
+  const COVERED = ['أذكار الصباح والمساء', 'أذكار النوم', 'أذكار الاستيقاظ من النوم', 'الأذكار بعد السلام من الصلاة'];
+
+  let activeSection = null;
   let fontSize = FONT_DEFAULT;
+  let chapters = null;
+  let downloading = null;
   const els = {};
 
   // ==================== أدوات مساعدة ====================
@@ -170,6 +357,17 @@
     } catch (e) {
       // تجاهل
     }
+  }
+
+  function normalize(text) {
+    return String(text)
+      .normalize('NFKC')
+      .replace(/[\u064B-\u065F\u0670\u0640\u06D6-\u06ED]/g, '')
+      .replace(/[أإآٱ]/g, 'ا')
+      .replace(/ى/g, 'ي')
+      .replace(/ة/g, 'ه')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
   function arDigits(n) {
@@ -204,12 +402,81 @@
   // التقدم يُحفظ ليوم واحد فقط، ويبدأ من جديد في اليوم التالي
   function loadProgress() {
     const data = storeGet(PROGRESS_KEY, null);
-    if (data && data.date === todayKey() && data.m && data.e) return data;
-    return { date: todayKey(), m: {}, e: {} };
+    const fresh = data && data.date === todayKey() ? data : { date: todayKey() };
+    if (activeSection && !fresh[activeSection.id]) fresh[activeSection.id] = {};
+    return fresh;
   }
 
-  function listFor(period) {
-    return AZKAR.filter((z) => !z.only || z.only === period);
+  // ==================== تنزيل أبواب حصن المسلم وتخزينها ====================
+  function parseChapters(json) {
+    if (!Array.isArray(json)) return null;
+    const list = json
+      .filter((c) => c && typeof c.category === 'string' && Array.isArray(c.array))
+      .map((c) => ({
+        name: c.category,
+        items: c.array
+          .filter((i) => i && typeof i.text === 'string' && i.text.trim())
+          .map((i) => [i.text.trim(), Math.max(1, parseInt(i.count, 10) || 1)])
+      }));
+    return list.length >= 100 ? list : null;
+  }
+
+  function download() {
+    if (chapters) return Promise.resolve(true);
+    if (downloading) return downloading;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    downloading = fetch(DATA_URL, { signal: controller.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.text();
+      })
+      .then((text) => {
+        const list = parseChapters(JSON.parse(text.replace(/^\uFEFF/, '')));
+        if (!list) throw new Error('بيانات غير مكتملة');
+        chapters = list;
+        storeSet(DATA_KEY, list);
+        return true;
+      })
+      .catch(() => false)
+      .finally(() => {
+        clearTimeout(timer);
+        downloading = null;
+      });
+    return downloading;
+  }
+
+  function needsDownload(section) {
+    return section.id === 'misc' || section.remote.length > 0;
+  }
+
+  function chaptersFor(section) {
+    if (!chapters) return [];
+    if (section.id === 'misc') {
+      const used = new Set(COVERED.concat(...SECTIONS.map((s) => s.remote)).map(normalize));
+      return chapters.filter((c) => !used.has(normalize(c.name)));
+    }
+    return section.remote
+      .map((name) => chapters.find((c) => normalize(c.name) === normalize(name)))
+      .filter(Boolean);
+  }
+
+  // المنزَّل له الأولوية، والمضمَّن احتياط عند عدم توفره
+  function itemsFor(section) {
+    const downloaded = [];
+    chaptersFor(section).forEach((chapter) => {
+      chapter.items.forEach(([text, count], index) => {
+        downloaded.push({
+          id: `${normalize(chapter.name)}:${index}`,
+          title: chapter.name,
+          t: text,
+          count,
+          sourceLine: 'حصن المسلم (التخريج في الكتاب)'
+        });
+      });
+    });
+    if (downloaded.length) return downloaded;
+    return section.local.map((item, index) => Object.assign({}, item, { id: item.id || `${section.id}-${index}` }));
   }
 
   // ==================== العرض ====================
@@ -218,21 +485,19 @@
     const complete = left === 0;
     card.classList.toggle('is-done', complete);
     card.querySelector('.azkar-counter-num').textContent = complete ? '✓' : arDigits(left);
-    card.querySelector('.azkar-counter-label').textContent = complete
-      ? 'اكتمل'
-      : `المتبقي من ${arDigits(item.count)}`;
-    card.setAttribute(
-      'aria-label',
-      complete ? 'اكتمل هذا الذكر' : `المتبقي ${left} من ${item.count}، المس للعدّ`
-    );
+    card.querySelector('.azkar-counter-label').textContent = complete ? 'اكتمل' : `المتبقي من ${arDigits(item.count)}`;
+    card.setAttribute('aria-label', complete ? 'اكتمل هذا الذكر' : `المتبقي ${left} من ${item.count}، المس للعدّ`);
   }
 
-  function updateSummary() {
-    if (!activePeriod) return;
-    const saved = loadProgress()[activePeriod];
-    const list = listFor(activePeriod);
-    const completed = list.filter((z) => (saved[z.id] || 0) >= z.count).length;
-    els.summary.textContent = `أُنجز ${arDigits(completed)} من ${arDigits(list.length)}`;
+  function updateSummary(items) {
+    const counted = items.filter((z) => z.count > 0);
+    if (!counted.length) {
+      els.summary.textContent = 'للقراءة';
+      return;
+    }
+    const saved = loadProgress()[activeSection.id];
+    const completed = counted.filter((z) => (saved[z.id] || 0) >= z.count).length;
+    els.summary.textContent = `أُنجز ${arDigits(completed)} من ${arDigits(counted.length)}`;
   }
 
   function createLine(className, text) {
@@ -242,43 +507,55 @@
     return el;
   }
 
-  function buildCard(item, period) {
+  function buildCard(item, items) {
+    const section = activeSection;
     const card = document.createElement('div');
     card.className = 'azkar-card';
-    card.setAttribute('role', 'button');
-    card.tabIndex = 0;
 
     if (item.title) card.appendChild(createLine('azkar-card-title', item.title));
     if (item.pre) card.appendChild(createLine('azkar-pre', item.pre));
-    card.appendChild(createLine(item.quran ? 'azkar-text is-quran' : 'azkar-text', item.t || item[period]));
-
+    card.appendChild(createLine(item.quran ? 'azkar-text is-quran' : 'azkar-text', item.t));
     if (item.note) card.appendChild(createLine('azkar-source', item.note));
 
     const footer = document.createElement('div');
     footer.className = 'azkar-card-footer';
     const meta = document.createElement('span');
     meta.className = 'azkar-source';
-    meta.textContent = `رواه ${item.source} • التكرار: ${arDigits(item.count)}`;
+    const parts = [];
+    if (item.sourceLine) parts.push(item.sourceLine);
+    else if (item.source) parts.push(`رواه ${item.source}`);
+    else if (item.quran) parts.push('من القرآن الكريم');
+    if (item.count > 0) parts.push(`التكرار: ${arDigits(item.count)}`);
+    meta.textContent = parts.join(' • ');
+    footer.appendChild(meta);
+    card.appendChild(footer);
+
+    if (!item.count) {
+      card.style.cursor = 'default';
+      return card;
+    }
+
+    card.setAttribute('role', 'button');
+    card.tabIndex = 0;
     const counter = document.createElement('span');
     counter.className = 'azkar-counter';
     counter.innerHTML = '<strong class="azkar-counter-num"></strong><small class="azkar-counter-label"></small>';
-    footer.append(meta, counter);
-    card.appendChild(footer);
+    footer.appendChild(counter);
 
     const count = () => {
       const progress = loadProgress();
-      const done = progress[period][item.id] || 0;
+      const done = progress[section.id][item.id] || 0;
       if (done >= item.count) return;
 
       const next = done + 1;
-      progress[period][item.id] = next;
+      progress[section.id][item.id] = next;
       storeSet(PROGRESS_KEY, progress);
       cardState(card, item, next);
       vibrate(next >= item.count);
-      updateSummary();
+      updateSummary(items);
 
-      if (next >= item.count && listFor(period).every((z) => (progress[period][z.id] || 0) >= z.count)) {
-        toast(`تقبّل الله، أتممت ${PERIODS[period].title}`, 'success');
+      if (next >= item.count && items.every((z) => (progress[section.id][z.id] || 0) >= z.count)) {
+        toast(`تقبّل الله، أتممت: ${section.title}`, 'success');
       }
     };
 
@@ -290,16 +567,31 @@
       }
     });
 
-    cardState(card, item, loadProgress()[period][item.id] || 0);
+    cardState(card, item, loadProgress()[section.id][item.id] || 0);
     return card;
   }
 
   function renderList() {
+    const section = activeSection;
+    const items = itemsFor(section);
     els.list.textContent = '';
-    listFor(activePeriod).forEach((item) => {
-      els.list.appendChild(buildCard(item, activePeriod));
-    });
-    updateSummary();
+    items.forEach((item) => els.list.appendChild(buildCard(item, items)));
+    updateSummary(items);
+    els.reset.style.visibility = items.some((z) => z.count > 0) ? 'visible' : 'hidden';
+
+    if (needsDownload(section) && !chapters) {
+      const status = createLine('azkar-status', 'جاري تنزيل أبواب حصن المسلم...');
+      els.list.prepend(status);
+      download().then((ok) => {
+        if (activeSection !== section) return;
+        if (ok) {
+          renderList();
+          return;
+        }
+        status.textContent = 'تعذّر التنزيل. اتصل بالإنترنت ثم المس هنا للمحاولة من جديد.';
+        status.addEventListener('click', renderList, { once: true });
+      });
+    }
   }
 
   function applyFont() {
@@ -315,11 +607,11 @@
     storeSet(FONT_KEY, fontSize);
   }
 
-  function openReader(period) {
-    activePeriod = period;
-    els.title.textContent = PERIODS[period].title;
-    renderList();
+  function openReader(section) {
+    activeSection = section;
+    els.title.textContent = section.title;
     els.reader.classList.remove('hidden');
+    renderList();
     window.scrollTo(0, 0);
   }
 
@@ -328,32 +620,96 @@
     window.scrollTo(0, 0);
   }
 
+  // ==================== قائمة الأقسام والبحث (تُبنى من هنا دون تعديل index.html) ====================
+  function buildMenu(menu) {
+    menu.querySelectorAll('.azkar-period-card').forEach((el) => el.remove());
+
+    const style = document.createElement('style');
+    style.textContent = `
+      .azkar-search { width: 100%; box-sizing: border-box; margin-bottom: 12px; }
+      .azkar-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .azkar-section-btn {
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+        min-height: 104px; padding: 12px 8px; border-radius: var(--radius-md);
+        border: 1px solid var(--border-gold-strong); background: var(--bg-card);
+        color: var(--gold-light); font-family: 'Amiri', 'Cairo', serif; font-size: 1.08rem;
+        font-weight: 700; line-height: 1.7; cursor: pointer;
+      }
+      .azkar-section-btn:active { transform: scale(0.97); }
+      .azkar-section-btn span { font-size: 1.8rem; line-height: 1.2; }
+      .azkar-section-btn[hidden] { display: none; }
+      .azkar-status { padding: 16px; text-align: center; color: var(--text-muted); line-height: 1.8; }
+    `;
+    document.head.appendChild(style);
+
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'luxury-input azkar-search';
+    search.placeholder = 'ابحث عن القسم...';
+    search.autocomplete = 'off';
+    search.setAttribute('aria-label', 'ابحث عن القسم');
+
+    const grid = document.createElement('div');
+    grid.className = 'azkar-sections';
+    const empty = createLine('azkar-status', 'لا يوجد قسم مطابق.');
+    empty.hidden = true;
+
+    const buttons = SECTIONS.map((section) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'azkar-section-btn';
+      const icon = document.createElement('span');
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = section.icon;
+      btn.append(icon, section.title);
+      btn.addEventListener('click', () => openReader(section));
+      grid.appendChild(btn);
+      return { btn, key: normalize(section.title) };
+    });
+
+    search.addEventListener('input', () => {
+      const q = normalize(search.value);
+      let shown = 0;
+      buttons.forEach(({ btn, key }) => {
+        btn.hidden = !key.includes(q);
+        if (!btn.hidden) shown += 1;
+      });
+      empty.hidden = shown > 0;
+    });
+    search.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') search.blur();
+    });
+
+    menu.append(search, grid, empty);
+  }
+
   // ==================== التهيئة ====================
   function init() {
     const byId = (id) => document.getElementById(id);
+    const menu = byId('azkarMenu');
     els.reader = byId('azkarReader');
     els.list = byId('azkarList');
     els.title = byId('azkarReaderTitle');
     els.summary = byId('azkarSummary');
     els.fontMinus = byId('btnAzkarFontMinus');
     els.fontPlus = byId('btnAzkarFontPlus');
-    if (!els.reader || !els.list) return;
+    els.reset = byId('btnAzkarReset');
+    if (!menu || !els.reader || !els.list) return;
 
     const savedFont = Number(storeGet(FONT_KEY, FONT_DEFAULT));
     fontSize = Number.isFinite(savedFont) ? savedFont : FONT_DEFAULT;
     applyFont();
+    buildMenu(menu);
 
-    byId('btnAzkarMorning').addEventListener('click', () => openReader('m'));
-    byId('btnAzkarEvening').addEventListener('click', () => openReader('e'));
     byId('btnAzkarHome').addEventListener('click', () => window.MihrabApp.switchTab('home'));
     byId('btnAzkarBack').addEventListener('click', closeReader);
     els.fontMinus.addEventListener('click', () => changeFont(-FONT_STEP));
     els.fontPlus.addEventListener('click', () => changeFont(FONT_STEP));
 
-    byId('btnAzkarReset').addEventListener('click', () => {
-      if (!activePeriod) return;
+    els.reset.addEventListener('click', () => {
+      if (!activeSection) return;
       const progress = loadProgress();
-      progress[activePeriod] = {};
+      progress[activeSection.id] = {};
       storeSet(PROGRESS_KEY, progress);
       renderList();
       window.scrollTo(0, 0);
@@ -362,6 +718,10 @@
 
     // عند الانتقال لأي تبويب نغلق شاشة القراءة حتى لا تعترض زر الرجوع
     window.addEventListener('mihrab:tabchange', () => els.reader.classList.add('hidden'));
+
+    const cached = storeGet(DATA_KEY, null);
+    if (Array.isArray(cached) && cached.length >= 100) chapters = cached;
+    else download();
   }
 
   document.addEventListener('DOMContentLoaded', init);
