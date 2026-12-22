@@ -3451,6 +3451,8 @@
     });
 
     container.appendChild(frag);
+    resetSoftScroll();
+    updatePlayerPageNav();
 
     if (scrollToTop) {
       if (isLandscapeMode) {
@@ -3550,6 +3552,7 @@
   }
 
   function highlightActiveAyahOnPage(index, shouldScroll = false) {
+    updatePlayerPageNav();
     document.querySelectorAll('#ayahsContainer .mushaf-ayah.active-ayah').forEach((el) => {
       el.classList.remove('active-ayah');
     });
@@ -3634,7 +3637,10 @@
     }
 
     const targetPageIdx = findPageIndexForAyah(index);
-    if (targetPageIdx !== currentPageIndex) {
+    // تلاوة كاملة بلا توقيتات وهي محمّلة أصلاً: تبقى الصفحة التي اختارها المستخدم
+    const keepUserPage =
+      isSameFullSource && isUntimedFullSurah() && timingCheckedKey === `${currentReciterId}|${currentSurahNum}`;
+    if (!keepUserPage && targetPageIdx !== currentPageIndex) {
       renderMushafPage(targetPageIdx, true);
     }
 
@@ -3645,7 +3651,6 @@
         : `سورة ${SURAHS_META[currentSurahNum - 1][0]} • ${App.toArabicDigits(ayah.numberInSurah)}`;
     }
 
-    softAudioPage = targetPageIdx;
     resetSoftScroll();
     highlightActiveAyahOnPage(index, allowAutoScrollNow);
 
@@ -3740,7 +3745,6 @@
   let softUserMoved = false;
   let softUserHeld = false;
   let softLastUserAt = 0;
-  let softAudioPage = -1;
   let softTouchBound = false;
   const SOFT_USER_PAUSE_MS = 2500;
 
@@ -3780,24 +3784,7 @@
     const bounds = getFullSurahBounds(duration);
     const time = quranAudio.currentTime || 0;
     const pageStart = (i) => bounds[mushafPages[i].ayahIndices[0]] || 0;
-    let audioPage = 0;
-    for (let i = 1; i < mushafPages.length; i++) {
-      if (time >= pageStart(i)) audioPage = i;
-    }
-
-    // ننتقل للصفحة التالية فقط إن كان المستخدم يتابع صفحة الصوت؛ إن تصفح بنفسه لا نسحبه
-    if (audioPage !== currentPageIndex) {
-      if (currentPageIndex !== softAudioPage) return;
-      renderMushafPage(audioPage, false);
-      resetSoftScroll();
-      softAudioPage = audioPage;
-      const host = isLandscapeMode
-        ? document.getElementById('mushafPaper')
-        : document.scrollingElement || document.documentElement;
-      if (host) host.scrollTop = 0;
-      return;
-    }
-    softAudioPage = audioPage;
+    // الصفحة المعروضة ثابتة: لا تقليب تلقائي، والتمرير يتوقف عند أسفلها
 
     const paper = document.getElementById('mushafPaper');
     const container = document.getElementById('ayahsContainer');
@@ -3819,8 +3806,8 @@
     }
     if (softUserHeld || now - softLastUserAt < SOFT_USER_PAUSE_MS) return;
 
-    const start = pageStart(audioPage);
-    const end = audioPage + 1 < mushafPages.length ? pageStart(audioPage + 1) : duration;
+    const start = pageStart(currentPageIndex);
+    const end = currentPageIndex + 1 < mushafPages.length ? pageStart(currentPageIndex + 1) : duration;
     const local = end > start ? Math.min(1, Math.max(0, (time - start) / (end - start))) : 0;
     const top = isLandscapeMode
       ? getRelativeOffsetTop(container, paper)
@@ -3864,6 +3851,54 @@
   function stopSoftScroll() {
     if (softScrollRaf) cancelAnimationFrame(softScrollRaf);
     softScrollRaf = 0;
+  }
+
+  // ---------- زرّا تقليب الصفحات داخل المشغل (للتلاوة الكاملة بلا توقيتات فقط) ----------
+  function buildPlayerPageNav() {
+    const bar = document.getElementById('quranPlayerBar');
+    if (!bar) return null;
+    const nav = document.createElement('div');
+    nav.id = 'quranPlayerPageNav';
+    nav.dir = 'rtl';
+    nav.style.cssText = 'display:none;align-items:center;justify-content:space-between;gap:8px;width:100%;margin-top:8px;';
+    const css =
+      'flex:1;min-height:42px;padding:8px 10px;border-radius:12px;border:1px solid rgba(212,175,55,.7);' +
+      'background:rgba(212,175,55,.14);color:var(--gold-primary, #d4af37);font:inherit;font-size:.85rem;font-weight:700;cursor:pointer;';
+    nav.innerHTML =
+      `<button type="button" id="btnPlayerPrevPage" style="${css}">▶ الصفحة السابقة</button>` +
+      `<span id="playerPageCount" style="font-size:.8rem;white-space:nowrap;"></span>` +
+      `<button type="button" id="btnPlayerNextPage" style="${css}">الصفحة التالية ◀</button>`;
+    bar.appendChild(nav);
+
+    [['btnPlayerPrevPage', -1], ['btnPlayerNextPage', 1]].forEach(([id, delta]) => {
+      nav.querySelector(`#${id}`).addEventListener('click', (e) => {
+        e.stopPropagation();
+        showReadingBarsFor5Sec();
+        const target = currentPageIndex + delta;
+        if (target < 0 || target >= mushafPages.length) return;
+        renderMushafPage(target, true);
+      });
+    });
+    return nav;
+  }
+
+  function updatePlayerPageNav() {
+    const nav = document.getElementById('quranPlayerPageNav') || buildPlayerPageNav();
+    if (!nav) return;
+    const show =
+      mushafPages.length > 1 && isUntimedFullSurah() && timingCheckedKey === `${currentReciterId}|${currentSurahNum}`;
+    nav.style.display = show ? 'flex' : 'none';
+    if (!show) return;
+    nav.querySelector('#playerPageCount').textContent =
+      `${App.toArabicDigits(currentPageIndex + 1)} من ${App.toArabicDigits(mushafPages.length)}`;
+    [
+      ['#btnPlayerPrevPage', currentPageIndex <= 0],
+      ['#btnPlayerNextPage', currentPageIndex >= mushafPages.length - 1]
+    ].forEach(([sel, disabled]) => {
+      const btn = nav.querySelector(sel);
+      btn.disabled = disabled;
+      btn.style.opacity = disabled ? '0.35' : '1';
+    });
   }
 
   function computeFullSurahAyahIndex(currentTime, duration) {
@@ -4053,10 +4088,12 @@
       }
 
       timingCheckedKey = '';
+      updatePlayerPageNav();
       const timingKey = `${currentReciterId}|${currentSurahNum}`;
       if (isUntimedFullSurah()) highlightActiveAyahOnPage(activeAyahIndex, false);
       ensureFullSurahTimings().finally(() => {
         timingCheckedKey = timingKey;
+        updatePlayerPageNav();
         // توفرت توقيتات رسمية: يعود التظليل الدقيق
         if (timingKey === `${currentReciterId}|${currentSurahNum}` && !isUntimedFullSurah()) {
           highlightActiveAyahOnPage(activeAyahIndex, false);
