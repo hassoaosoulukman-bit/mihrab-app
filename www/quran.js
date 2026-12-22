@@ -3559,6 +3559,7 @@
         scrollToAyahCentered(index);
       }
     }
+    updateSyncOffsetUI();
     updateLandscapeHudInfo();
   }
 
@@ -3718,11 +3719,97 @@
     return buildEstimatedAyahBounds(duration);
   }
 
+  // ==================== ضبط تزامن التظليل يدوياً للقراء بلا توقيتات آيات (±15 ثانية، محفوظ لكل قارئ) ====================
+  // القيمة الموجبة تقدّم التظليل (يظهر أبكر)، والسالبة تؤخّره
+  const SYNC_OFFSETS_KEY = 'mihrab_highlight_offsets_v1';
+  const SYNC_OFFSET_LIMIT = 15;
+  let syncUiReadyKey = ''; // "القارئ|السورة" بعد انتهاء فحص التوقيتات الرسمية
+
+  function hasOfficialAyahTimings() {
+    return Boolean(
+      fullSurahTimingTable &&
+        fullSurahTimingTable.surah === currentSurahNum &&
+        fullSurahTimingTable.reciterId === currentReciterId &&
+        fullSurahTimingTable.bounds.length === currentAyahs.length
+    );
+  }
+
+  function getSyncOffset() {
+    const map = App.storage.get(SYNC_OFFSETS_KEY, {});
+    const v = Math.round(Number(map && map[currentReciterId]));
+    return Number.isFinite(v) ? Math.max(-SYNC_OFFSET_LIMIT, Math.min(SYNC_OFFSET_LIMIT, v)) : 0;
+  }
+
+  // الإزاحة تخص التقدير الحسابي فقط؛ التوقيتات الرسمية تبقى كما هي
+  function getActiveSyncOffset() {
+    return hasOfficialAyahTimings() ? 0 : getSyncOffset();
+  }
+
+  function setSyncOffset(value) {
+    const map = App.storage.get(SYNC_OFFSETS_KEY, {});
+    const next = map && typeof map === 'object' && !Array.isArray(map) ? map : {};
+    const v = Math.max(-SYNC_OFFSET_LIMIT, Math.min(SYNC_OFFSET_LIMIT, value));
+    if (v) next[currentReciterId] = v;
+    else delete next[currentReciterId];
+    App.storage.set(SYNC_OFFSETS_KEY, next);
+    updateSyncOffsetUI();
+    syncFullSurahHighlight();
+  }
+
+  function buildSyncOffsetRow() {
+    const bar = document.getElementById('quranPlayerBar');
+    if (!bar) return null;
+    const row = document.createElement('div');
+    row.id = 'quranSyncRow';
+    row.dir = 'rtl';
+    row.className = 'hidden';
+    row.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:6px;';
+    const css =
+      'padding:5px 10px;border-radius:10px;border:1px solid rgba(212,175,55,.6);background:rgba(212,175,55,.12);' +
+      'color:var(--gold-primary, #d4af37);font:inherit;font-size:.75rem;font-weight:700;cursor:pointer;';
+    row.innerHTML =
+      `<button type="button" id="btnSyncMinus" title="تأخير التظليل ثانية" style="${css}">تظليل <bdi dir="ltr">-1s</bdi></button>` +
+      `<button type="button" id="btnSyncReset" title="إرجاع الإزاحة إلى الصفر" style="${css}min-width:52px;"><bdi dir="ltr" id="syncOffsetValue">0s</bdi></button>` +
+      `<button type="button" id="btnSyncPlus" title="تقديم التظليل ثانية" style="${css}">تظليل <bdi dir="ltr">+1s</bdi></button>`;
+    bar.appendChild(row);
+
+    [['btnSyncMinus', () => setSyncOffset(getSyncOffset() - 1)],
+     ['btnSyncReset', () => setSyncOffset(0)],
+     ['btnSyncPlus', () => setSyncOffset(getSyncOffset() + 1)]].forEach(([id, action]) => {
+      row.querySelector(`#${id}`).addEventListener('click', (e) => {
+        e.stopPropagation();
+        showReadingBarsFor5Sec();
+        action();
+      });
+    });
+    return row;
+  }
+
+  function updateSyncOffsetUI() {
+    const row = document.getElementById('quranSyncRow') || buildSyncOffsetRow();
+    if (!row) return;
+    const active = currentAyahs[activeAyahIndex];
+    const show = Boolean(
+      active &&
+        active.isFullSurahAudio &&
+        active.audio &&
+        syncUiReadyKey === `${currentReciterId}|${currentSurahNum}` &&
+        !hasOfficialAyahTimings()
+    );
+    row.classList.toggle('hidden', !show);
+    row.style.display = show ? 'flex' : 'none';
+    if (!show) return;
+    const v = getSyncOffset();
+    row.querySelector('#syncOffsetValue').textContent = `${v > 0 ? '+' : ''}${v}s`;
+    row.querySelector('#btnSyncMinus').disabled = v <= -SYNC_OFFSET_LIMIT;
+    row.querySelector('#btnSyncPlus').disabled = v >= SYNC_OFFSET_LIMIT;
+  }
+
   function computeFullSurahAyahIndex(currentTime, duration) {
     const bounds = getFullSurahBounds(duration);
     let idx = 0;
     for (let i = 0; i < bounds.length; i++) {
-      if (currentTime + 0.05 >= bounds[i]) idx = i;
+      if (currentTime + getActiveSyncOffset() + 0.05 >= bounds[i]) idx = i;
       else break;
     }
     return idx;
@@ -3731,7 +3818,7 @@
   function getFullSurahAyahStartSecond(ayahIndex, duration) {
     const bounds = getFullSurahBounds(duration);
     const start = bounds[ayahIndex];
-    return Number.isFinite(start) ? Math.max(0, start) : 0;
+    return Number.isFinite(start) && ayahIndex > 0 ? Math.max(0, start - getActiveSyncOffset()) : 0;
   }
 
   // يحوّل ردّ توقيتات mp3quran إلى بداية كل آية بالثواني؛ يرفض أي بيانات لا تنطبق على مدة الملف الفعلي
@@ -3904,7 +3991,13 @@
         );
       }
 
-      ensureFullSurahTimings();
+      syncUiReadyKey = '';
+      updateSyncOffsetUI();
+      const timingKey = `${currentReciterId}|${currentSurahNum}`;
+      ensureFullSurahTimings().finally(() => {
+        syncUiReadyKey = timingKey;
+        updateSyncOffsetUI();
+      });
     });
 
     quranAudio.addEventListener('timeupdate', () => {
