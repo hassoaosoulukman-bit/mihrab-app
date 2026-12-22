@@ -10,7 +10,11 @@
   const FONT_KEY = 'mihrab_azkar_font';
   const PROGRESS_KEY = 'mihrab_azkar_progress';
   const DATA_KEY = 'mihrab_azkar_hisn_v1';
+  const CUSTOM_KEY = 'mihrab_azkar_custom_v1'; // الأذكار المضافة، مرتبة حسب معرّف القسم
+  const DELETED_KEY = 'mihrab_azkar_deleted_v1'; // الأذكار المحذوفة، مرتبة حسب معرّف القسم
   const DATA_URL = 'https://raw.githubusercontent.com/rn0x/Adhkar-json/main/adhkar.json';
+  const PIN_KEY = 'mihrab_azkar_admin_pin';
+  const DEFAULT_PIN = '144826'; // الرمز الافتراضي لوضع المشرف (٤ إلى ٦ أرقام)
   const FONT_MIN = 1.05;
   const FONT_MAX = 2.35;
   const FONT_STEP = 0.13;
@@ -497,7 +501,34 @@
   }
 
   // المنزَّل له الأولوية، والمضمَّن احتياط عند عدم توفره
+  function sectionList(key, sectionId) {
+    const data = storeGet(key, {});
+    return data && Array.isArray(data[sectionId]) ? data[sectionId] : [];
+  }
+
+  function saveSectionList(key, sectionId, list) {
+    const data = storeGet(key, {}) || {};
+    data[sectionId] = list;
+    try {
+      localStorage.setItem(key, JSON.stringify(data));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // محتوى القسم بعد استبعاد المحذوف وإلحاق المضاف
   function itemsFor(section) {
+    const deleted = sectionList(DELETED_KEY, section.id);
+    const ids = new Set(deleted.map((d) => d.id));
+    // قسم الميت له نسخة احتياطية ثم نسخة منزَّلة بمعرّفات مختلفة، فنطابق النص أيضاً
+    const texts = new Set(section.id === 'mayyit' ? deleted.map((d) => d.text) : []);
+    return builtInItems(section)
+      .filter((item) => !ids.has(item.id) && !texts.has(normalize(item.t)))
+      .concat(sectionList(CUSTOM_KEY, section.id));
+  }
+
+  function builtInItems(section) {
     const downloaded = [];
     chaptersFor(section).forEach((chapter) => {
       chapter.items.forEach(([text, count], index) => {
@@ -547,9 +578,24 @@
     const card = document.createElement('div');
     card.className = 'azkar-card';
 
+    if (isAdmin) {
+      card.classList.add('has-delete');
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'azkar-delete';
+      remove.textContent = '🗑️';
+      remove.title = 'حذف الذكر';
+      remove.setAttribute('aria-label', 'حذف هذا الذكر');
+      remove.addEventListener('click', (e) => {
+        e.stopPropagation(); // لا يُحتسب لمس زر الحذف في العدّاد
+        askDelete(section, item);
+      });
+      card.appendChild(remove);
+    }
+
     if (item.title) card.appendChild(createLine('azkar-card-title', item.title));
     if (item.pre) card.appendChild(createLine('azkar-pre', item.pre));
-    card.appendChild(createLine(item.quran ? 'azkar-text is-quran' : 'azkar-text', item.t));
+    card.appendChild(createLine(`azkar-text${item.quran ? ' is-quran' : ''}${item.custom ? ' is-custom' : ''}`, item.t));
     if (item.note) card.appendChild(createLine('azkar-source', item.note));
 
     const footer = document.createElement('div');
@@ -557,7 +603,8 @@
     const meta = document.createElement('span');
     meta.className = 'azkar-source';
     const parts = [];
-    if (item.sourceLine) parts.push(item.sourceLine);
+    if (item.custom) parts.push(item.source ? `المصدر: ${item.source}` : 'ذكر أضفته بنفسك');
+    else if (item.sourceLine) parts.push(item.sourceLine);
     else if (item.source) parts.push(`رواه ${item.source}`);
     else if (item.quran) parts.push('من القرآن الكريم');
     if (item.count > 0) parts.push(`التكرار: ${arDigits(item.count)}`);
@@ -596,7 +643,7 @@
 
     card.addEventListener('click', count);
     card.addEventListener('keydown', (e) => {
-      if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+      if (e.target === card && (e.key === 'Enter' || e.key === ' ') && !e.repeat) {
         e.preventDefault();
         count();
       }
@@ -610,13 +657,23 @@
     const section = activeSection;
     const items = itemsFor(section);
     els.list.textContent = '';
+    if (isAdmin) {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'azkar-add';
+      add.textContent = '➕ إضافة ذكر جديد';
+      add.addEventListener('click', () => openAddForm(section));
+      els.list.appendChild(add);
+    }
     items.forEach((item) => els.list.appendChild(buildCard(item, items)));
     updateSummary(items);
     els.reset.style.visibility = items.some((z) => z.count > 0) ? 'visible' : 'hidden';
 
     if (needsDownload(section) && !chapters) {
       const status = createLine('azkar-status', 'جاري تنزيل أبواب حصن المسلم...');
-      els.list.prepend(status);
+      const addButton = els.list.querySelector('.azkar-add');
+      if (addButton) addButton.after(status);
+      else els.list.prepend(status);
       download().then((ok) => {
         if (activeSection !== section) return;
         if (ok) {
@@ -627,6 +684,358 @@
         status.addEventListener('click', renderList, { once: true });
       });
     }
+  }
+
+  // ==================== النوافذ المنبثقة: تأكيد الحذف وإضافة ذكر ====================
+  let isAdmin = false; // لا يُحفظ: يُقفل وضع المشرف عند إغلاق التطبيق
+  let pendingDelete = null;
+  let addTarget = null;
+
+  // زر رجوع أندرويد يُخفي كل [role="dialog"] ظاهر؛ نرفع الصفة عن شاشة القسم
+  // أثناء فتح نافذة منبثقة كي تُغلق النافذة وحدها ويبقى القسم مفتوحاً
+  function showModal(modal) {
+    els.reader.removeAttribute('role');
+    modal.classList.remove('hidden');
+  }
+
+  function hideModal(modal) {
+    modal.classList.add('hidden');
+  }
+
+  function createModal(id, label, html) {
+    const modal = document.createElement('div');
+    modal.id = id;
+    modal.className = 'azkar-modal hidden';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', label);
+    modal.innerHTML = `<div class="azkar-modal-box">${html}</div>`;
+    document.body.appendChild(modal);
+    new MutationObserver(() => {
+      if (modal.classList.contains('hidden')) els.reader.setAttribute('role', 'dialog');
+    }).observe(modal, { attributes: true, attributeFilter: ['class'] });
+    return modal;
+  }
+
+  function rerenderKeepingScroll() {
+    const y = window.scrollY;
+    renderList();
+    window.scrollTo(0, y);
+  }
+
+  function askDelete(section, item) {
+    pendingDelete = { section, item };
+    els.confirmPreview.textContent = item.t.length > 90 ? `${item.t.slice(0, 90)}…` : item.t;
+    showModal(els.confirm);
+  }
+
+  function confirmDelete() {
+    if (!isAdmin || !pendingDelete) return;
+    const { section, item } = pendingDelete;
+    pendingDelete = null;
+    hideModal(els.confirm);
+
+    let saved;
+    if (item.custom) {
+      saved = saveSectionList(CUSTOM_KEY, section.id, sectionList(CUSTOM_KEY, section.id).filter((z) => z.id !== item.id));
+    } else {
+      saved = saveSectionList(DELETED_KEY, section.id,
+        sectionList(DELETED_KEY, section.id).concat({ id: item.id, text: normalize(item.t) }));
+    }
+    if (!saved) {
+      toast('تعذّر حفظ الحذف، مساحة التخزين ممتلئة', 'warn');
+      return;
+    }
+    rerenderKeepingScroll();
+    toast('تم حذف الذكر', 'info');
+  }
+
+  function openAddForm(section) {
+    addTarget = section;
+    els.addText.value = '';
+    els.addCount.value = '1';
+    els.addSource.value = '';
+    els.addError.textContent = '';
+    showModal(els.add);
+  }
+
+  async function pasteFromClipboard() {
+    let text = '';
+    try {
+      const plugin = window.Capacitor?.isPluginAvailable?.('Clipboard') ? window.Capacitor.Plugins.Clipboard : null;
+      if (plugin) text = (await plugin.read()).value || '';
+      else text = await navigator.clipboard.readText();
+    } catch (e) {
+      text = '';
+    }
+    if (!text) {
+      els.addError.textContent = 'تعذّر اللصق التلقائي. اضغط مطوّلاً داخل المربع ثم اختر «لصق».';
+      els.addText.focus();
+      return;
+    }
+    els.addError.textContent = '';
+    els.addText.setRangeText(text, els.addText.selectionStart, els.addText.selectionEnd, 'end');
+  }
+
+  function saveNewItem() {
+    if (!isAdmin || !addTarget) return;
+    const text = els.addText.value.trim();
+    const digits = els.addCount.value.trim()
+      .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+      .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+    const count = digits === '' ? 1 : Number(digits);
+
+    if (!text) {
+      els.addError.textContent = 'اكتب نص الذكر أولاً.';
+      return;
+    }
+    if (!Number.isInteger(count) || count < 1 || count > 10000) {
+      els.addError.textContent = 'عدد التكرار يجب أن يكون بين ١ و ١٠٠٠٠.';
+      return;
+    }
+
+    const item = {
+      id: `u${Date.now()}${Math.floor(Math.random() * 1000)}`,
+      t: text,
+      count,
+      source: els.addSource.value.trim(),
+      custom: true
+    };
+    if (!saveSectionList(CUSTOM_KEY, addTarget.id, sectionList(CUSTOM_KEY, addTarget.id).concat(item))) {
+      els.addError.textContent = 'تعذّر الحفظ، مساحة التخزين ممتلئة.';
+      return;
+    }
+    addTarget = null;
+    hideModal(els.add);
+    renderList();
+    els.list.lastElementChild.scrollIntoView({ block: 'center' });
+    toast('تم حفظ الذكر', 'success');
+  }
+
+  function buildModals() {
+    const style = document.createElement('style');
+    style.textContent = `
+      .azkar-card { position: relative; }
+      .azkar-card.has-delete { padding-top: 46px; }
+      .azkar-delete {
+        position: absolute; top: 8px; left: 8px; width: 34px; height: 34px; border-radius: 50%;
+        border: 1px solid var(--border-gold); background: var(--bg-elevated); font-size: 0.9rem; cursor: pointer;
+      }
+      .azkar-text.is-custom { white-space: pre-line; overflow-wrap: anywhere; }
+      .azkar-add {
+        width: 100%; padding: 12px; border-radius: var(--radius-md); border: 1.5px dashed var(--gold-primary);
+        background: var(--bg-card); color: var(--gold-light); font-family: inherit; font-size: 0.95rem;
+        font-weight: 800; cursor: pointer;
+      }
+      .azkar-modal {
+        position: fixed; inset: 0; z-index: 10000; display: flex; padding: 16px;
+        background: rgba(0, 0, 0, 0.75); overflow-y: auto;
+      }
+      .azkar-modal.hidden { display: none !important; }
+      .azkar-modal-box {
+        margin: auto; width: 100%; max-width: 440px; box-sizing: border-box; padding: 18px;
+        display: flex; flex-direction: column; gap: 10px; border-radius: var(--radius-lg);
+        border: 1px solid var(--border-gold-strong); background: var(--bg-card-solid); color: var(--text-main);
+      }
+      .azkar-modal-box h3 { margin: 0; text-align: center; color: var(--gold-light); font-size: 1.1rem; line-height: 1.7; }
+      .azkar-modal-box label { font-size: 0.8rem; color: var(--text-muted); }
+      .azkar-modal-box textarea, .azkar-modal-box input {
+        width: 100%; box-sizing: border-box; padding: 10px; border-radius: var(--radius-md);
+        border: 1px solid var(--border-gold); background: var(--bg-elevated); color: var(--text-main);
+        font-family: 'Amiri', 'Cairo', serif; font-size: 1.05rem;
+      }
+      .azkar-modal-box textarea { min-height: 150px; line-height: 2; resize: vertical; }
+      .azkar-modal-preview { margin: 0; text-align: center; color: var(--text-muted); font-family: 'Amiri', serif; line-height: 2; }
+      .azkar-modal-error { margin: 0; min-height: 1.2em; color: #fca5a5; font-size: 0.8rem; text-align: center; }
+      .azkar-modal-actions { display: flex; gap: 10px; }
+      .azkar-modal-actions button, .azkar-paste {
+        flex: 1; padding: 11px; border-radius: 999px; border: none; font-family: inherit; font-weight: 800; cursor: pointer;
+      }
+      .azkar-paste { flex: none; align-self: flex-start; padding: 7px 14px; border: 1px solid var(--border-gold); background: var(--bg-elevated); color: var(--gold-light); }
+      .azkar-danger { background: #dc2626; color: #ffffff; }
+      .azkar-cancel { background: #6b7280; color: #ffffff; }
+      .azkar-save { background: linear-gradient(135deg, var(--gold-light), var(--gold-primary)); color: #041f18; }
+    `;
+    document.head.appendChild(style);
+
+    els.confirm = createModal('azkarConfirmModal', 'تأكيد الحذف', `
+      <h3>هل أنت متأكد من حذف هذا الذكر؟</h3>
+      <p class="azkar-modal-preview"></p>
+      <div class="azkar-modal-actions">
+        <button type="button" class="azkar-danger">نعم، احذف</button>
+        <button type="button" class="azkar-cancel">إلغاء</button>
+      </div>`);
+    els.confirmPreview = els.confirm.querySelector('.azkar-modal-preview');
+    els.confirm.querySelector('.azkar-danger').addEventListener('click', confirmDelete);
+    els.confirm.querySelector('.azkar-cancel').addEventListener('click', () => hideModal(els.confirm));
+    els.confirm.addEventListener('click', (e) => {
+      if (e.target === els.confirm) hideModal(els.confirm);
+    });
+
+    els.add = createModal('azkarAddModal', 'إضافة ذكر جديد', `
+      <h3>➕ إضافة ذكر جديد</h3>
+      <label for="azkarAddText">نص الذكر</label>
+      <textarea id="azkarAddText" dir="auto" placeholder="اكتب الذكر أو الصقه هنا..."></textarea>
+      <button type="button" class="azkar-paste">📋 لصق من الحافظة</button>
+      <label for="azkarAddCount">عدد التكرار</label>
+      <input id="azkarAddCount" type="text" inputmode="numeric" maxlength="5">
+      <label for="azkarAddSource">المصدر أو التخريج (اختياري)</label>
+      <input id="azkarAddSource" type="text" placeholder="مثل: رواه البخاري">
+      <p class="azkar-modal-error" aria-live="polite"></p>
+      <div class="azkar-modal-actions">
+        <button type="button" class="azkar-save">💾 حفظ الذكر</button>
+        <button type="button" class="azkar-cancel">إلغاء</button>
+      </div>`);
+    els.addText = els.add.querySelector('textarea');
+    els.addCount = els.add.querySelector('#azkarAddCount');
+    els.addSource = els.add.querySelector('#azkarAddSource');
+    els.addError = els.add.querySelector('.azkar-modal-error');
+    els.add.querySelector('.azkar-paste').addEventListener('click', pasteFromClipboard);
+    els.add.querySelector('.azkar-save').addEventListener('click', saveNewItem);
+    els.add.querySelector('.azkar-cancel').addEventListener('click', () => hideModal(els.add));
+  }
+
+  // ==================== وضع المشرف ====================
+  const TAPS_NEEDED = 5;
+  const TAP_GAP_MS = 1500;
+  let tapCount = 0;
+  let lastTapAt = 0;
+
+  function toLatinDigits(text) {
+    return String(text).trim()
+      .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+      .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+  }
+
+  function currentPin() {
+    const saved = storeGet(PIN_KEY, null);
+    return typeof saved === 'string' && /^\d{4,6}$/.test(saved) ? saved : DEFAULT_PIN;
+  }
+
+  function setAdmin(value) {
+    isAdmin = value;
+    els.adminBar.hidden = !value;
+    pendingDelete = null;
+    addTarget = null;
+    if (activeSection && !els.reader.classList.contains('hidden')) rerenderKeepingScroll();
+  }
+
+  function onTitleTap() {
+    const now = Date.now();
+    tapCount = now - lastTapAt <= TAP_GAP_MS ? tapCount + 1 : 1;
+    lastTapAt = now;
+    if (tapCount < TAPS_NEEDED) return;
+    tapCount = 0;
+    if (isAdmin) {
+      toast('وضع المشرف مفعّل بالفعل', 'info');
+      return;
+    }
+    els.pinInput.value = '';
+    els.pinError.textContent = '';
+    showModal(els.pin);
+    els.pinInput.focus();
+  }
+
+  function submitPin() {
+    if (toLatinDigits(els.pinInput.value) !== currentPin()) {
+      els.pinInput.value = '';
+      els.pinError.textContent = 'الرمز غير صحيح.';
+      return;
+    }
+    hideModal(els.pin);
+    setAdmin(true);
+    toast('تم تفعيل وضع المشرف', 'success');
+  }
+
+  function openPinChange() {
+    els.newPin.value = '';
+    els.newPinAgain.value = '';
+    els.changeError.textContent = '';
+    showModal(els.change);
+  }
+
+  function savePin() {
+    if (!isAdmin) return;
+    const pin = toLatinDigits(els.newPin.value);
+    if (!/^\d{4,6}$/.test(pin)) {
+      els.changeError.textContent = 'الرمز من ٤ إلى ٦ أرقام.';
+      return;
+    }
+    if (pin !== toLatinDigits(els.newPinAgain.value)) {
+      els.changeError.textContent = 'الرمزان غير متطابقين.';
+      return;
+    }
+    try {
+      localStorage.setItem(PIN_KEY, JSON.stringify(pin));
+    } catch (e) {
+      els.changeError.textContent = 'تعذّر الحفظ، مساحة التخزين ممتلئة.';
+      return;
+    }
+    hideModal(els.change);
+    toast('تم تغيير الرمز السري', 'success');
+  }
+
+  function buildAdmin(menu) {
+    const style = document.createElement('style');
+    style.textContent = `
+      .azkar-admin-bar { display: flex; justify-content: center; gap: 8px; margin-bottom: 10px; }
+      .azkar-admin-bar[hidden] { display: none; }
+      #azkarMenu .azkar-head h2 { user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+    `;
+    document.head.appendChild(style);
+
+    const bar = document.createElement('div');
+    bar.className = 'azkar-admin-bar';
+    bar.hidden = true;
+    bar.innerHTML = '<button type="button" class="azkar-btn">🔒 قفل وضع المشرف</button><button type="button" class="azkar-btn">🔑 تغيير الرمز</button>';
+    const [lock, change] = bar.querySelectorAll('button');
+    lock.addEventListener('click', () => {
+      setAdmin(false);
+      toast('تم قفل وضع المشرف', 'info');
+    });
+    change.addEventListener('click', openPinChange);
+    byIdSafe('view-azkar').prepend(bar);
+    els.adminBar = bar;
+
+    menu.querySelector('.azkar-head h2').addEventListener('click', onTitleTap);
+
+    const pinAttrs = 'type="password" inputmode="numeric" maxlength="6" autocomplete="off"';
+    els.pin = createModal('azkarPinModal', 'رمز المشرف', `
+      <h3>أدخل الرمز السري</h3>
+      <input id="azkarPinInput" ${pinAttrs} aria-label="الرمز السري">
+      <p class="azkar-modal-error" aria-live="polite"></p>
+      <div class="azkar-modal-actions">
+        <button type="button" class="azkar-save">دخول</button>
+        <button type="button" class="azkar-cancel">إلغاء</button>
+      </div>`);
+    els.pinInput = els.pin.querySelector('input');
+    els.pinError = els.pin.querySelector('.azkar-modal-error');
+    els.pin.querySelector('.azkar-save').addEventListener('click', submitPin);
+    els.pin.querySelector('.azkar-cancel').addEventListener('click', () => hideModal(els.pin));
+    els.pinInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submitPin();
+    });
+
+    els.change = createModal('azkarChangePinModal', 'تغيير الرمز السري', `
+      <h3>تغيير الرمز السري</h3>
+      <label for="azkarNewPin">الرمز الجديد (٤ إلى ٦ أرقام)</label>
+      <input id="azkarNewPin" ${pinAttrs}>
+      <label for="azkarNewPinAgain">أعد كتابة الرمز الجديد</label>
+      <input id="azkarNewPinAgain" ${pinAttrs}>
+      <p class="azkar-modal-error" aria-live="polite"></p>
+      <div class="azkar-modal-actions">
+        <button type="button" class="azkar-save">حفظ الرمز</button>
+        <button type="button" class="azkar-cancel">إلغاء</button>
+      </div>`);
+    els.newPin = els.change.querySelector('#azkarNewPin');
+    els.newPinAgain = els.change.querySelector('#azkarNewPinAgain');
+    els.changeError = els.change.querySelector('.azkar-modal-error');
+    els.change.querySelector('.azkar-save').addEventListener('click', savePin);
+    els.change.querySelector('.azkar-cancel').addEventListener('click', () => hideModal(els.change));
+  }
+
+  function byIdSafe(id) {
+    return document.getElementById(id);
   }
 
   function applyFont() {
@@ -735,6 +1144,8 @@
     fontSize = Number.isFinite(savedFont) ? savedFont : FONT_DEFAULT;
     applyFont();
     buildMenu(menu);
+    buildModals();
+    buildAdmin(menu);
 
     byId('btnAzkarHome').addEventListener('click', () => window.MihrabApp.switchTab('home'));
     byId('btnAzkarBack').addEventListener('click', closeReader);
@@ -752,7 +1163,13 @@
     });
 
     // عند الانتقال لأي تبويب نغلق شاشة القراءة حتى لا تعترض زر الرجوع
-    window.addEventListener('mihrab:tabchange', () => els.reader.classList.add('hidden'));
+    window.addEventListener('mihrab:tabchange', () => {
+      hideModal(els.confirm);
+      hideModal(els.add);
+      hideModal(els.pin);
+      hideModal(els.change);
+      els.reader.classList.add('hidden');
+    });
 
     const cached = storeGet(DATA_KEY, null);
     if (Array.isArray(cached) && cached.length >= 100) chapters = cached;
