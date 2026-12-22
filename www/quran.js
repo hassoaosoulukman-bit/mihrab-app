@@ -237,6 +237,28 @@
     App.storage.set(CUSTOM_RECITERS_KEY, list);
   }
 
+  // ==================== القارئ المختار: يُحفظ معرّفه وبياناته حتى يبقى متاحاً فور فتح التطبيق ====================
+  const RECITER_ID_KEY = 'mihrab_reciter';
+  const RECITER_INFO_KEY = 'mihrab_reciter_info';
+
+  // يحفظ بيانات القارئ (الاسم والخادم...) لأن قرّاء mp3quran وAlQuran لا يكونون في القائمة المدمجة عند الإقلاع
+  function rememberSelectedReciter(id) {
+    const reciter = RECITERS_LIST.find((r) => r.id === id);
+    if (reciter) App.storage.set(RECITER_INFO_KEY, reciter);
+  }
+
+  // يعيد القارئ المختار إلى القائمة إن غاب عنها (من بياناته المحفوظة أو من القائمة الكاملة المخزنة)
+  function mergeSelectedReciterIntoList() {
+    const id = App.storage.get(RECITER_ID_KEY, '');
+    if (!id || RECITERS_LIST.some((r) => r.id === id)) return;
+    let reciter = App.storage.get(RECITER_INFO_KEY, null);
+    if (!reciter || reciter.id !== id) {
+      const cached = App.storage.get('mihrab_unlimited_reciters_v5', null);
+      reciter = Array.isArray(cached) ? cached.find((r) => r && r.id === id) : null;
+    }
+    if (reciter) RECITERS_LIST.push({ ...reciter });
+  }
+
   // يضيف القراء المحفوظين إلى RECITERS_LIST إن لم يكونوا موجودين فيها (بعد أي استبدال للقائمة)
   function mergeCustomRecitersIntoList() {
     const present = new Set(RECITERS_LIST.map((r) => r.id));
@@ -253,6 +275,7 @@
         customOnly: true
       });
     });
+    mergeSelectedReciterIntoList();
   }
 
   mergeCustomRecitersIntoList();
@@ -3816,6 +3839,11 @@
     App.storage.set('mihrab_quran_font_size', quranFontSize);
   }
 
+  // ثانية التوقف تخص تسجيل القارئ الذي حُفظت معه؛ مع قارئ آخر نبدأ من أول الآية نفسها
+  function getResumeSecond(saved) {
+    return !saved.reciter || saved.reciter === currentReciterId ? saved.second || 0 : 0;
+  }
+
   async function resumeSavedPosition(enableMomMode = false) {
     if (enableMomMode) {
       momModeActive = true;
@@ -3824,22 +3852,15 @@
     }
 
     const saved = getSavedResume();
-    if (saved.reciter && RECITERS_LIST.some((r) => r.id === saved.reciter) && saved.reciter !== currentReciterId) {
-      currentReciterId = saved.reciter;
-      App.storage.set('mihrab_reciter', currentReciterId);
-      const sel = document.getElementById('reciterSelect');
-      if (sel) sel.value = currentReciterId;
-    }
-
     App.switchTab('quran');
 
     if (currentSurahNum === saved.surahNumber && currentAyahs.length > 0) {
       enterReadingMode();
-      await playAyahAtIndex(saved.ayahIndex, saved.second || 0, true);
+      await playAyahAtIndex(saved.ayahIndex, getResumeSecond(saved), true);
     } else {
       await loadSurah(saved.surahNumber, {
         targetAyahIndex: saved.ayahIndex,
-        targetSecond: saved.second || 0,
+        targetSecond: getResumeSecond(saved),
         autoPlay: true,
         scrollToTarget: true,
         openReader: true
@@ -3944,9 +3965,8 @@
   function populateFullRecitersSelect() {
     const sel = document.getElementById('reciterSelect');
     if (!sel) return;
-    if (!RECITERS_LIST.some((r) => r.id === currentReciterId)) {
-      currentReciterId = RECITERS_LIST[0].id;
-    }
+    // لا نستبدل القارئ المختار أبداً إن لم تكتمل القائمة بعد؛ يبقى معرّفه محفوظاً كما هو
+    rememberSelectedReciter(currentReciterId);
     sel.innerHTML = RECITERS_LIST.map(
       (r) => `<option value="${escapeReciterHtml(r.id)}">${escapeReciterHtml(r.name)}</option>`
     ).join('');
@@ -3971,6 +3991,7 @@
     // تحديث currentReciterId وحفظه، ثم إيقاف الصوت القديم فوراً وتصفير مصدره المتتبَّع
     currentReciterId = newReciterId;
     App.storage.set('mihrab_reciter', currentReciterId);
+    rememberSelectedReciter(currentReciterId);
 
     quranAudio.pause();
     currentQuranSrc = '';
@@ -5310,7 +5331,7 @@
 
     loadSurah(saved.surahNumber, {
       targetAyahIndex: saved.ayahIndex || 0,
-      targetSecond: saved.second || 0,
+      targetSecond: getResumeSecond(saved),
       autoPlay: false,
       scrollToTarget: false,
       openReader: false
