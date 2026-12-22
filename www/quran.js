@@ -1456,6 +1456,7 @@
   }
 
   function persistTafsirPosition(force) {
+    saveTafsirLastSession(force);
     if (!tafsirCurrent || !tafsirSrcAssigned || isTafsirSilentSrc() || tafsirPendingSeek > 0) return;
     const now = Date.now();
     if (!force && now - tafsirLastPersistAt < 5000) return;
@@ -1463,6 +1464,92 @@
     const t = tafsirPlayer.currentTime;
     if (!Number.isFinite(t)) return;
     writeTafsirResume(tafsirCurrent.surah, { part: tafsirCurrent.partIdx, time: Math.floor(t), at: now });
+  }
+
+  // ---------- استكمال التفسير من حيث توقفت (آخر سورة وصفحة وثانية) ----------
+  const TAFSIR_LAST_KEY = 'mihrab_tafsir_last_session_v1';
+  let tafsirLastSessionAt = 0;
+  let tafsirForcedStart = null; // { surah, part, time } عند الضغط على بطاقة الاستكمال
+  let tfrPendingPage = 0; // رقم صفحة المصحف المطلوب فتحها
+
+  function readTafsirLastSession() {
+    const r = App.storage.get(TAFSIR_LAST_KEY, null);
+    if (!r || typeof r !== 'object' || !(r.surah >= 1 && r.surah <= 114) || !Number.isFinite(Number(r.time))) return null;
+    return r;
+  }
+
+  function saveTafsirLastSession(force) {
+    if (!tafsirCurrent || !tafsirSrcAssigned || isTafsirSilentSrc() || tafsirPendingSeek > 0 || tafsirPlayer.ended) return;
+    const now = Date.now();
+    if (!force && now - tafsirLastSessionAt < 1000) return;
+    const time = tafsirPlayer.currentTime;
+    if (!Number.isFinite(time)) return;
+
+    const surah = tafsirCurrent.surah;
+    const prev = readTafsirLastSession();
+    // لا نستبدل موضعاً سابقاً بصفر قبل أن يبدأ الصوت فعلاً
+    if (time < 1 && prev && prev.surah === surah) return;
+    tafsirLastSessionAt = now;
+
+    let page = prev && prev.surah === surah ? prev.page : 0;
+    if (tfrOpen && tfrSurah === surah && tfrPages[tfrPageIdx]) page = tfrPages[tfrPageIdx].page;
+    App.storage.set(TAFSIR_LAST_KEY, {
+      surah,
+      surahName: tafsirSurahName(surah),
+      page,
+      part: tafsirCurrent.partIdx,
+      time: Math.floor(time),
+      at: now
+    });
+  }
+
+  function saveTafsirLastPage() {
+    const rec = readTafsirLastSession();
+    if (!rec || rec.surah !== tfrSurah || !tfrPages[tfrPageIdx]) return;
+    App.storage.set(TAFSIR_LAST_KEY, { ...rec, page: tfrPages[tfrPageIdx].page });
+  }
+
+  function refreshTafsirResumeCard() {
+    const list = document.getElementById('tafsirSurahList');
+    if (!list || !list.parentNode) return;
+    let card = document.getElementById('tafsirResumeCard');
+    if (!card) {
+      card = document.createElement('button');
+      card.id = 'tafsirResumeCard';
+      card.type = 'button';
+      card.style.cssText =
+        'display:none;flex-direction:column;align-items:center;gap:4px;width:100%;box-sizing:border-box;margin:10px 0;' +
+        'padding:14px;border-radius:16px;border:1px solid var(--border-gold, rgba(212,175,55,.6));' +
+        'background:rgba(212,175,55,.14);color:inherit;font:inherit;cursor:pointer;text-align:center;';
+      card.innerHTML =
+        '<strong style="color:var(--gold-primary, #d4af37);">▶ استكمال التفسير من حيث توقفت</strong>' +
+        '<span id="tafsirResumeInfo" style="font-size:.85rem;"></span>';
+      card.addEventListener('click', resumeTafsirLastSession);
+      list.parentNode.insertBefore(card, list);
+    }
+    const rec = readTafsirLastSession();
+    const show = Boolean(rec) && !tfrOpen;
+    card.style.display = show ? 'flex' : 'none';
+    if (!show) return;
+    const pageText = rec.page ? ` • صفحة ${App.toArabicDigits(rec.page)}` : '';
+    card.querySelector('#tafsirResumeInfo').textContent =
+      `سورة ${tafsirSurahName(rec.surah)}${pageText} • الدقيقة ${formatTafsirTime(Number(rec.time))}`;
+  }
+
+  function resumeTafsirLastSession() {
+    const rec = readTafsirLastSession();
+    if (!rec) return;
+    tfrPendingPage = Number(rec.page) || 0;
+    const loaded =
+      tafsirCurrent && tafsirCurrent.surah === rec.surah && tafsirSrcAssigned && tafsirSelectedSurah === rec.surah;
+    // التشغيل داخل لمسة المستخدم مباشرة (مطلوب في WebView أندرويد)
+    if (!loaded) {
+      tafsirForcedStart = { surah: rec.surah, part: Number(rec.part) || 0, time: Number(rec.time) || 0 };
+      playTafsirSurah(rec.surah);
+    } else if (tafsirPlayer.paused) {
+      toggleTafsirPlayPause();
+    }
+    showTfrReader(rec.surah);
   }
 
   // ---------- التشغيل ----------
@@ -1588,14 +1675,16 @@
       tafsirCurrent = { surah, parts: plan.parts, partIdx: 0, offline: plan.offline };
       let startPart = 0;
       let startTime = 0;
-      const resume = readTafsirResume(surah);
-      if (resume && resume.part >= 0 && resume.part < plan.parts.length && resume.time > 5) {
+      const forced = tafsirForcedStart && tafsirForcedStart.surah === surah ? tafsirForcedStart : null;
+      const resume = forced || readTafsirResume(surah);
+      if (resume && resume.part >= 0 && resume.part < plan.parts.length && resume.time > (forced ? 0 : 5)) {
         startPart = resume.part;
         startTime = resume.time;
         App.showToast(`استئناف من ${formatTafsirTime(resume.time)} — اسحب الشريط للعودة إلى البداية`, 'info');
       }
       tafsirPreparing = false;
       await startTafsirPart(session, startPart, startTime);
+      if (session === tafsirSession) tafsirForcedStart = null;
     } catch (err) {
       if (session !== tafsirSession) return;
       tafsirPreparing = false;
@@ -2112,6 +2201,9 @@
         return;
       }
       writeTafsirResume(cur.surah, null);
+      const last = readTafsirLastSession();
+      if (last && last.surah === cur.surah) App.storage.set(TAFSIR_LAST_KEY, null);
+      refreshTafsirResumeCard();
       updateTafsirPlayButton();
     });
     tafsirPlayer.addEventListener('error', () => {
@@ -2131,6 +2223,7 @@
       if (tab === 'tafsir') {
         refreshTafsirCatalogNote(false);
         refreshTafsirDownloadUI();
+        refreshTafsirResumeCard();
       } else if (tafsirSelectedSurah && !tafsirPlayer.paused) {
         pauseTafsirPlayer();
       }
@@ -2142,6 +2235,8 @@
     window.addEventListener('pagehide', () => persistTafsirPosition(true));
 
     bindTafsirReader();
+    tafsirPlayer.addEventListener('pause', () => saveTafsirLastSession(true));
+    refreshTafsirResumeCard();
   }
 
   // ==================== قارئ آيات التفسير: صفحة المصحف نفسها مع مشغل صوتي عائم لصوت المختصر ====================
@@ -2349,6 +2444,7 @@
       frag.appendChild(span);
     });
     container.appendChild(frag);
+    saveTafsirLastPage();
 
     if (scrollToTop) {
       if (tfrLandscape) {
@@ -2375,7 +2471,9 @@
       tfrPageProgress = 0;
       tfrNeedsSync = true;
       resetTfrScrollState();
-      renderTfrPage(0, false);
+      const resumeIdx = tfrPages.findIndex((pg) => pg.page === tfrPendingPage);
+      tfrPendingPage = 0;
+      renderTfrPage(Math.max(0, resumeIdx), false);
       refreshTfrHudInfo();
     } catch (err) {
       if (token !== tfrLoadToken) return;
@@ -2977,11 +3075,13 @@
     tfrPageProgress = 0;
     tfrPageStarts = [];
     startTfrAutoScroll();
+    refreshTafsirResumeCard();
     loadTfrSurahText(surah);
   }
 
   function closeTafsirReader() {
     if (!tfrOpen) return;
+    persistTafsirPosition(true);
     if (tfrLandscape) exitTfrLandscape(true);
     tfrHideBars();
     stopTfrAutoScroll();
@@ -2994,6 +3094,8 @@
     if (readingView) readingView.classList.add('hidden');
     if (tabView) tabView.classList.remove('tfr-open');
     document.body.classList.remove('tafsir-reading-active');
+    tfrPendingPage = 0;
+    refreshTafsirResumeCard();
 
     window.scrollTo({ top: tfrListScrollY, behavior: 'auto' });
   }
