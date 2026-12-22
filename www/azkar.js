@@ -29,6 +29,12 @@
       t: 'اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ لَهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ ۗ مَنْ ذَا الَّذِي يَشْفَعُ عِنْدَهُ إِلَّا بِإِذْنِهِ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَيْءٍ مِنْ عِلْمِهِ إِلَّا بِمَا شَاءَ ۚ وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ ۖ وَلَا يَئُودُهُ حِفْظُهُمَا ۚ وَهُوَ الْعَلِيُّ الْعَظِيمُ'
     },
     {
+      id: 'baqarah', title: 'خواتيم سورة البقرة: ٢٨٥ - ٢٨٦', count: 1, source: 'البخاري ومسلم', quran: true, only: 'e',
+      note: 'تُقرأ في الليل، وقد أوردها «حصن المسلم» ضمن أذكار النوم.',
+      pre: TAAWWUDH,
+      t: 'آمَنَ الرَّسُولُ بِمَا أُنْزِلَ إِلَيْهِ مِنْ رَبِّهِ وَالْمُؤْمِنُونَ ۚ كُلٌّ آمَنَ بِاللَّهِ وَمَلَائِكَتِهِ وَكُتُبِهِ وَرُسُلِهِ لَا نُفَرِّقُ بَيْنَ أَحَدٍ مِنْ رُسُلِهِ ۚ وَقَالُوا سَمِعْنَا وَأَطَعْنَا ۖ غُفْرَانَكَ رَبَّنَا وَإِلَيْكَ الْمَصِيرُ ﴿٢٨٥﴾ لَا يُكَلِّفُ اللَّهُ نَفْسًا إِلَّا وُسْعَهَا ۚ لَهَا مَا كَسَبَتْ وَعَلَيْهَا مَا اكْتَسَبَتْ ۗ رَبَّنَا لَا تُؤَاخِذْنَا إِنْ نَسِينَا أَوْ أَخْطَأْنَا ۚ رَبَّنَا وَلَا تَحْمِلْ عَلَيْنَا إِصْرًا كَمَا حَمَلْتَهُ عَلَى الَّذِينَ مِنْ قَبْلِنَا ۚ رَبَّنَا وَلَا تُحَمِّلْنَا مَا لَا طَاقَةَ لَنَا بِهِ ۖ وَاعْفُ عَنَّا وَاغْفِرْ لَنَا وَارْحَمْنَا ۚ أَنْتَ مَوْلَانَا فَانْصُرْنَا عَلَى الْقَوْمِ الْكَافِرِينَ ﴿٢٨٦﴾'
+    },
+    {
       id: 'ikhlas', title: 'سورة الإخلاص', count: 3, source: 'أبو داود والترمذي', quran: true,
       pre: BASMALA,
       t: 'قُلْ هُوَ اللَّهُ أَحَدٌ ﴿١﴾ اللَّهُ الصَّمَدُ ﴿٢﴾ لَمْ يَلِدْ وَلَمْ يُولَدْ ﴿٣﴾ وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ ﴿٤﴾'
@@ -246,11 +252,13 @@
     if (item.pre) card.appendChild(createLine('azkar-pre', item.pre));
     card.appendChild(createLine(item.quran ? 'azkar-text is-quran' : 'azkar-text', item.t || item[period]));
 
+    if (item.note) card.appendChild(createLine('azkar-source', item.note));
+
     const footer = document.createElement('div');
     footer.className = 'azkar-card-footer';
     const meta = document.createElement('span');
     meta.className = 'azkar-source';
-    meta.textContent = `${item.quran ? 'فضلها عند' : 'رواه'}: ${item.source} • التكرار: ${arDigits(item.count)}`;
+    meta.textContent = `رواه ${item.source} • التكرار: ${arDigits(item.count)}`;
     const counter = document.createElement('span');
     counter.className = 'azkar-counter';
     counter.innerHTML = '<strong class="azkar-counter-num"></strong><small class="azkar-counter-label"></small>';
