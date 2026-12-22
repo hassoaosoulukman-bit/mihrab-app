@@ -162,6 +162,72 @@
     .tfr-player-meta .tafsir-now-title { white-space: nowrap; }
     .tfr-player-meta .tafsir-now-sub { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   </style>
+  <!-- تنسيقات قسم «جميع الأذكار» المستقل -->
+  <style id="azkarStyles">
+    .quick-grid .quick-card.azkar-home-card { grid-column: 1 / -1; width: 100%; text-align: center; }
+    .azkar-home-card .quick-icon svg { width: 34px; height: 34px; color: var(--gold-light); }
+
+    #view-azkar { padding-bottom: 16px; }
+    .azkar-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .azkar-head h2 { flex: 1; margin: 0; text-align: center; font-family: 'Amiri', 'Cairo', serif; font-size: 1.45rem; color: var(--gold-light); }
+    .azkar-head-spacer { width: 78px; flex-shrink: 0; }
+    .azkar-btn {
+      min-width: 78px; height: 40px; padding: 0 12px; border-radius: 999px;
+      border: 1px solid var(--border-gold); background: var(--bg-elevated); color: var(--gold-light);
+      font-family: inherit; font-size: 0.82rem; font-weight: 800; cursor: pointer;
+    }
+    .azkar-btn:disabled { opacity: 0.4; }
+
+    .azkar-period-card {
+      display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%;
+      padding: 30px 16px; margin-bottom: 14px; border-radius: var(--radius-lg);
+      border: 1px solid var(--border-gold-strong); background: var(--bg-card);
+      color: var(--text-main); font-family: inherit; cursor: pointer;
+    }
+    .azkar-period-card:active { transform: scale(0.98); }
+    .azkar-period-card svg { width: 68px; height: 68px; color: var(--gold-primary); }
+    .azkar-period-card strong { font-size: 1.35rem; color: var(--gold-light); }
+    .azkar-period-card small { font-size: 0.82rem; color: var(--text-muted); }
+
+    /* عند فتح شاشة القراءة تُخفى قائمة الاختيار */
+    #azkarReader.hidden { display: none !important; }
+    #azkarReader:not(.hidden) ~ #azkarMenu { display: none; }
+
+    .azkar-list { display: flex; flex-direction: column; gap: 12px; }
+    .azkar-card {
+      padding: 14px; border-radius: var(--radius-md); border: 1px solid var(--border-gold);
+      background: var(--bg-card); color: var(--text-main); cursor: pointer;
+      user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+      transition: background 0.2s ease, border-color 0.2s ease, transform 0.1s ease;
+    }
+    .azkar-card:active { transform: scale(0.99); }
+    .azkar-card.is-done { border-color: #10b981; background: rgba(16, 185, 129, 0.2); cursor: default; }
+    .azkar-card p { margin: 0 0 8px; text-align: center; }
+    .azkar-card-title { font-size: 0.85rem; font-weight: 800; color: var(--gold-light); }
+    .azkar-pre { font-family: 'Amiri', serif; font-size: calc(var(--azkar-font) * 0.85); line-height: 2; color: var(--text-muted); }
+    .azkar-text { font-family: 'Amiri', 'Scheherazade New', serif; font-size: var(--azkar-font); line-height: 2.15; }
+    .azkar-text.is-quran { font-family: 'Amiri Quran', 'Scheherazade New', serif; line-height: 2.4; }
+    .azkar-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 10px; border-top: 1px dashed var(--border-gold); }
+    .azkar-source { font-size: 0.72rem; color: var(--text-muted); line-height: 1.6; }
+    .azkar-counter { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; min-width: 84px; }
+    .azkar-counter-num {
+      width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, var(--gold-light), var(--gold-primary)); color: #041f18; font-size: 1.2rem;
+    }
+    .azkar-card.is-done .azkar-counter-num { background: #10b981; color: #ffffff; }
+    .azkar-counter-label { margin-top: 3px; font-size: 0.66rem; color: var(--text-muted); }
+    .azkar-card.is-done .azkar-counter-label { color: #6ee7b7; }
+
+    .azkar-toolbar {
+      position: sticky; bottom: calc(76px + var(--safe-bottom)); z-index: 40;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-top: 14px; padding: 8px 10px; border-radius: var(--radius-lg);
+      border: 1px solid var(--border-gold-strong); background: var(--bg-card-solid);
+      box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.5);
+    }
+    .azkar-toolbar .azkar-btn { min-width: 48px; }
+    #azkarSummary { font-size: 0.76rem; font-weight: 800; color: var(--text-muted); text-align: center; }
+  </style>
 </head>
 <body>
   <!-- خلفية زخرفية خفيفة -->
@@ -271,6 +337,19 @@
           <div class="quick-icon">🧭</div>
           <div class="quick-label">القبلة 360°</div>
           <div class="quick-sub">بانوراما الكعبة + تكبير</div>
+        </button>
+        <button class="quick-card azkar-home-card" type="button" data-goto="azkar">
+          <div class="quick-icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="currentColor">
+              <circle cx="24" cy="6" r="3.6" /><circle cx="33" cy="9" r="3.6" /><circle cx="38" cy="17" r="3.6" />
+              <circle cx="35.5" cy="26" r="3.6" /><circle cx="28.5" cy="31" r="3.6" /><circle cx="19.5" cy="31" r="3.6" />
+              <circle cx="12.5" cy="26" r="3.6" /><circle cx="10" cy="17" r="3.6" /><circle cx="15" cy="9" r="3.6" />
+              <rect x="22" y="33" width="4" height="6" rx="1.5" />
+              <path d="M22 39h4l3 8h-10z" />
+            </svg>
+          </div>
+          <div class="quick-label">جميع الأذكار</div>
+          <div class="quick-sub">حصن المسلم • أذكار الصباح والمساء</div>
         </button>
       </div>
 
@@ -919,6 +998,51 @@
       </div>
     </section>
 
+    <!-- ==================== 7. جميع الأذكار (قسم مستقل — يعمل عبر azkar.js) ==================== -->
+    <section id="view-azkar" class="tab-view" aria-label="جميع الأذكار">
+      <!-- role="dialog" يجعل زر رجوع أندرويد يغلق شاشة القراءة أولاً ويعود لقائمة الأذكار -->
+      <div id="azkarReader" class="hidden" role="dialog" aria-labelledby="azkarReaderTitle">
+        <div class="azkar-head">
+          <button id="btnAzkarBack" class="azkar-btn" type="button">→ رجوع</button>
+          <h2 id="azkarReaderTitle">الأذكار</h2>
+          <span class="azkar-head-spacer" aria-hidden="true"></span>
+        </div>
+        <div id="azkarList" class="azkar-list"></div>
+        <div class="azkar-toolbar">
+          <button id="btnAzkarFontMinus" class="azkar-btn" type="button" aria-label="تصغير الخط">أ-</button>
+          <button id="btnAzkarFontPlus" class="azkar-btn" type="button" aria-label="تكبير الخط">أ+</button>
+          <span id="azkarSummary" aria-live="polite"></span>
+          <button id="btnAzkarReset" class="azkar-btn" type="button">↺ إعادة</button>
+        </div>
+      </div>
+
+      <div id="azkarMenu">
+        <div class="azkar-head">
+          <button id="btnAzkarHome" class="azkar-btn" type="button">→ الرئيسية</button>
+          <h2>جميع الأذكار</h2>
+          <span class="azkar-head-spacer" aria-hidden="true"></span>
+        </div>
+
+        <button id="btnAzkarMorning" class="azkar-period-card" type="button">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+            <path d="M13 34a11 11 0 0 1 22 0z" fill="currentColor" />
+            <path d="M4 34h40M10 41h28M24 8v8M9 18l5 5M39 18l-5 5M3 29h5M40 29h5" />
+          </svg>
+          <strong>أذكار الصباح</strong>
+          <small>من حصن المسلم</small>
+        </button>
+
+        <button id="btnAzkarEvening" class="azkar-period-card" type="button">
+          <svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true">
+            <path d="M22 6a18 18 0 1 0 19 25A15 15 0 0 1 22 6z" />
+            <path d="M34 6l1.8 4.7 4.7 1.8-4.7 1.8L34 19l-1.8-4.7-4.7-1.8 4.7-1.8zM42 19l1.1 2.9 2.9 1.1-2.9 1.1L42 27l-1.1-2.9L38 23l2.9-1.1z" />
+          </svg>
+          <strong>أذكار المساء</strong>
+          <small>من حصن المسلم</small>
+        </button>
+      </div>
+    </section>
+
   </main>
 
   <!-- شريط التنقل السفلي -->
@@ -1061,5 +1185,6 @@
   <script src="app.js"></script>
   <script src="quran.js"></script>
   <script src="ibadah.js"></script>
+  <script src="azkar.js"></script>
 </body>
   </html>
