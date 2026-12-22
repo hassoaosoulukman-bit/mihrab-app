@@ -767,7 +767,9 @@
         : 1;
 
     if (label) {
-      label.textContent = `سورة ${meta[0]} • آية ${App.toArabicDigits(ayahNum)}`;
+      label.textContent = isUntimedFullSurah()
+        ? `سورة ${meta[0]} • تلاوة كاملة`
+        : `سورة ${meta[0]} • آية ${App.toArabicDigits(ayahNum)}`;
     }
     if (playBtn) {
       playBtn.textContent = quranAudio.paused ? '▶' : '⏸';
@@ -3421,6 +3423,7 @@
     if (!container) return;
 
     const saved = getSavedResume();
+    const noHighlight = isUntimedFullSurah();
     container.innerHTML = '';
 
     const frag = document.createDocumentFragment();
@@ -3431,10 +3434,10 @@
       span.id = `ayah-card-${ayahIdx}`;
       span.dataset.index = String(ayahIdx);
 
-      if (saved.surahNumber === currentSurahNum && saved.ayahIndex === ayahIdx) {
+      if (!noHighlight && saved.surahNumber === currentSurahNum && saved.ayahIndex === ayahIdx) {
         span.classList.add('saved-ayah');
       }
-      if (activeAyahIndex === ayahIdx) {
+      if (!noHighlight && activeAyahIndex === ayahIdx) {
         span.classList.add('active-ayah');
       }
 
@@ -3551,6 +3554,14 @@
       el.classList.remove('active-ayah');
     });
 
+    if (isUntimedFullSurah()) {
+      document.querySelectorAll('#ayahsContainer .mushaf-ayah.saved-ayah').forEach((el) => {
+        el.classList.remove('saved-ayah');
+      });
+      updateLandscapeHudInfo();
+      return;
+    }
+
     const targetEl = document.getElementById(`ayah-card-${index}`);
     if (targetEl) {
       targetEl.classList.add('active-ayah');
@@ -3559,7 +3570,6 @@
         scrollToAyahCentered(index);
       }
     }
-    updateSyncOffsetUI();
     updateLandscapeHudInfo();
   }
 
@@ -3635,6 +3645,8 @@
         : `سورة ${SURAHS_META[currentSurahNum - 1][0]} • ${App.toArabicDigits(ayah.numberInSurah)}`;
     }
 
+    softAudioPage = targetPageIdx;
+    resetSoftScroll();
     highlightActiveAyahOnPage(index, allowAutoScrollNow);
 
     // إن فشل تحميل الملف سابقاً نعيد تعيين المصدر كي تنجح إعادة المحاولة
@@ -3719,97 +3731,146 @@
     return buildEstimatedAyahBounds(duration);
   }
 
-  // ==================== ضبط تزامن التظليل يدوياً للقراء بلا توقيتات آيات (±15 ثانية، محفوظ لكل قارئ) ====================
-  // القيمة الموجبة تقدّم التظليل (يظهر أبكر)، والسالبة تؤخّره
-  const SYNC_OFFSETS_KEY = 'mihrab_highlight_offsets_v1';
-  const SYNC_OFFSET_LIMIT = 15;
-  let syncUiReadyKey = ''; // "القارئ|السورة" بعد انتهاء فحص التوقيتات الرسمية
+  // ==================== تلاوة كاملة بلا توقيتات رسمية: بلا تظليل، تمرير ناعم فقط ====================
+  let timingCheckedKey = ''; // "القارئ|السورة" بعد انتهاء فحص التوقيتات الرسمية
+  let softScrollRaf = 0;
+  let softScrollLastTs = 0;
+  let softScrollPos = null;
+  let softScrollOffset = 0;
+  let softUserMoved = false;
+  let softUserHeld = false;
+  let softLastUserAt = 0;
+  let softAudioPage = -1;
+  let softTouchBound = false;
+  const SOFT_USER_PAUSE_MS = 2500;
 
-  function hasOfficialAyahTimings() {
-    return Boolean(
-      fullSurahTimingTable &&
-        fullSurahTimingTable.surah === currentSurahNum &&
-        fullSurahTimingTable.reciterId === currentReciterId &&
-        fullSurahTimingTable.bounds.length === currentAyahs.length
-    );
-  }
-
-  function getSyncOffset() {
-    const map = App.storage.get(SYNC_OFFSETS_KEY, {});
-    const v = Math.round(Number(map && map[currentReciterId]));
-    return Number.isFinite(v) ? Math.max(-SYNC_OFFSET_LIMIT, Math.min(SYNC_OFFSET_LIMIT, v)) : 0;
-  }
-
-  // الإزاحة تخص التقدير الحسابي فقط؛ التوقيتات الرسمية تبقى كما هي
-  function getActiveSyncOffset() {
-    return hasOfficialAyahTimings() ? 0 : getSyncOffset();
-  }
-
-  function setSyncOffset(value) {
-    const map = App.storage.get(SYNC_OFFSETS_KEY, {});
-    const next = map && typeof map === 'object' && !Array.isArray(map) ? map : {};
-    const v = Math.max(-SYNC_OFFSET_LIMIT, Math.min(SYNC_OFFSET_LIMIT, value));
-    if (v) next[currentReciterId] = v;
-    else delete next[currentReciterId];
-    App.storage.set(SYNC_OFFSETS_KEY, next);
-    updateSyncOffsetUI();
-    syncFullSurahHighlight();
-  }
-
-  function buildSyncOffsetRow() {
-    const bar = document.getElementById('quranPlayerBar');
-    if (!bar) return null;
-    const row = document.createElement('div');
-    row.id = 'quranSyncRow';
-    row.dir = 'rtl';
-    row.className = 'hidden';
-    row.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:6px;';
-    const css =
-      'padding:5px 10px;border-radius:10px;border:1px solid rgba(212,175,55,.6);background:rgba(212,175,55,.12);' +
-      'color:var(--gold-primary, #d4af37);font:inherit;font-size:.75rem;font-weight:700;cursor:pointer;';
-    row.innerHTML =
-      `<button type="button" id="btnSyncMinus" title="تأخير التظليل ثانية" style="${css}">تظليل <bdi dir="ltr">-1s</bdi></button>` +
-      `<button type="button" id="btnSyncReset" title="إرجاع الإزاحة إلى الصفر" style="${css}min-width:52px;"><bdi dir="ltr" id="syncOffsetValue">0s</bdi></button>` +
-      `<button type="button" id="btnSyncPlus" title="تقديم التظليل ثانية" style="${css}">تظليل <bdi dir="ltr">+1s</bdi></button>`;
-    bar.appendChild(row);
-
-    [['btnSyncMinus', () => setSyncOffset(getSyncOffset() - 1)],
-     ['btnSyncReset', () => setSyncOffset(0)],
-     ['btnSyncPlus', () => setSyncOffset(getSyncOffset() + 1)]].forEach(([id, action]) => {
-      row.querySelector(`#${id}`).addEventListener('click', (e) => {
-        e.stopPropagation();
-        showReadingBarsFor5Sec();
-        action();
-      });
-    });
-    return row;
-  }
-
-  function updateSyncOffsetUI() {
-    const row = document.getElementById('quranSyncRow') || buildSyncOffsetRow();
-    if (!row) return;
+  function isUntimedFullSurah() {
     const active = currentAyahs[activeAyahIndex];
-    const show = Boolean(
-      active &&
-        active.isFullSurahAudio &&
-        active.audio &&
-        syncUiReadyKey === `${currentReciterId}|${currentSurahNum}` &&
-        !hasOfficialAyahTimings()
+    if (!active || !active.isFullSurahAudio) return false;
+    return !(
+      fullSurahTimingTable &&
+      fullSurahTimingTable.surah === currentSurahNum &&
+      fullSurahTimingTable.reciterId === currentReciterId &&
+      fullSurahTimingTable.bounds.length === currentAyahs.length
     );
-    row.classList.toggle('hidden', !show);
-    row.style.display = show ? 'flex' : 'none';
-    if (!show) return;
-    const v = getSyncOffset();
-    row.querySelector('#syncOffsetValue').textContent = `${v > 0 ? '+' : ''}${v}s`;
-    row.querySelector('#btnSyncMinus').disabled = v <= -SYNC_OFFSET_LIMIT;
-    row.querySelector('#btnSyncPlus').disabled = v >= SYNC_OFFSET_LIMIT;
+  }
+
+  function resetSoftScroll() {
+    softScrollPos = null;
+    softScrollOffset = 0;
+    softUserMoved = false;
+    softUserHeld = false;
+    softLastUserAt = 0;
+  }
+
+  function softScrollFrame(ts) {
+    softScrollRaf = requestAnimationFrame(softScrollFrame);
+    const dt = softScrollLastTs ? Math.min(100, ts - softScrollLastTs) : 16;
+    softScrollLastTs = ts;
+
+    const duration = quranAudio.duration;
+    if (!isReadingSurahMode || !mushafPages.length || !Number.isFinite(duration) || duration <= 0) return;
+    if (!isUntimedFullSurah() || timingCheckedKey !== `${currentReciterId}|${currentSurahNum}`) return;
+    const autoScroll = document.getElementById('autoScrollToggle');
+    if (autoScroll && !autoScroll.checked) {
+      resetSoftScroll();
+      return;
+    }
+
+    const bounds = getFullSurahBounds(duration);
+    const time = quranAudio.currentTime || 0;
+    const pageStart = (i) => bounds[mushafPages[i].ayahIndices[0]] || 0;
+    let audioPage = 0;
+    for (let i = 1; i < mushafPages.length; i++) {
+      if (time >= pageStart(i)) audioPage = i;
+    }
+
+    // ننتقل للصفحة التالية فقط إن كان المستخدم يتابع صفحة الصوت؛ إن تصفح بنفسه لا نسحبه
+    if (audioPage !== currentPageIndex) {
+      if (currentPageIndex !== softAudioPage) return;
+      renderMushafPage(audioPage, false);
+      resetSoftScroll();
+      softAudioPage = audioPage;
+      const host = isLandscapeMode
+        ? document.getElementById('mushafPaper')
+        : document.scrollingElement || document.documentElement;
+      if (host) host.scrollTop = 0;
+      return;
+    }
+    softAudioPage = audioPage;
+
+    const paper = document.getElementById('mushafPaper');
+    const container = document.getElementById('ayahsContainer');
+    const host = isLandscapeMode ? paper : document.scrollingElement || document.documentElement;
+    if (!host || !container || !paper) return;
+
+    const viewH = isLandscapeMode ? host.clientHeight : window.innerHeight || document.documentElement.clientHeight;
+    const max = Math.max(0, host.scrollHeight - viewH);
+    if (max <= 0) return;
+
+    const actual = host.scrollTop;
+    const now = Date.now();
+    // حركة لم نصنعها نحن (إصبع المستخدم): نتوقف مؤقتاً
+    if (softScrollPos !== null && Math.abs(actual - softScrollPos) > 3) {
+      softUserMoved = true;
+      softLastUserAt = now;
+      softScrollPos = actual;
+      return;
+    }
+    if (softUserHeld || now - softLastUserAt < SOFT_USER_PAUSE_MS) return;
+
+    const start = pageStart(audioPage);
+    const end = audioPage + 1 < mushafPages.length ? pageStart(audioPage + 1) : duration;
+    const local = end > start ? Math.min(1, Math.max(0, (time - start) / (end - start))) : 0;
+    const top = isLandscapeMode
+      ? getRelativeOffsetTop(container, paper)
+      : actual + container.getBoundingClientRect().top;
+    const base = top + local * container.offsetHeight - viewH * 0.45;
+    const clampedBase = Math.min(max, Math.max(0, base));
+
+    if (softUserMoved) {
+      softScrollOffset = actual - clampedBase;
+      softScrollPos = actual;
+      softUserMoved = false;
+    }
+    if (softScrollPos === null) softScrollPos = actual;
+
+    const target = Math.min(max, Math.max(0, clampedBase + softScrollOffset));
+    softScrollPos += (target - softScrollPos) * (1 - Math.exp(-dt / 600));
+    const r = Math.round(softScrollPos);
+    if (r !== Math.round(actual)) host.scrollTop = r;
+  }
+
+  function startSoftScroll() {
+    const paper = document.getElementById('mushafPaper');
+    if (paper && !softTouchBound) {
+      softTouchBound = true;
+      const hold = (held) => () => {
+        softUserHeld = held;
+        softUserMoved = true;
+        softLastUserAt = Date.now();
+      };
+      paper.addEventListener('touchstart', hold(true), { passive: true });
+      paper.addEventListener('touchend', hold(false), { passive: true });
+      paper.addEventListener('touchcancel', hold(false), { passive: true });
+      paper.addEventListener('wheel', hold(false), { passive: true });
+    }
+    if (softScrollRaf) return;
+    resetSoftScroll();
+    softScrollLastTs = 0;
+    softScrollRaf = requestAnimationFrame(softScrollFrame);
+  }
+
+  function stopSoftScroll() {
+    if (softScrollRaf) cancelAnimationFrame(softScrollRaf);
+    softScrollRaf = 0;
   }
 
   function computeFullSurahAyahIndex(currentTime, duration) {
     const bounds = getFullSurahBounds(duration);
     let idx = 0;
     for (let i = 0; i < bounds.length; i++) {
-      if (currentTime + getActiveSyncOffset() + 0.05 >= bounds[i]) idx = i;
+      if (currentTime + 0.05 >= bounds[i]) idx = i;
       else break;
     }
     return idx;
@@ -3818,7 +3879,7 @@
   function getFullSurahAyahStartSecond(ayahIndex, duration) {
     const bounds = getFullSurahBounds(duration);
     const start = bounds[ayahIndex];
-    return Number.isFinite(start) && ayahIndex > 0 ? Math.max(0, start - getActiveSyncOffset()) : 0;
+    return Number.isFinite(start) ? Math.max(0, start) : 0;
   }
 
   // يحوّل ردّ توقيتات mp3quran إلى بداية كل آية بالثواني؛ يرفض أي بيانات لا تنطبق على مدة الملف الفعلي
@@ -3950,7 +4011,7 @@
     if (idx === activeAyahIndex || !currentAyahs[idx]) return;
 
     activeAyahIndex = idx;
-    if (!isReadingSurahMode) return;
+    if (!isReadingSurahMode || isUntimedFullSurah()) return;
     const pageIdx = findPageIndexForAyah(idx);
     if (pageIdx !== currentPageIndex) {
       renderMushafPage(pageIdx, true);
@@ -3991,12 +4052,15 @@
         );
       }
 
-      syncUiReadyKey = '';
-      updateSyncOffsetUI();
+      timingCheckedKey = '';
       const timingKey = `${currentReciterId}|${currentSurahNum}`;
+      if (isUntimedFullSurah()) highlightActiveAyahOnPage(activeAyahIndex, false);
       ensureFullSurahTimings().finally(() => {
-        syncUiReadyKey = timingKey;
-        updateSyncOffsetUI();
+        timingCheckedKey = timingKey;
+        // توفرت توقيتات رسمية: يعود التظليل الدقيق
+        if (timingKey === `${currentReciterId}|${currentSurahNum}` && !isUntimedFullSurah()) {
+          highlightActiveAyahOnPage(activeAyahIndex, false);
+        }
       });
     });
 
@@ -4023,7 +4087,10 @@
       }
     });
 
+    quranAudio.addEventListener('playing', startSoftScroll);
+
     quranAudio.addEventListener('pause', () => {
+      stopSoftScroll();
       updatePlayerIcons(false);
       persistResumeState(false);
     });
