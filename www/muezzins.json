@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1797984000000,
+  "updatedAt": 1797984000001,
   "muezzins": [
     {
       "key": "makkah_mulla",
@@ -204,6 +204,13 @@
       "label": "أحمد علي مرتضى (Ahmad Ali Murtadha)",
       "url": "https://archive.org/download/Athan_Mawsoa_mp3/075-3.mp3",
       "fallbackUrl": "https://archive.org/download/Athan_Mawsoa_mp3/075-3.mp3"
+    },
+    {
+      "key": "cloud_mxzc9ioz",
+      "label": "جديد",
+      "url": "https://cdn.jsdelivr.net/gh/hassoaosoulukman-bit/mihrab-app@5e07d9f20bb7f0d6d65c5387c64fc255fd3e0baa/www/audio/muezzins/cloud_mxzc9ioz.mp3",
+      "fallbackUrl": "https://raw.githubusercontent.com/hassoaosoulukman-bit/mihrab-app/main/www/audio/muezzins/cloud_mxzc9ioz.mp3",
+      "file": "www/audio/muezzins/cloud_mxzc9ioz.mp3"
     }
   ]
 }
