@@ -1,0 +1,209 @@
+{
+  "updatedAt": 1797984000000,
+  "muezzins": [
+    {
+      "key": "makkah_mulla",
+      "label": "الحرم المكي — المؤذن الملا (Athan - Al Mulla - Mecca)",
+      "url": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Makkah.mp3",
+      "fallbackUrl": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Makkah.mp3"
+    },
+    {
+      "key": "madinah_haram_1",
+      "label": "الحرم النبوي (Haram Athan - Medina)",
+      "url": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mansoor%20Az-Zahrani.mp3",
+      "fallbackUrl": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mansoor%20Az-Zahrani.mp3"
+    },
+    {
+      "key": "alafasy",
+      "label": "مشاري العفاسي (Alafasy)",
+      "url": "https://archive.org/download/Athan_Mawsoa_mp3/051-1.mp3",
+      "fallbackUrl": "https://archive.org/download/Athan_Mawsoa_mp3/051-1.mp3"
+    },
+    {
+      "key": "qatami",
+      "label": "ناصر القطامي (Shaykh Naser Al-Qitaami)",
+      "url": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Nasser%20Alqatami.mp3",
+      "fallbackUrl": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Nasser%20Alqatami.mp3"
+    },
+    {
+      "key": "abdulbasit",
+      "label": "عبد الباسط عبد الصمد (Abdul Baset)",
+      "url": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Abed%20Albase6.mp3",
+      "fallbackUrl": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Abed%20Albase6.mp3"
+    },
+    {
+      "key": "mustafa_ismail",
+      "label": "الشيخ مصطفى إسماعيل (Mustafa Ismaaeel)",
+      "url": "https://cdn.aladhan.com/audio/adhans/a1.mp3",
+      "fallbackUrl": "https://cdn.aladhan.com/audio/adhans/a1.mp3"
+    },
+    {
+      "key": "menshawi",
+      "label": "محمد صدّيق المنشاوي (Mohad. Al Menshawi)",
+      "url": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mohammad%20Almenshawy.mp3",
+      "fallbackUrl": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mohammad%20Almenshawy.mp3"
+    },
+    {
+      "key": "refaat_cairo",
+      "label": "محمد رفعت — القاهرة (Athan - Mohammed Refaat - Cairo)",
+      "url": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mohammad%20Ref3at.mp3",
+      "fallbackUrl": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mohammad%20Ref3at.mp3"
+    },
+    {
+      "key": "hosari_cairo",
+      "label": "الحصري — القاهرة (Athan - Al hosari - Cairo)",
+      "url": "https://cdn.aladhan.com/audio/adhans/a2.mp3",
+      "fallbackUrl": "https://cdn.aladhan.com/audio/adhans/a2.mp3"
+    },
+    {
+      "key": "shuaisha_cairo",
+      "label": "أبو عنين شعيشع — القاهرة (Athan - Shuaisha - Cairo)",
+      "url": "https://cdn.aladhan.com/audio/adhans/a3.mp3",
+      "fallbackUrl": "https://cdn.aladhan.com/audio/adhans/a3.mp3"
+    },
+    {
+      "key": "ahmed_noina",
+      "label": "أحمد نعينع (Ahmed Noina)",
+      "url": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Ahmad%20Nuyne3.mp3",
+      "fallbackUrl": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Ahmad%20Nuyne3.mp3"
+    },
+    {
+      "key": "banna_cairo",
+      "label": "محمد البنا — القاهرة (Athan - Mohammed Al banna - Cairo)",
+      "url": "https://cdn.aladhan.com/audio/adhans/a4.mp3",
+      "fallbackUrl": "https://cdn.aladhan.com/audio/adhans/a4.mp3"
+    },
+    {
+      "key": "naji_qazzaz_aqsa",
+      "label": "ناجي قزاز — المسجد الأقصى (Al-Aqsa Mosque/ Naaji Qazzaaz 1)",
+      "url": "https://cdn.aladhan.com/audio/adhans/a5.mp3",
+      "fallbackUrl": "https://cdn.aladhan.com/audio/adhans/a5.mp3"
+    },
+    {
+      "key": "imadi_qatar",
+      "label": "أحمد العمادي — قطر (Ahmed Al Imadi - Qatar)",
+      "url": "https://cdn.aladhan.com/audio/adhans/a6.mp3",
+      "fallbackUrl": "https://cdn.aladhan.com/audio/adhans/a6.mp3"
+    },
+    {
+      "key": "metwalli_lebanon",
+      "label": "السيد متولي — لبنان (Athan - Al Sayed Metwalli - Lebanon)",
+      "url": "https://cdn.aladhan.com/audio/adhans/a7.mp3",
+      "fallbackUrl": "https://cdn.aladhan.com/audio/adhans/a7.mp3"
+    },
+    {
+      "key": "abdulrazak_lebanon",
+      "label": "عبد الرزاق صالح — لبنان (Athan - AbdulRazak Saleh - Lebanon)",
+      "url": "https://cdn.aladhan.com/audio/adhans/a8.mp3",
+      "fallbackUrl": "https://cdn.aladhan.com/audio/adhans/a8.mp3"
+    },
+    {
+      "key": "hamdan_maliki",
+      "label": "حمدان المالكي (Hamdan Maliki)",
+      "url": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Hamdan%20Almalki.mp3",
+      "fallbackUrl": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Hamdan%20Almalki.mp3"
+    },
+    {
+      "key": "mahdi_beeshi",
+      "label": "مهدي البيشي (Mahdi Al-Beeshi)",
+      "url": "https://cdn.aladhan.com/audio/adhans/a9.mp3",
+      "fallbackUrl": "https://cdn.aladhan.com/audio/adhans/a9.mp3"
+    },
+    {
+      "key": "zuhair_taresh",
+      "label": "زهير طريش (Zuhair Taresh)",
+      "url": "https://archive.org/download/Islamic_Tape-34_uP_bY_mUSLEm/139_uP_bY_mUSLEm.Ettounssi.mp3",
+      "fallbackUrl": "https://archive.org/download/Islamic_Tape-34_uP_bY_mUSLEm/139_uP_bY_mUSLEm.Ettounssi.mp3"
+    },
+    {
+      "key": "hamza_halabi",
+      "label": "حمزة الحلبي (hamza al halabeyah)",
+      "url": "https://archive.org/download/Athan_Mawsoa_mp3/147.mp3",
+      "fallbackUrl": "https://archive.org/download/Athan_Mawsoa_mp3/147.mp3"
+    },
+    {
+      "key": "abdulkareem_gbary",
+      "label": "عبد الكريم جباري (abdulkareemGbary)",
+      "url": "https://archive.org/download/Athan_Mawsoa_mp3/149.mp3",
+      "fallbackUrl": "https://archive.org/download/Athan_Mawsoa_mp3/149.mp3"
+    },
+    {
+      "key": "albhloal",
+      "label": "البهلول (Albhloal)",
+      "url": "https://archive.org/download/Athan_Mawsoa_mp3/040-1.mp3",
+      "fallbackUrl": "https://archive.org/download/Athan_Mawsoa_mp3/040-1.mp3"
+    },
+    {
+      "key": "damardash_hail",
+      "label": "محمد الدمرداش — جامع الملك فهد بحائل (Muhammad Ad-Damardaash - King Fahd Mosque - Hail)",
+      "url": "https://archive.org/download/Athan_Mawsoa_mp3/054-2.mp3",
+      "fallbackUrl": "https://archive.org/download/Athan_Mawsoa_mp3/054-2.mp3"
+    },
+    {
+      "key": "abu_makarim",
+      "label": "طارق فتحي أحمد (Tariq Fathi Ahmad)",
+      "url": "https://archive.org/download/Athan_Mawsoa_mp3/100-3.mp3",
+      "fallbackUrl": "https://archive.org/download/Athan_Mawsoa_mp3/100-3.mp3"
+    },
+    {
+      "key": "yasser_houri",
+      "label": "ياسر الدوسري (Yasser Al-Dosari)",
+      "url": "https://archive.org/download/Athan_Mawsoa_mp3/084-3.mp3",
+      "fallbackUrl": "https://archive.org/download/Athan_Mawsoa_mp3/084-3.mp3"
+    },
+    {
+      "key": "ahmad_batal",
+      "label": "أحمد البطل (Ahmad Al-Batal)",
+      "url": "https://archive.org/download/Athan_Mawsoa_mp3/077-3.mp3",
+      "fallbackUrl": "https://archive.org/download/Athan_Mawsoa_mp3/077-3.mp3"
+    },
+    {
+      "key": "riyad_jazairi",
+      "label": "رياض الجزائري (Cheikh Ryad al-Jazairi)",
+      "url": "https://archive.org/download/Athan_Mawsoa_mp3/078-3.mp3",
+      "fallbackUrl": "https://archive.org/download/Athan_Mawsoa_mp3/078-3.mp3"
+    },
+    {
+      "key": "said_mahr",
+      "label": "أحمد فخرو — قطر (Ahmed Fakhro - Qatar)",
+      "url": "https://archive.org/download/Athan_Mawsoa_mp3/039-13.mp3",
+      "fallbackUrl": "https://archive.org/download/Athan_Mawsoa_mp3/039-13.mp3"
+    },
+    {
+      "key": "ibrahim_jabar",
+      "label": "إبراهيم جبر (Ibraheem Jabar)",
+      "url": "https://archive.org/download/Athan_Mawsoa_mp3/080-3.mp3",
+      "fallbackUrl": "https://archive.org/download/Athan_Mawsoa_mp3/080-3.mp3"
+    },
+    {
+      "key": "mustapha_waleed",
+      "label": "مصطفى وليد (Mustapha Waleed)",
+      "url": "https://archive.org/download/Athan_Mawsoa_mp3/069-2.mp3",
+      "fallbackUrl": "https://archive.org/download/Athan_Mawsoa_mp3/069-2.mp3"
+    },
+    {
+      "key": "muhammad_tookhi",
+      "label": "محمود الطوخي — أذان الجمعة بمسجد الرفاعي (Mahmoud El-Tookhi)",
+      "url": "https://archive.org/download/Athan_Mawsoa_mp3/070-2.mp3",
+      "fallbackUrl": "https://archive.org/download/Athan_Mawsoa_mp3/070-2.mp3"
+    },
+    {
+      "key": "maroosh_morocco",
+      "label": "كمال محمد المروش — المغرب (Kamal Muhammad Al-Maroosh (Morocco))",
+      "url": "https://archive.org/download/Athan_Mawsoa_mp3/071-2.mp3",
+      "fallbackUrl": "https://archive.org/download/Athan_Mawsoa_mp3/071-2.mp3"
+    },
+    {
+      "key": "adam_bousakhra",
+      "label": "آدم بوصخرة (Adam Bousakhra)",
+      "url": "https://archive.org/download/Athan_Mawsoa_mp3/072-3.mp3",
+      "fallbackUrl": "https://archive.org/download/Athan_Mawsoa_mp3/072-3.mp3"
+    },
+    {
+      "key": "ahmad_ali_murtadha",
+      "label": "أحمد علي مرتضى (Ahmad Ali Murtadha)",
+      "url": "https://archive.org/download/Athan_Mawsoa_mp3/075-3.mp3",
+      "fallbackUrl": "https://archive.org/download/Athan_Mawsoa_mp3/075-3.mp3"
+    }
+  ]
+}

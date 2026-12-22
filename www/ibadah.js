@@ -224,6 +224,502 @@
     return BUNDLED_NATIVE_SOUNDS.includes(key);
   }
 
+  // ==================== مكتبة المؤذنين السحابية (www/muezzins.json) ====================
+  // القائمة المنشورة في GitHub هي المرجع لكل المشتركين، وتُحفظ نسخة منها في localStorage للعمل بدون إنترنت.
+  // MUEZZIN_LIBRARY أعلاه تبقى القائمة المدمجة الاحتياطية (أول تشغيل بلا إنترنت) ويقرأ منها fetch-audio.js أثناء البناء.
+  // الأصوات الأساسية الخمسة محمية: لا تُحذف ولا يتغير رابطها من السحابة لأنها داخل التطبيق ويعتمد عليها الإشعار والتكبير.
+  const CLOUD_REPO = 'hassoaosoulukman-bit/mihrab-app';
+  const CLOUD_BRANCH = 'main';
+  const CLOUD_LIST_PATH = 'www/muezzins.json';
+  const CLOUD_AUDIO_PATH = 'www/audio/muezzins/';
+  const CLOUD_LIST_URL = `https://raw.githubusercontent.com/${CLOUD_REPO}/${CLOUD_BRANCH}/${CLOUD_LIST_PATH}`;
+  const CLOUD_CACHE_KEY = 'mihrab_cloud_muezzins_v1';
+  const BUILTIN_MUEZZINS = Object.assign({}, MUEZZIN_LIBRARY);
+  let cloudUpdatedAt = 0;
+  let cloudSyncPromise = null;
+
+  function cleanMuezzinName(value) {
+    return String(value == null ? '' : value).replace(/[<>"'`\\]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  }
+
+  function isCleanAudioUrl(url) {
+    return typeof url === 'string' && /^https:\/\/[^\s"'<>]+$/i.test(url) && !/\.php(\?|$)/i.test(url);
+  }
+
+  // يتحقق من ملف القائمة ويعيد { updatedAt, muezzins } أو null إن كان تالفاً أو فارغاً
+  function parseCloudList(data) {
+    if (!data || !Array.isArray(data.muezzins)) return null;
+    const seen = new Set();
+    const muezzins = [];
+    data.muezzins.forEach((item) => {
+      if (!item || !/^[a-z0-9_]{2,60}$/i.test(item.key) || item.key === 'custom' || seen.has(item.key)) return;
+      if (item.key in Object.prototype) return;
+      const label = cleanMuezzinName(item.label);
+      if (!label || !isCleanAudioUrl(item.url)) return;
+      seen.add(item.key);
+      const entry = { key: item.key, label, url: item.url, fallbackUrl: isCleanAudioUrl(item.fallbackUrl) ? item.fallbackUrl : item.url };
+      if (typeof item.file === 'string' && item.file.startsWith(CLOUD_AUDIO_PATH) && !item.file.includes('..')) entry.file = item.file;
+      muezzins.push(entry);
+    });
+    if (!muezzins.length) return null;
+    return { updatedAt: Number(data.updatedAt) || 0, muezzins };
+  }
+
+  // يعيد بناء MUEZZIN_LIBRARY من القائمة السحابية ويُرجع مفاتيح المؤذنين الذين حُذفوا
+  function applyCloudList(list) {
+    const before = Object.keys(MUEZZIN_LIBRARY);
+    const next = {};
+    list.muezzins.forEach((item) => {
+      next[item.key] = isBundledMuezzin(item.key)
+        ? BUILTIN_MUEZZINS[item.key]
+        : { label: item.label, url: item.url, fallbackUrl: item.fallbackUrl };
+    });
+    BUNDLED_NATIVE_SOUNDS.forEach((key) => {
+      if (!next[key]) next[key] = BUILTIN_MUEZZINS[key];
+    });
+    before.forEach((key) => delete MUEZZIN_LIBRARY[key]);
+    Object.assign(MUEZZIN_LIBRARY, next);
+    cloudUpdatedAt = list.updatedAt;
+    return before.filter((key) => !next[key]);
+  }
+
+  // تطبيق النسخة المحفوظة فوراً (قبل قراءة إعدادات الأذان كي لا يضيع اختيار مؤذن مضاف من السحابة)
+  (function applyCachedCloudList() {
+    const cached = parseCloudList(App.storage.get(CLOUD_CACHE_KEY, null));
+    if (cached) applyCloudList(cached);
+  })();
+
+  // يعتمد قائمة جديدة: يحفظها، ينظف ما حُذف، ويحدّث الشاشة إن تغير شيء
+  async function adoptCloudList(list) {
+    // نسخة أقدم من المحفوظة (كاش GitHub بعد النشر بدقائق): تُتجاهل
+    if (list.updatedAt && list.updatedAt < cloudUpdatedAt) return;
+    const signature = JSON.stringify(MUEZZIN_LIBRARY);
+    const removed = applyCloudList(list);
+    App.storage.set(CLOUD_CACHE_KEY, list);
+    if (signature === JSON.stringify(MUEZZIN_LIBRARY)) return;
+
+    let settingsChanged = false;
+    PRAYERS_KEYS.forEach((key) => {
+      const src = adhanSettings[key].source;
+      if (src !== 'custom' && !MUEZZIN_LIBRARY[src]) {
+        if (previewingPrayerKey === key) stopAdhanPreview();
+        adhanSettings[key].source = NATIVE_FALLBACK_SOUND[key];
+        settingsChanged = true;
+      }
+    });
+    if (settingsChanged) saveAdhanSettings();
+
+    for (const key of removed) {
+      if (!loadMuezzinDownloadIndex()[key]) continue;
+      try {
+        await App.audioDB.deleteAudioFile(`${MUEZZIN_DL_PREFIX}${key}`);
+      } catch (e) {
+        // الملف غير موجود أصلاً
+      }
+      setMuezzinDownloaded(key, null);
+    }
+
+    rerenderStudioKeepingPanel();
+    if (settingsChanged) autoRescheduleAdhanIfNeeded(true);
+  }
+
+  function rerenderStudioKeepingPanel() {
+    const panel = document.querySelector('.muezzin-library-panel');
+    const wasOpen = !!(panel && panel.open);
+    renderPrayersStudioList();
+    const next = document.querySelector('.muezzin-library-panel');
+    if (next && wasOpen) next.open = true;
+  }
+
+  function syncCloudMuezzins() {
+    if (cloudSyncPromise) return cloudSyncPromise;
+    cloudSyncPromise = (async () => {
+      try {
+        const res = await fetch(`${CLOUD_LIST_URL}?t=` + Date.now(), { cache: 'no-store' });
+        if (!res.ok) return;
+        const list = parseCloudList(await res.json());
+        if (list) await adoptCloudList(list);
+      } catch (e) {
+        // بلا إنترنت: تبقى النسخة المحفوظة
+      } finally {
+        cloudSyncPromise = null;
+      }
+    })();
+    return cloudSyncPromise;
+  }
+
+  // ==================== وضع المشرف (النشر لجميع المشتركين عبر GitHub REST API) ====================
+  // رمز المشرف يُخفي الأدوات فقط؛ الحماية الفعلية هي مفتاح GitHub المحفوظ في هاتف المشرف وحده.
+  const ADMIN_DEFAULT_PIN = '144826';
+  const ADMIN_PIN_KEY = 'mihrab_admin_pin_v1';
+  const ADMIN_TOKEN_KEY = 'mihrab_admin_gh_token_v1';
+  const ADMIN_MAX_FILE_BYTES = 15 * 1024 * 1024;
+  let adminMode = false;
+  let adminBusy = false;
+  let adminTapCount = 0;
+  let adminLastTapAt = 0;
+
+  function getAdminToken() {
+    return String(App.storage.get(ADMIN_TOKEN_KEY, '') || '');
+  }
+
+  function ensureAdminStyles() {
+    if (document.getElementById('mihrabAdminStyle')) return;
+    const st = document.createElement('style');
+    st.id = 'mihrabAdminStyle';
+    st.textContent = `
+      .mz-admin-card { border: 1px dashed rgba(212,175,55,0.8); border-radius: 14px; padding: 12px; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
+      .mz-admin-card strong { color: #d4af37; }
+      .mz-admin-input { width: 100%; box-sizing: border-box; padding: 9px 10px; border-radius: 10px; border: 1px solid rgba(212,175,55,0.45); background: rgba(255,255,255,0.08); color: inherit; font-family: inherit; }
+      .mz-admin-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+      .mz-admin-del { border: 1px solid rgba(230,90,90,0.7); background: rgba(230,90,90,0.15); color: #ff8f8f; border-radius: 999px; padding: 3px 10px; font-family: inherit; font-weight: 800; font-size: 0.72rem; cursor: pointer; }
+      .mz-modal { position: fixed; inset: 0; z-index: 99999; background: rgba(0,0,0,0.75); display: flex; align-items: center; justify-content: center; padding: 16px; }
+      .mz-modal-box { width: 100%; max-width: 360px; max-height: 90vh; overflow: auto; background: #06281f; color: #f5efe0; border: 1px solid #d4af37; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px; direction: rtl; }
+    `;
+    document.head.appendChild(st);
+  }
+
+  // نافذة داخل التطبيق: onOk يُرجع false لإبقائها مفتوحة. تُرجع true عند التأكيد و false عند الإلغاء
+  function openAdminModal({ title, bodyHtml, okText, onOk }) {
+    ensureAdminStyles();
+    return new Promise((resolve) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'mz-modal';
+      wrap.innerHTML = `
+        <div class="mz-modal-box" role="dialog" aria-modal="true">
+          <strong>${escapeHtml(title)}</strong>
+          ${bodyHtml}
+          <div class="mz-admin-row">
+            <button type="button" class="btn-royal-gold btn-sm" data-ok>${escapeHtml(okText)}</button>
+            <button type="button" class="btn-outline-gold btn-sm" data-cancel>إلغاء</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(wrap);
+      const okBtn = wrap.querySelector('[data-ok]');
+      const cancelBtn = wrap.querySelector('[data-cancel]');
+      const close = (result) => {
+        wrap.remove();
+        resolve(result);
+      };
+      cancelBtn.addEventListener('click', () => close(false));
+      okBtn.addEventListener('click', async () => {
+        okBtn.disabled = true;
+        cancelBtn.disabled = true;
+        const result = onOk ? await onOk(wrap) : true;
+        if (result === false) {
+          okBtn.disabled = false;
+          cancelBtn.disabled = false;
+          return;
+        }
+        close(true);
+      });
+    });
+  }
+
+  function askAdminPin() {
+    openAdminModal({
+      title: 'رمز المشرف',
+      bodyHtml: '<input class="mz-admin-input" data-pin type="password" inputmode="numeric" maxlength="6" autocomplete="off" />',
+      okText: 'دخول',
+      onOk: (wrap) => {
+        const pin = wrap.querySelector('[data-pin]').value.trim();
+        if (pin !== String(App.storage.get(ADMIN_PIN_KEY, ADMIN_DEFAULT_PIN))) {
+          App.showToast('رمز غير صحيح', 'warn');
+          return false;
+        }
+        setAdminMode(true);
+        return true;
+      }
+    });
+  }
+
+  // 5 ضغطات متتالية على عنوان شاشة الأذان
+  function bindAdminTitleTaps() {
+    document.addEventListener('click', (e) => {
+      const target = e.target && e.target.closest ? e.target.closest('h1, h2, h3, .card-title-gold, .section-title, .screen-title') : null;
+      if (!target || adminMode || App.getCurrentTab() !== 'adhan') return;
+      if (target.id === 'nextPrayerTitle' || target.closest('.prayer-studio-card, .mq-card, .muezzin-library-panel, .mz-modal')) return;
+      const now = Date.now();
+      adminTapCount = now - adminLastTapAt < 1500 ? adminTapCount + 1 : 1;
+      adminLastTapAt = now;
+      if (adminTapCount >= 5) {
+        adminTapCount = 0;
+        askAdminPin();
+      }
+    });
+  }
+
+  function setAdminMode(on) {
+    adminMode = on;
+    renderAdminCard();
+    rerenderStudioKeepingPanel();
+    const panel = document.querySelector('.muezzin-library-panel');
+    if (panel && on) panel.open = true;
+    App.showToast(on ? 'تم تفعيل وضع المشرف' : 'تم الخروج من وضع المشرف', 'info');
+  }
+
+  function renderAdminCard() {
+    const old = document.getElementById('mzAdminCard');
+    if (old) old.remove();
+    const listEl = document.getElementById('prayersStudioList');
+    if (!adminMode || !listEl || !listEl.parentNode) return;
+    ensureAdminStyles();
+
+    const hasToken = !!getAdminToken();
+    const card = document.createElement('div');
+    card.id = 'mzAdminCard';
+    card.className = 'mz-admin-card';
+    card.innerHTML = `
+      <strong>🔐 وضع المشرف</strong>
+      ${
+        hasToken
+          ? '<div class="mz-admin-row"><span>✓ مفتاح الربط السحابي محفوظ على هذا الهاتف</span><button type="button" class="btn-outline-gold btn-sm" data-forget>تغيير المفتاح</button></div>'
+          : '<input class="mz-admin-input" data-token type="password" dir="ltr" autocomplete="off" placeholder="GitHub Token" /><button type="button" class="btn-outline-gold btn-sm" data-save-token>حفظ المفتاح</button>'
+      }
+      <button type="button" class="btn-royal-gold btn-sm" data-upload>➕ رفع صوت مؤذن من هاتفي للجميع</button>
+      <span class="small-muted">زر الحذف من الجميع تجده بجانب كل مؤذن في مكتبة المؤذنين أسفل الصلوات.</span>
+      <div class="mz-admin-row">
+        <input class="mz-admin-input" data-new-pin type="password" inputmode="numeric" maxlength="6" placeholder="رمز جديد (4–6 أرقام، لهذا الهاتف)" />
+        <button type="button" class="btn-outline-gold btn-sm" data-save-pin>تغيير الرمز</button>
+        <button type="button" class="btn-outline-gold btn-sm" data-exit>خروج</button>
+      </div>
+    `;
+    listEl.parentNode.insertBefore(card, listEl);
+
+    const on = (selector, handler) => {
+      const el = card.querySelector(selector);
+      if (el) el.addEventListener('click', handler);
+    };
+    on('[data-save-token]', () => {
+      const token = card.querySelector('[data-token]').value.trim();
+      if (token.length < 20 || /\s/.test(token)) {
+        App.showToast('المفتاح غير صالح', 'warn');
+        return;
+      }
+      App.storage.set(ADMIN_TOKEN_KEY, token);
+      App.showToast('تم حفظ المفتاح على هذا الهاتف', 'success');
+      renderAdminCard();
+    });
+    on('[data-forget]', () => {
+      App.storage.set(ADMIN_TOKEN_KEY, '');
+      renderAdminCard();
+    });
+    on('[data-save-pin]', () => {
+      const pin = card.querySelector('[data-new-pin]').value.trim();
+      if (!/^\d{4,6}$/.test(pin)) {
+        App.showToast('الرمز يجب أن يكون من 4 إلى 6 أرقام', 'warn');
+        return;
+      }
+      App.storage.set(ADMIN_PIN_KEY, pin);
+      App.showToast('تم تغيير رمز المشرف على هذا الهاتف', 'success');
+    });
+    on('[data-exit]', () => setAdminMode(false));
+    on('[data-upload]', openUploadDialog);
+  }
+
+  async function githubRequest(method, path, body) {
+    const token = getAdminToken();
+    if (!token) throw new Error('احفظ مفتاح GitHub أولاً');
+    const query = method === 'GET' ? `?ref=${CLOUD_BRANCH}&t=${Date.now()}` : '';
+    const res = await fetch(`https://api.github.com/repos/${CLOUD_REPO}/contents/${path}${query}`, {
+      method,
+      cache: 'no-store',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json'
+      },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    if (!res.ok) {
+      const reasons = {
+        401: 'مفتاح GitHub غير صحيح أو منتهي',
+        403: 'المفتاح لا يملك صلاحية الكتابة على المستودع',
+        404: 'غير موجود أو المفتاح لا يصل إلى المستودع',
+        409: 'تعارض مع تعديل آخر، أعد المحاولة',
+        422: 'رفض GitHub الطلب، أعد المحاولة'
+      };
+      const err = new Error(reasons[res.status] || `خطأ من GitHub (${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
+    return res.json();
+  }
+
+  function bytesToBase64(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  }
+
+  // يقرأ القائمة الحالية من GitHub (لا من الكاش)، يطبق التعديل، ثم يكتبها. عند التعارض يعيد المحاولة مرة
+  async function updateCloudList(mutate, message) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let sha;
+      let current = null;
+      try {
+        const file = await githubRequest('GET', CLOUD_LIST_PATH);
+        sha = file.sha;
+        const bytes = Uint8Array.from(atob(String(file.content || '').replace(/\s/g, '')), (c) => c.charCodeAt(0));
+        current = parseCloudList(JSON.parse(new TextDecoder('utf-8').decode(bytes)));
+        // ملف موجود لكنه تالف: لا نكتب فوقه
+        if (!current) throw new Error('ملف muezzins.json في المستودع تالف، أصلحه أولاً');
+      } catch (e) {
+        if (e.status !== 404) throw e;
+      }
+      if (!current) {
+        current = {
+          updatedAt: 0,
+          muezzins: Object.entries(MUEZZIN_LIBRARY).map(([key, item]) => ({ key, label: item.label, url: item.url, fallbackUrl: item.fallbackUrl }))
+        };
+      }
+      const next = {
+        updatedAt: Math.max(Date.now(), current.updatedAt + 1, cloudUpdatedAt + 1),
+        muezzins: mutate(current.muezzins)
+      };
+      try {
+        await githubRequest('PUT', CLOUD_LIST_PATH, {
+          message,
+          branch: CLOUD_BRANCH,
+          sha,
+          content: bytesToBase64(new TextEncoder().encode(`${JSON.stringify(next, null, 2)}\n`))
+        });
+        await adoptCloudList(next);
+        return;
+      } catch (e) {
+        if (attempt > 0 || (e.status !== 409 && e.status !== 422)) throw e;
+      }
+    }
+  }
+
+  function detectAudioExtension(bytes) {
+    if (!looksLikeAudioBytes(bytes, 20000)) return null;
+    if (bytes[0] === 0x4f) return 'ogg';
+    if (bytes[4] === 0x66 && bytes[5] === 0x74) return 'm4a';
+    return 'mp3';
+  }
+
+  async function publishMuezzin(name, file) {
+    if (file.size > ADMIN_MAX_FILE_BYTES) throw new Error('الملف أكبر من 15 ميغابايت');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const ext = detectAudioExtension(bytes);
+    if (!ext) throw new Error('الملف ليس صوتاً مدعوماً (mp3 / m4a / ogg)');
+
+    const key = `cloud_${Date.now().toString(36)}`;
+    const path = `${CLOUD_AUDIO_PATH}${key}.${ext}`;
+    const uploaded = await githubRequest('PUT', path, {
+      message: `إضافة أذان: ${name}`,
+      branch: CLOUD_BRANCH,
+      content: bytesToBase64(bytes)
+    });
+    const rawUrl = `https://raw.githubusercontent.com/${CLOUD_REPO}/${CLOUD_BRANCH}/${path}`;
+    const commit = uploaded && uploaded.commit && uploaded.commit.sha;
+    // jsDelivr يرسل نوع الملف الصوتي الصحيح، ورابط raw احتياطي
+    const url = commit ? `https://cdn.jsdelivr.net/gh/${CLOUD_REPO}@${commit}/${path}` : rawUrl;
+    try {
+      await updateCloudList(
+        (list) => list.concat({ key, label: name, url, fallbackUrl: rawUrl, file: path }),
+        `تحديث قائمة المؤذنين: إضافة ${name}`
+      );
+    } catch (e) {
+      // فشل تحديث القائمة: لا نترك ملفاً يتيماً في المستودع
+      try {
+        await githubRequest('DELETE', path, { message: `تراجع عن رفع: ${name}`, branch: CLOUD_BRANCH, sha: uploaded.content.sha });
+      } catch (e2) {
+        // يبقى الملف غير مستعمل
+      }
+      throw e;
+    }
+  }
+
+  function openUploadDialog() {
+    if (adminBusy) return;
+    if (!getAdminToken()) {
+      App.showToast('احفظ مفتاح GitHub أولاً', 'warn');
+      return;
+    }
+    openAdminModal({
+      title: 'رفع صوت مؤذن للجميع',
+      bodyHtml: `
+        <input class="mz-admin-input" data-name type="text" maxlength="80" placeholder="اسم المؤذن" />
+        <input class="mz-admin-input" data-file type="file" accept=".mp3,audio/*" />
+        <span class="small-muted">ارفع ملفاً نظيفاً بلا إعلانات ولك الحق في نشره.</span>
+      `,
+      okText: 'نشر للجميع',
+      onOk: async (wrap) => {
+        const name = cleanMuezzinName(wrap.querySelector('[data-name]').value);
+        const file = wrap.querySelector('[data-file]').files[0];
+        if (!name || !file) {
+          App.showToast('اكتب اسم المؤذن واختر ملف الصوت', 'warn');
+          return false;
+        }
+        adminBusy = true;
+        App.showToast('جاري الرفع والنشر... لا تغلق التطبيق', 'info');
+        try {
+          await publishMuezzin(name, file);
+          App.showToast('✓ تم النشر لجميع المشتركين (قد يظهر عندهم خلال دقائق)', 'success');
+          return true;
+        } catch (e) {
+          App.showToast(`تعذر النشر: ${e.message}`, 'warn');
+          return false;
+        } finally {
+          adminBusy = false;
+        }
+      }
+    });
+  }
+
+  async function confirmDeleteCloudMuezzin(key) {
+    const item = MUEZZIN_LIBRARY[key];
+    if (!adminMode || adminBusy || !item || isBundledMuezzin(key)) return;
+    if (!getAdminToken()) {
+      App.showToast('احفظ مفتاح GitHub أولاً', 'warn');
+      return;
+    }
+    await openAdminModal({
+      title: '⚠️ تأكيد الحذف من الجميع',
+      bodyHtml: `<p>سيُحذف «${escapeHtml(item.label)}» من قائمة <b>جميع المشتركين</b>، ويُحذف ملفه المرفوع من المستودع إن وُجد. لا يمكن التراجع من داخل التطبيق.</p>`,
+      okText: 'نعم، احذف',
+      onOk: async () => {
+        adminBusy = true;
+        try {
+          let filePath = null;
+          await updateCloudList((list) => {
+            const found = list.find((m) => m.key === key);
+            filePath = (found && found.file) || null;
+            return list.filter((m) => m.key !== key);
+          }, `تحديث قائمة المؤذنين: حذف ${item.label}`);
+          if (filePath) {
+            try {
+              const file = await githubRequest('GET', filePath);
+              await githubRequest('DELETE', filePath, { message: `حذف ملف أذان: ${item.label}`, branch: CLOUD_BRANCH, sha: file.sha });
+            } catch (e) {
+              App.showToast('حُذف من القائمة، وتعذر حذف الملف من المستودع', 'warn');
+              return true;
+            }
+          }
+          App.showToast('✓ تم الحذف من قائمة جميع المشتركين', 'success');
+          return true;
+        } catch (e) {
+          App.showToast(`تعذر الحذف: ${e.message}`, 'warn');
+          return false;
+        } finally {
+          adminBusy = false;
+        }
+      }
+    });
+  }
+
+  // أزرار صف مؤذن في لوحة المكتبة: التحميل كالمعتاد، ومعه زر الحذف من الجميع في وضع المشرف فقط
+  function muezzinLibraryActionsHtml(key) {
+    const controls = muezzinDownloadControlsHtml(key);
+    if (!adminMode || isBundledMuezzin(key)) return controls;
+    return `${controls} <button type="button" class="mz-admin-del" data-mz-admin-del="${key}">🗑️ حذف من الجميع</button>`;
+  }
+
   // ==================== الصوت المحلي داخل التطبيق (www/audio/) ====================
   // يُنزّل build.yml الأصوات الأساسية الخمسة (BUNDLED_NATIVE_SOUNDS) وصوت التكبير أثناء البناء ويحفظها في www/audio/{المفتاح}.mp3 مع manifest.json،
   // فتُشغَّل من داخل التطبيق فوراً وبلا إنترنت. باقي المؤذنين يحمّلهم المستخدم بزر «تحميل» إلى IndexedDB. الروابط البعيدة في MUEZZIN_LIBRARY تبقى احتياطاً فقط
@@ -482,7 +978,7 @@
         ([k, item]) => `
           <div class="mz-lib-item" data-mz-key="${k}">
             <span class="mz-lib-name">${escapeHtml(item.label)}</span>
-            <span class="mz-lib-actions">${muezzinDownloadControlsHtml(k)}</span>
+            <span class="mz-lib-actions">${muezzinLibraryActionsHtml(k)}</span>
           </div>`
       )
       .join('');
@@ -514,7 +1010,7 @@
     });
     document.querySelectorAll('.mz-lib-item').forEach((row) => {
       const actions = row.querySelector('.mz-lib-actions');
-      if (actions) actions.innerHTML = muezzinDownloadControlsHtml(row.dataset.mzKey);
+      if (actions) actions.innerHTML = muezzinLibraryActionsHtml(row.dataset.mzKey);
     });
   }
 
@@ -1447,6 +1943,12 @@
         if (del) {
           e.preventDefault();
           deleteDownloadedMuezzin(del.getAttribute('data-mz-del'));
+          return;
+        }
+        const adminDel = e.target && e.target.closest ? e.target.closest('[data-mz-admin-del]') : null;
+        if (adminDel) {
+          e.preventDefault();
+          confirmDeleteCloudMuezzin(adminDel.getAttribute('data-mz-admin-del'));
         }
       });
     }
@@ -5777,6 +6279,7 @@
       } else if (tab === 'mosques' && foundIslamicMosques.length === 0) {
         findIslamicMosques();
       } else if (tab === 'adhan') {
+        syncCloudMuezzins();
         renderSelectedMosquesEverywhere();
         warmSelectedAdhanCaches();
       } else if (tab === 'home') {
@@ -5797,6 +6300,8 @@
     bindMosqueRemoveHandler();
     bindHomeMosqueActions();
     ensureCompassCalibrationUi();
+    bindAdminTitleTaps();
+    syncCloudMuezzins();
     renderSelectedMosquesEverywhere();
     applyQiblaPanoramaPreset(selectedPanoramaKey);
     refreshTakbirCustomLabel();
