@@ -2315,11 +2315,16 @@
 
     const disablePrev = tfrPageIdx <= 0;
     const disableNext = tfrPageIdx >= tfrPages.length - 1;
-    ['tfrBtnPrevPage', 'tfrBtnHudPrevPage'].forEach((id) => {
+    const counterText = `${App.toArabicDigits(tfrPageIdx + 1)} من ${App.toArabicDigits(tfrPages.length)}`;
+    ['tfrBarPageCount', 'tfrPaperPageCount'].forEach((id) => {
+      const el = tfrEl(id);
+      if (el) el.textContent = counterText;
+    });
+    ['tfrBtnPrevPage', 'tfrBtnHudPrevPage', 'tfrBarPrevPage', 'tfrPaperPrevPage'].forEach((id) => {
       const btn = tfrEl(id);
       if (btn) btn.disabled = disablePrev;
     });
-    ['tfrBtnNextPage', 'tfrBtnHudNextPage'].forEach((id) => {
+    ['tfrBtnNextPage', 'tfrBtnHudNextPage', 'tfrBarNextPage', 'tfrPaperNextPage'].forEach((id) => {
       const btn = tfrEl(id);
       if (btn) btn.disabled = disableNext;
     });
@@ -2757,7 +2762,7 @@
     tfrNeedsSync = false;
   }
 
-  // إيقاع التمرير = حصة الصفحة من مدة الصوت ÷ سرعة التمرير، وعند اكتمال الصفحة تُقلب التالية فوراً
+  // إيقاع التمرير = حصة الصفحة من مدة الصوت ÷ سرعة التمرير، ويتوقف عند أسفل الصفحة؛ تقليب الصفحات يدوي فقط
   function tfrScrollFrame(ts) {
     tfrScrollRaf = requestAnimationFrame(tfrScrollFrame);
     const dt = tfrScrollLastTs ? Math.min(100, ts - tfrScrollLastTs) : 16;
@@ -2769,16 +2774,15 @@
     const f = getTfrAudioFraction();
     if (f === null) return;
 
+    // بعد سحب شريط الصوت: نضبط موضع التمرير فقط إن كان الصوت داخل الصفحة المعروضة (لا نغيّر الصفحة أبداً)
     if (tfrNeedsSync) {
       tfrNeedsSync = false;
       const loc = locateTfrPage(f);
-      if (loc.page !== tfrPageIdx) {
-        renderTfrPage(loc.page, false);
-        setTfrScrollTop(0);
+      if (loc.page === tfrPageIdx) {
+        tfrPageProgress = loc.local;
+        resetTfrScrollState();
+        return;
       }
-      tfrPageProgress = loc.local;
-      resetTfrScrollState();
-      return;
     }
 
     const now = Date.now();
@@ -2806,14 +2810,6 @@
     const pageSeconds = Math.max(1, (end - start) * tfrAudioTotal);
     const rate = tafsirPlayer.playbackRate || 1;
     tfrPageProgress = Math.min(1, tfrPageProgress + ((dt / 1000) * rate * tfrScrollSpeed) / pageSeconds);
-
-    if (tfrPageProgress >= 1 && tfrPageIdx + 1 < tfrPages.length) {
-      renderTfrPage(tfrPageIdx + 1, false);
-      setTfrScrollTop(0);
-      tfrPageProgress = 0;
-      tfrScrollPos = null;
-      return;
-    }
 
     if (max <= 0) return;
     tfrScrollPos = tfrPageProgress * max;
@@ -2848,6 +2844,97 @@
     App.storage.set(TFR_SCROLL_SPEED_KEY, tfrScrollSpeed);
     refreshTfrScrollSpeedLabel();
     if (tfrLandscape) App.showToast(`سرعة التمرير ${tfrScrollSpeed.toFixed(1)}×`, 'info');
+  }
+
+  // ---------- تقليب الصفحات يدوياً: أزرار وسحب أفقي ----------
+  function goTfrPage(delta) {
+    const target = tfrPageIdx + delta;
+    if (!tfrOpen || target < 0 || target >= tfrPages.length) return;
+    renderTfrPage(target, true);
+    syncTfrPageOffset();
+  }
+
+  function buildTfrPageNav(prefix) {
+    const nav = document.createElement('div');
+    nav.id = `${prefix}PageNav`;
+    nav.dir = 'rtl';
+    nav.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin:10px 0 4px;';
+    const btnCss =
+      'flex:1;min-height:42px;padding:8px 10px;border-radius:12px;border:1px solid rgba(212,175,55,.7);' +
+      'background:rgba(212,175,55,.14);color:inherit;font:inherit;font-size:.85rem;font-weight:700;cursor:pointer;';
+    nav.innerHTML =
+      `<button type="button" id="${prefix}PrevPage" style="${btnCss}">▶ الصفحة السابقة</button>` +
+      `<span id="${prefix}PageCount" style="font-size:.8rem;white-space:nowrap;"></span>` +
+      `<button type="button" id="${prefix}NextPage" style="${btnCss}">الصفحة التالية ◀</button>`;
+    return nav;
+  }
+
+  function setupTfrPageNav() {
+    const bar = tfrEl('tfrPlayerBar');
+    const paper = tfrEl('tfrPaper');
+    if (bar && !tfrEl('tfrBarPageNav')) bar.appendChild(buildTfrPageNav('tfrBar'));
+    if (paper && !tfrEl('tfrPaperPageNav')) paper.appendChild(buildTfrPageNav('tfrPaper'));
+
+    [['tfrBar', true], ['tfrPaper', false]].forEach(([prefix, keepBars]) => {
+      [['PrevPage', -1], ['NextPage', 1]].forEach(([suffix, delta]) => {
+        const btn = tfrEl(prefix + suffix);
+        if (!btn) return;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (keepBars) tfrShowBars();
+          goTfrPage(delta);
+        });
+        // زر معطّل (أول/آخر صفحة) يظهر باهتاً
+        const dim = () => {
+          btn.style.opacity = btn.disabled ? '0.35' : '1';
+        };
+        new MutationObserver(dim).observe(btn, { attributes: true, attributeFilter: ['disabled'] });
+        dim();
+      });
+    });
+
+    if (!paper) return;
+    paper.style.touchAction = 'pan-y pinch-zoom';
+
+    // السحب كتقليب المصحف: من اليسار إلى اليمين = التالية، ومن اليمين إلى اليسار = السابقة
+    let startX = 0;
+    let startY = 0;
+    let startAt = 0;
+    let tracking = false;
+    paper.addEventListener(
+      'touchstart',
+      (e) => {
+        tracking = e.touches.length === 1;
+        if (!tracking) return;
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+        startAt = Date.now();
+      },
+      { passive: true }
+    );
+    paper.addEventListener(
+      'touchend',
+      (e) => {
+        if (!tracking || !e.changedTouches.length) return;
+        tracking = false;
+        const sx = e.changedTouches[0].clientX - startX;
+        const sy = e.changedTouches[0].clientY - startY;
+        // في العرض الأفقي المُدوَّر برمجياً (90°) يصبح محور الشاشة الرأسي هو أفقي الصفحة
+        const rotated = tfrLandscape && tfrLandscapeRotated;
+        const dx = rotated ? sy : sx;
+        const dy = rotated ? -sx : sy;
+        if (Date.now() - startAt > 800 || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+        goTfrPage(dx > 0 ? 1 : -1);
+      },
+      { passive: true }
+    );
+    paper.addEventListener(
+      'touchcancel',
+      () => {
+        tracking = false;
+      },
+      { passive: true }
+    );
   }
 
   // ---------- فتح القارئ وإغلاقه ----------
@@ -3051,6 +3138,7 @@
     onTap('tfrBtnHudScrollSlower', () => changeTfrScrollSpeed(-1), true);
     onTap('tfrBtnHudScrollFaster', () => changeTfrScrollSpeed(1), true);
     refreshTfrScrollSpeedLabel();
+    setupTfrPageNav();
 
     // سحب شريط الصوت أو التقديم/التأخير: نعيد مزامنة الصفحة مع موضع الصوت
     tafsirPlayer.addEventListener('seeked', () => {
