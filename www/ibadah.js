@@ -49,8 +49,8 @@
     },
     alafasy: {
       label: 'مشاري العفاسي (Alafasy)',
-      url: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mishary%20Alafasi.mp3',
-      fallbackUrl: 'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mishary%20Alafasi.mp3'
+      url: 'https://archive.org/download/Athan_Mawsoa_mp3/051-1.mp3',
+      fallbackUrl: 'https://archive.org/download/Athan_Mawsoa_mp3/051-1.mp3'
     },
     qatami: {
       label: 'ناصر القطامي (Shaykh Naser Al-Qitaami)',
@@ -129,83 +129,83 @@
     },
     zuhair_taresh: {
       label: 'زهير طريش (Zuhair Taresh)',
-      url: 'https://www.islamcan.com/audio/adhan/azan1.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan1.mp3'
+      url: 'https://archive.org/download/Islamic_Tape-34_uP_bY_mUSLEm/139_uP_bY_mUSLEm.Ettounssi.mp3',
+      fallbackUrl: 'https://archive.org/download/Islamic_Tape-34_uP_bY_mUSLEm/139_uP_bY_mUSLEm.Ettounssi.mp3'
     },
     hamza_halabi: {
       label: 'حمزة الحلبي (hamza al halabeyah)',
-      url: 'https://www.islamcan.com/audio/adhan/azan2.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan2.mp3'
+      url: 'https://archive.org/download/Athan_Mawsoa_mp3/147.mp3',
+      fallbackUrl: 'https://archive.org/download/Athan_Mawsoa_mp3/147.mp3'
     },
     abdulkareem_gbary: {
       label: 'عبد الكريم جباري (abdulkareemGbary)',
-      url: 'https://www.islamcan.com/audio/adhan/azan3.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan3.mp3'
+      url: 'https://archive.org/download/Athan_Mawsoa_mp3/149.mp3',
+      fallbackUrl: 'https://archive.org/download/Athan_Mawsoa_mp3/149.mp3'
     },
     albhloal: {
       label: 'البهلول (Albhloal)',
-      url: 'https://www.islamcan.com/audio/adhan/azan4.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan4.mp3'
+      url: 'https://archive.org/download/Athan_Mawsoa_mp3/040-1.mp3',
+      fallbackUrl: 'https://archive.org/download/Athan_Mawsoa_mp3/040-1.mp3'
     },
     damardash_hail: {
       label: 'محمد الدمرداش — جامع الملك فهد بحائل (Muhammad Ad-Damardaash - King Fahd Mosque - Hail)',
-      url: 'https://www.islamcan.com/audio/adhan/azan5.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan5.mp3'
+      url: 'https://archive.org/download/Athan_Mawsoa_mp3/054-2.mp3',
+      fallbackUrl: 'https://archive.org/download/Athan_Mawsoa_mp3/054-2.mp3'
     },
     abu_makarim: {
-      label: 'الطفل محمد أبو المكارم (Muhammad Abu Al-Makaarim)',
-      url: 'https://www.islamcan.com/audio/adhan/azan6.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan6.mp3'
+      label: 'طارق فتحي أحمد (Tariq Fathi Ahmad)',
+      url: 'https://archive.org/download/Athan_Mawsoa_mp3/100-3.mp3',
+      fallbackUrl: 'https://archive.org/download/Athan_Mawsoa_mp3/100-3.mp3'
     },
     yasser_houri: {
-      label: 'ياسر عبد الله الحوري (Yasser AbdullahAl-Houri)',
-      url: 'https://www.islamcan.com/audio/adhan/azan7.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan7.mp3'
+      label: 'ياسر الدوسري (Yasser Al-Dosari)',
+      url: 'https://archive.org/download/Athan_Mawsoa_mp3/084-3.mp3',
+      fallbackUrl: 'https://archive.org/download/Athan_Mawsoa_mp3/084-3.mp3'
     },
     ahmad_batal: {
       label: 'أحمد البطل (Ahmad Al-Batal)',
-      url: 'https://www.islamcan.com/audio/adhan/azan8.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan8.mp3'
+      url: 'https://archive.org/download/Athan_Mawsoa_mp3/077-3.mp3',
+      fallbackUrl: 'https://archive.org/download/Athan_Mawsoa_mp3/077-3.mp3'
     },
     riyad_jazairi: {
       label: 'رياض الجزائري (Cheikh Ryad al-Jazairi)',
-      url: 'https://www.islamcan.com/audio/adhan/azan9.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan9.mp3'
+      url: 'https://archive.org/download/Athan_Mawsoa_mp3/078-3.mp3',
+      fallbackUrl: 'https://archive.org/download/Athan_Mawsoa_mp3/078-3.mp3'
     },
     said_mahr: {
-      label: 'محمد السعيد ماهر (Muhammad al-Said Mahr)',
-      url: 'https://www.islamcan.com/audio/adhan/azan10.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan10.mp3'
+      label: 'أحمد فخرو — قطر (Ahmed Fakhro - Qatar)',
+      url: 'https://archive.org/download/Athan_Mawsoa_mp3/039-13.mp3',
+      fallbackUrl: 'https://archive.org/download/Athan_Mawsoa_mp3/039-13.mp3'
     },
     ibrahim_jabar: {
       label: 'إبراهيم جبر (Ibraheem Jabar)',
-      url: 'https://www.islamcan.com/audio/adhan/azan11.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan11.mp3'
+      url: 'https://archive.org/download/Athan_Mawsoa_mp3/080-3.mp3',
+      fallbackUrl: 'https://archive.org/download/Athan_Mawsoa_mp3/080-3.mp3'
     },
     mustapha_waleed: {
       label: 'مصطفى وليد (Mustapha Waleed)',
-      url: 'https://www.islamcan.com/audio/adhan/azan12.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan12.mp3'
+      url: 'https://archive.org/download/Athan_Mawsoa_mp3/069-2.mp3',
+      fallbackUrl: 'https://archive.org/download/Athan_Mawsoa_mp3/069-2.mp3'
     },
     muhammad_tookhi: {
-      label: 'محمد التوخي (Muhammad At-Tookhi)',
-      url: 'https://www.islamcan.com/audio/adhan/azan13.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan13.mp3'
+      label: 'محمود الطوخي — أذان الجمعة بمسجد الرفاعي (Mahmoud El-Tookhi)',
+      url: 'https://archive.org/download/Athan_Mawsoa_mp3/070-2.mp3',
+      fallbackUrl: 'https://archive.org/download/Athan_Mawsoa_mp3/070-2.mp3'
     },
     maroosh_morocco: {
       label: 'كمال محمد المروش — المغرب (Kamal Muhammad Al-Maroosh (Morocco))',
-      url: 'https://www.islamcan.com/audio/adhan/azan14.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan14.mp3'
+      url: 'https://archive.org/download/Athan_Mawsoa_mp3/071-2.mp3',
+      fallbackUrl: 'https://archive.org/download/Athan_Mawsoa_mp3/071-2.mp3'
     },
     adam_bousakhra: {
       label: 'آدم بوصخرة (Adam Bousakhra)',
-      url: 'https://www.islamcan.com/audio/adhan/azan15.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan15.mp3'
+      url: 'https://archive.org/download/Athan_Mawsoa_mp3/072-3.mp3',
+      fallbackUrl: 'https://archive.org/download/Athan_Mawsoa_mp3/072-3.mp3'
     },
     ahmad_ali_murtadha: {
       label: 'أحمد علي مرتضى (Ahmad Ali Murtadha)',
-      url: 'https://www.islamcan.com/audio/adhan/azan16.mp3',
-      fallbackUrl: 'https://www.islamcan.com/audio/adhan/azan16.mp3'
+      url: 'https://archive.org/download/Athan_Mawsoa_mp3/075-3.mp3',
+      fallbackUrl: 'https://archive.org/download/Athan_Mawsoa_mp3/075-3.mp3'
     }
   };
 
@@ -275,7 +275,7 @@
   // ملفات mp3 مباشرة لصوت التكبير البشري (بعد الملف المحلي)
   const TAKBIR_DIRECT_MP3_URLS = [
     'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Makkah.mp3',
-    'https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Mishary%20Alafasi.mp3',
+    'https://archive.org/download/Athan_Mawsoa_mp3/051-1.mp3',
     'https://cdn.aladhan.com/audio/adhans/a1.mp3'
   ];
 
@@ -310,9 +310,19 @@
     return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   }
 
+  // مؤذنون تغيّر ملفهم (كان المصدر القديم يحوي إعلاناً): أي نسخة حُمّلت من الرابط القديم لا تُعتمد، ويظهر زر التحميل من جديد
+  const REPLACED_SOURCE_KEYS = [
+    'zuhair_taresh', 'hamza_halabi', 'abdulkareem_gbary', 'albhloal', 'damardash_hail', 'abu_makarim', 'yasser_houri',
+    'ahmad_batal', 'riyad_jazairi', 'said_mahr', 'ibrahim_jabar', 'mustapha_waleed', 'muhammad_tookhi',
+    'maroosh_morocco', 'adam_bousakhra', 'ahmad_ali_murtadha'
+  ];
+
   function isMuezzinDownloaded(key) {
     if (isBundledMuezzin(key)) return false;
-    return !!loadMuezzinDownloadIndex()[key];
+    const info = loadMuezzinDownloadIndex()[key];
+    if (!info) return false;
+    if (REPLACED_SOURCE_KEYS.includes(key) && info.url !== MUEZZIN_LIBRARY[key]?.url) return false;
+    return true;
   }
 
   function setMuezzinDownloaded(key, info) {
@@ -390,7 +400,7 @@
         file.name = `${key}.mp3`;
       }
       await App.audioDB.saveAudioFile(`${MUEZZIN_DL_PREFIX}${key}`, file);
-      setMuezzinDownloaded(key, { bytes: bytes.length, at: Date.now() });
+      setMuezzinDownloaded(key, { bytes: bytes.length, at: Date.now(), url: lib.url });
       App.showToast('✓ تم تحميل الصوت وهو يعمل الآن بدون إنترنت', 'success');
       return true;
     } catch (e) {

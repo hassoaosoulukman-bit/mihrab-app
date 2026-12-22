@@ -461,6 +461,65 @@
     return set.size > 0 ? set : null;
   }
 
+  // ==================== قراء Archive.org: أسماء ملفات طويلة (001 - الفاتحة.mp3) تُقرأ من فهرس العنصر ====================
+  const ARCHIVE_INDEX_PREFIX = 'mihrab_archive_index_v1_';
+  const archiveIndexCache = new Map();
+
+  function parseArchiveServer(server) {
+    const m = String(server || '').match(/^https?:\/\/(?:www\.)?archive\.org\/(?:download|details)\/([^/?#]+)\/?([^?#]*)/i);
+    if (!m) return null;
+    let folder = m[2] || '';
+    try {
+      folder = decodeURIComponent(folder);
+    } catch (e) {
+      // نُبقيه كما هو
+    }
+    if (folder && !folder.endsWith('/')) folder += '/';
+    return { itemId: m[1], folder };
+  }
+
+  // { "1": "https://archive.org/download/ID/001%20-%20...mp3", ... } أو null إن تعذر الفهرس
+  async function loadArchiveSurahIndex(server) {
+    const info = parseArchiveServer(server);
+    if (!info) return null;
+    const cacheKey = `${info.itemId}/${info.folder}`;
+    if (archiveIndexCache.has(cacheKey)) return archiveIndexCache.get(cacheKey);
+
+    const stored = App.storage.get(ARCHIVE_INDEX_PREFIX + cacheKey, null);
+    if (stored && typeof stored === 'object' && Object.keys(stored).length > 0) {
+      archiveIndexCache.set(cacheKey, stored);
+      return stored;
+    }
+
+    try {
+      const json = await fetchJsonSmart(`https://archive.org/metadata/${info.itemId}/files`);
+      const files = Array.isArray(json && json.result) ? json.result : Array.isArray(json && json.files) ? json.files : [];
+      const picked = {};
+      files.forEach((file) => {
+        const name = String((file && file.name) || '');
+        if (!/\.mp3$/i.test(name) || !name.startsWith(info.folder)) return;
+        const base = name.slice(info.folder.length);
+        if (base.includes('/')) return;
+        const m = base.match(/^\s*(\d{1,3})(?!\d)/) || base.match(/(?:^|\D)(\d{3})\.mp3$/i);
+        const num = m ? Number(m[1]) : 0;
+        if (num < 1 || num > 114) return;
+        if (picked[num] && !(file.source === 'original' && picked[num].source !== 'original')) return;
+        picked[num] = { name, source: file.source };
+      });
+      const index = {};
+      Object.keys(picked).forEach((num) => {
+        const path = picked[num].name.split('/').map(encodeURIComponent).join('/');
+        index[num] = `https://archive.org/download/${info.itemId}/${path}`;
+      });
+      if (Object.keys(index).length === 0) return null;
+      archiveIndexCache.set(cacheKey, index);
+      App.storage.set(ARCHIVE_INDEX_PREFIX + cacheKey, index);
+      return index;
+    } catch (e) {
+      return null; // لا نخزّن الفشل: نعيد المحاولة في المرة القادمة
+    }
+  }
+
   // تقدير موضع الآية داخل تلاوة السورة الكاملة (بنسبة طول الحروف) عند التبديل لقارئ سورة كاملة
   function estimateAyahStartFraction(ayahIndex) {
     let before = 0;
@@ -660,6 +719,7 @@
     hideReadingBars();
 
     isReadingSurahMode = false;
+    hidePlayHint();
     document.body.classList.remove('reading-surah-active');
 
     const indexPanel = document.getElementById('quranIndexPanel');
@@ -2092,7 +2152,7 @@
   const TFR_PREV_LIGHT_PAPER_KEY = 'mihrab_tafsir_prev_light_paper';
   const TFR_FONT_KEY = 'mihrab_tafsir_font_size';
   const TFR_MOM_KEY = 'mihrab_tafsir_mom_mode';
-  const TFR_SCROLL_SPEEDS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.7, 2];
+  const TFR_SCROLL_SPEEDS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.7, 2, 2.5, 3, 4, 5, 6, 7, 8, 9, 10];
   const TFR_SCROLL_SPEED_KEY = 'mihrab_tafsir_scroll_speed';
   const TFR_USER_SCROLL_PAUSE_MS = 2500;
 
@@ -2132,11 +2192,12 @@
     ? Number(App.storage.get(TFR_SCROLL_SPEED_KEY, 1))
     : 1;
   let tfrPageStarts = [];
-  let tfrPageOffset = 0;
+  let tfrPageProgress = 0; // تقدم تمرير الصفحة الحالية من 0 إلى 1
+  let tfrAudioTotal = 0; // مدة صوت السورة كاملة بالثواني
+  let tfrNeedsSync = false; // مزامنة الصفحة مع موضع الصوت (بعد الفتح أو سحب الشريط)
   let tfrScrollRaf = 0;
   let tfrScrollLastTs = 0;
   let tfrScrollPos = null;
-  let tfrScrollOffset = 0;
   let tfrUserMoved = false;
   let tfrUserHeld = false;
   let tfrLastUserAt = 0;
@@ -2304,7 +2365,8 @@
       tfrAyahs = items;
       tfrPages = buildTfrPages(tfrAyahs);
       buildTfrPageStarts();
-      tfrPageOffset = 0;
+      tfrPageProgress = 0;
+      tfrNeedsSync = true;
       resetTfrScrollState();
       renderTfrPage(0, false);
       refreshTfrHudInfo();
@@ -2638,6 +2700,7 @@
       if (i < cur.partIdx) elapsed += v;
     }
     elapsed += Math.min(Math.max(0, t), d);
+    tfrAudioTotal = total;
     return total > 0 ? Math.min(1, elapsed / total) : null;
   }
 
@@ -2682,19 +2745,19 @@
 
   function resetTfrScrollState() {
     tfrScrollPos = null;
-    tfrScrollOffset = 0;
     tfrUserMoved = false;
     tfrUserHeld = false;
     tfrLastUserAt = 0;
   }
 
-  // بعد تنقل المستخدم بين الصفحات يدوياً: نحفظ الفرق بين الصفحة المعروضة وصفحة موضع الصوت كي لا نعيده قسراً
+  // بعد تنقل المستخدم بين الصفحات يدوياً: يبدأ التمرير من أعلى الصفحة المعروضة ولا نعيده قسراً لموضع الصوت
   function syncTfrPageOffset() {
-    const f = getTfrAudioFraction();
-    const audioPage = f === null ? 0 : locateTfrPage(Math.min(1, f * tfrScrollSpeed)).page;
-    tfrPageOffset = tfrPageIdx - audioPage;
+    tfrPageProgress = 0;
+    tfrScrollPos = null;
+    tfrNeedsSync = false;
   }
 
+  // إيقاع التمرير = حصة الصفحة من مدة الصوت ÷ سرعة التمرير، وعند اكتمال الصفحة تُقلب التالية فوراً
   function tfrScrollFrame(ts) {
     tfrScrollRaf = requestAnimationFrame(tfrScrollFrame);
     const dt = tfrScrollLastTs ? Math.min(100, ts - tfrScrollLastTs) : 16;
@@ -2705,6 +2768,18 @@
     if (tafsirPlayer.paused || isTafsirSilentSrc()) return;
     const f = getTfrAudioFraction();
     if (f === null) return;
+
+    if (tfrNeedsSync) {
+      tfrNeedsSync = false;
+      const loc = locateTfrPage(f);
+      if (loc.page !== tfrPageIdx) {
+        renderTfrPage(loc.page, false);
+        setTfrScrollTop(0);
+      }
+      tfrPageProgress = loc.local;
+      resetTfrScrollState();
+      return;
+    }
 
     const now = Date.now();
     const actual = getTfrScrollTop();
@@ -2718,33 +2793,30 @@
     }
     if (tfrUserHeld || now - tfrLastUserAt < TFR_USER_SCROLL_PAUSE_MS) return;
 
-    const loc = locateTfrPage(Math.min(1, f * tfrScrollSpeed));
-    const shown = Math.max(0, Math.min(tfrPages.length - 1, loc.page + tfrPageOffset));
-    if (shown !== tfrPageIdx) {
-      renderTfrPage(shown, false);
-      setTfrScrollTop(0);
-      tfrScrollPos = 0;
-      tfrScrollOffset = 0;
+    const max = getTfrMaxScroll();
+
+    // استئناف بعد تمرير يدوي: نكمل من حيث تركنا المستخدم
+    if (tfrUserMoved) {
+      if (max > 0) tfrPageProgress = Math.min(1, Math.max(0, actual / max));
       tfrUserMoved = false;
+    }
+
+    const start = tfrPageStarts[tfrPageIdx] || 0;
+    const end = tfrPageIdx + 1 < tfrPageStarts.length ? tfrPageStarts[tfrPageIdx + 1] : 1;
+    const pageSeconds = Math.max(1, (end - start) * tfrAudioTotal);
+    const rate = tafsirPlayer.playbackRate || 1;
+    tfrPageProgress = Math.min(1, tfrPageProgress + ((dt / 1000) * rate * tfrScrollSpeed) / pageSeconds);
+
+    if (tfrPageProgress >= 1 && tfrPageIdx + 1 < tfrPages.length) {
+      renderTfrPage(tfrPageIdx + 1, false);
+      setTfrScrollTop(0);
+      tfrPageProgress = 0;
+      tfrScrollPos = null;
       return;
     }
 
-    const max = getTfrMaxScroll();
     if (max <= 0) return;
-    const base = loc.local * max;
-
-    // استئناف بعد تمرير يدوي: نبقى حيث تركنا المستخدم ونكمل من هناك بنفس الإيقاع
-    if (tfrUserMoved) {
-      tfrScrollOffset = actual - base;
-      tfrScrollPos = actual;
-      tfrUserMoved = false;
-    }
-    if (tfrScrollPos === null) tfrScrollPos = actual;
-
-    const target = Math.min(max, Math.max(0, base + tfrScrollOffset));
-    const diff = target - tfrScrollPos;
-    if (Math.abs(diff) < 0.05) return;
-    tfrScrollPos += diff * (1 - Math.exp(-dt / 300));
+    tfrScrollPos = tfrPageProgress * max;
     const r = Math.round(tfrScrollPos);
     if (r !== Math.round(actual)) setTfrScrollTop(r);
   }
@@ -2776,7 +2848,6 @@
     App.storage.set(TFR_SCROLL_SPEED_KEY, tfrScrollSpeed);
     refreshTfrScrollSpeedLabel();
     if (tfrLandscape) App.showToast(`سرعة التمرير ${tfrScrollSpeed.toFixed(1)}×`, 'info');
-    syncTfrPageOffset();
   }
 
   // ---------- فتح القارئ وإغلاقه ----------
@@ -2814,7 +2885,7 @@
     refreshTfrPlayButtons();
     refreshTfrHudInfo();
     tfrShowBars();
-    tfrPageOffset = 0;
+    tfrPageProgress = 0;
     tfrPageStarts = [];
     startTfrAutoScroll();
     loadTfrSurahText(surah);
@@ -2980,6 +3051,11 @@
     onTap('tfrBtnHudScrollSlower', () => changeTfrScrollSpeed(-1), true);
     onTap('tfrBtnHudScrollFaster', () => changeTfrScrollSpeed(1), true);
     refreshTfrScrollSpeedLabel();
+
+    // سحب شريط الصوت أو التقديم/التأخير: نعيد مزامنة الصفحة مع موضع الصوت
+    tafsirPlayer.addEventListener('seeked', () => {
+      if (tfrOpen && !isTafsirSilentSrc()) tfrNeedsSync = true;
+    });
 
     const playerBar = tfrEl('tfrPlayerBar');
     if (playerBar) {
@@ -3164,7 +3240,9 @@
     if (reciter.source === 'mp3quran') {
       const availableSurahs = parseMp3QuranSurahList(reciter.surahList);
       const hasSurah = !availableSurahs || availableSurahs.has(Number(surahNum));
-      const surahUrl = hasSurah ? buildMp3QuranSurahUrl(reciter.server, surahNum) : '';
+      let surahUrl = hasSurah ? buildMp3QuranSurahUrl(reciter.server, surahNum) : '';
+      const archiveIndex = await loadArchiveSurahIndex(reciter.server);
+      if (archiveIndex) surahUrl = archiveIndex[String(Number(surahNum))] || '';
       return textItems.map((item) => ({
         ...item,
         isFullSurahAudio: true,
@@ -3347,6 +3425,29 @@
   }
 
   // ==================== محرك الصوت المتزامن والتمرير الحقيقي ====================
+  // لافتة واحدة فقط عند منع التشغيل التلقائي، وتختفي فور بدء الصوت
+  let playHintTimer = null;
+
+  function hidePlayHint() {
+    if (playHintTimer) clearTimeout(playHintTimer);
+    playHintTimer = null;
+    const el = document.getElementById('quranPlayHint');
+    if (el) el.remove();
+  }
+
+  function showPlayHint() {
+    hidePlayHint();
+    const el = document.createElement('div');
+    el.id = 'quranPlayHint';
+    el.setAttribute('role', 'status');
+    el.textContent = 'اضغط على زر التشغيل لبدء الصوت';
+    el.style.cssText =
+      'position:fixed;left:50%;bottom:140px;transform:translateX(-50%);z-index:99999;max-width:90vw;text-align:center;' +
+      'padding:10px 16px;border-radius:12px;background:#14202b;color:#f3d98b;border:1px solid rgba(212,175,55,.6);pointer-events:none;';
+    document.body.appendChild(el);
+    playHintTimer = setTimeout(hidePlayHint, 5000);
+  }
+
   function updatePlayerIcons(isPlaying) {
     const playIcon = document.getElementById('quranPlayIcon');
     const pauseIcon = document.getElementById('quranPauseIcon');
@@ -3447,7 +3548,8 @@
 
     highlightActiveAyahOnPage(index, allowAutoScrollNow);
 
-    if (currentQuranSrc !== ayah.audio) {
+    // إن فشل تحميل الملف سابقاً نعيد تعيين المصدر كي تنجح إعادة المحاولة
+    if (currentQuranSrc !== ayah.audio || quranAudio.error) {
       quranAudio.src = ayah.audio;
       currentQuranSrc = ayah.audio;
     }
@@ -3471,7 +3573,8 @@
       if (err && err.name === 'AbortError') return;
       updatePlayerIcons(false);
       showReadingBarsFor5Sec();
-      App.showToast('اضغط على زر التشغيل لبدء الصوت', 'warn');
+      if (err && err.name === 'NotAllowedError') showPlayHint();
+      else App.showToast('تعذر تشغيل الملف الصوتي، تحقق من الإنترنت ثم أعد المحاولة', 'warn');
     }
 
     const nextAyah = currentAyahs[index + 1];
@@ -3743,6 +3846,8 @@
       updatePlayerIcons(false);
       persistResumeState(false);
     });
+
+    quranAudio.addEventListener('playing', hidePlayHint);
 
     quranAudio.addEventListener('play', () => {
       updatePlayerIcons(true);
@@ -5109,6 +5214,10 @@
     let u = String(raw || '').trim();
     if (!/^https?:\/\//i.test(u)) return '';
     u = u.replace(/[?#].*$/, '');
+    // Archive.org: رابط صفحة العنصر أو رابط ملف باسم طويل يتحول إلى رابط مجلده
+    if (/^https?:\/\/(?:www\.)?archive\.org\//i.test(u)) {
+      u = u.replace(/\/details\//i, '/download/').replace(/\/[^/]+\.mp3$/i, '/');
+    }
     u = u.replace(/\/\d{1,3}\.mp3$/i, '/');
     if (/\.(mp3|m4a|zip|html?)$/i.test(u)) return '';
     if (!u.endsWith('/')) u += '/';
