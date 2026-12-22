@@ -73,6 +73,9 @@ jobs:
           grep -ri "capacitor-app" android/capacitor.settings.gradle
           grep -ri "capacitor-local-notifications" android/capacitor.settings.gradle
 
+      - name: Add native Adhan player
+        run: node .github/scripts/add-adhan-native.js
+
       - name: Add Permissions to AndroidManifest
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
