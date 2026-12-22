@@ -374,6 +374,7 @@
       .mz-admin-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
       .mz-admin-del { border: 1px solid rgba(230,90,90,0.7); background: rgba(230,90,90,0.15); color: #ff8f8f; border-radius: 999px; padding: 3px 10px; font-family: inherit; font-weight: 800; font-size: 0.72rem; cursor: pointer; }
       .mz-modal { position: fixed; inset: 0; z-index: 99999; background: rgba(0,0,0,0.75); display: flex; align-items: center; justify-content: center; padding: 16px; }
+      .mz-modal.hidden { display: none !important; }
       .mz-modal-box { width: 100%; max-width: 360px; max-height: 90vh; overflow: auto; background: #06281f; color: #f5efe0; border: 1px solid #d4af37; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px; direction: rtl; }
     `;
     document.head.appendChild(st);
@@ -385,8 +386,9 @@
     return new Promise((resolve) => {
       const wrap = document.createElement('div');
       wrap.className = 'mz-modal';
+      wrap.setAttribute('role', 'dialog');
       wrap.innerHTML = `
-        <div class="mz-modal-box" role="dialog" aria-modal="true">
+        <div class="mz-modal-box" aria-modal="true">
           <strong>${escapeHtml(title)}</strong>
           ${bodyHtml}
           <div class="mz-admin-row">
@@ -1528,7 +1530,7 @@
       if (currentTimings[key] === hhmm && adhanSettings[key]?.enabled) {
         lastTriggeredMinuteKey = minuteKey;
         App.showToast(`حان الآن موعد أذان ${getPrayerDisplayName(key)}`, 'success');
-        playAdhanForPrayer(key, false);
+        triggerLiveAdhan(key);
         break;
       }
     }
@@ -1653,7 +1655,377 @@
     }
   }
 
+  // ==================== مشغّل الأذان الأصلي (أندرويد) ====================
+  // أذان الإشعار العادي يُسكته أندرويد بمجرد ضغط أزرار الصوت. المشغّل الأصلي (MihrabAdhan) خدمة تشغّل الأذان على قناة
+  // «المنبه» فتتحكم الأزرار بدرجة الصوت فقط، ولا يتوقف إلا بزر الإيقاف. إن لم يوجد (متصفح أو APK قديم) يبقى السلوك السابق.
+  const NATIVE_ENGINE_KEY = 'mihrab_adhan_native_engine_v1';
+
+  function getNativeAdhanPlugin() {
+    return window.Capacitor?.Plugins?.MihrabAdhan || null;
+  }
+
+  async function getNativeAdhanStatus() {
+    const plugin = getNativeAdhanPlugin();
+    if (!plugin) return null;
+    try {
+      return await plugin.status();
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // وقت الأذان: إن كانت الخدمة الأصلية تشغّله نتابعه فقط، وإلا نشغّله داخل التطبيق ما دام ظاهراً
+  async function triggerLiveAdhan(prayerKey) {
+    const status = await getNativeAdhanStatus();
+    if (status) {
+      if (status.playing) {
+        followNativeAdhan(status);
+        return;
+      }
+      if (!status.appVisible) return; // في الخلفية: المنبه الأصلي هو المسؤول
+      // أوقفه المستخدم من الإشعار قبل قليل: لا نعيده
+      if (status.startedAt && Date.now() - status.startedAt < 90000) return;
+    }
+    playAdhanForPrayer(prayerKey, false);
+  }
+
+  // ==================== شاشة الأذان التفاعلية بملء الشاشة ====================
+  const ADHAN_SCREEN_KEY = 'mihrab_adhan_fullscreen_v1';
+  const ADHAN_SCENE_KEY = 'mihrab_adhan_scene_index_v1';
+  const ADHAN_FALLBACK_DURATION = 210; // ثانية، إن لم تُعرف مدة الملف
+  let adhanScreenSession = null; // { prayerKey, mode: 'web' | 'native', startedAt, position, duration, scene, line, timer }
+
+  function isAdhanScreenEnabled() {
+    return App.storage.get(ADHAN_SCREEN_KEY, true) !== false;
+  }
+
+  // رسوم مدمجة تظهر دائماً (حتى بلا إنترنت)، وفوقها الصورة الفوتوغرافية عند توفرها
+  function adhanSceneArt(shapes) {
+    return (
+      'data:image/svg+xml;utf8,' +
+      encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 700" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#020d1c"/><stop offset=".6" stop-color="#0d3b33"/><stop offset="1" stop-color="#04150f"/></linearGradient></defs><rect width="400" height="700" fill="url(#g)"/><g fill="#f3d98b"><circle cx="50" cy="80" r="1.5"/><circle cx="140" cy="40" r="1"/><circle cx="260" cy="110" r="1.4"/><circle cx="350" cy="60" r="2"/><circle cx="310" cy="190" r="1"/><circle cx="80" cy="200" r="1"/></g>${shapes}</svg>`
+      )
+    );
+  }
+
+  const COMMONS_FILE = (name) => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(name)}?width=1280`;
+
+  const ADHAN_SCENES = [
+    {
+      title: 'المسجد الحرام — مكة المكرمة',
+      photos: [PHOTO_KAABA_CLOSEUP.replace('/commons/8/89/', '/commons/thumb/8/89/') + '/1280px-The_Ka%27ba%2C_Great_Mosque_of_Mecca%2C_Saudi_Arabia_%284%29.jpg'],
+      art: adhanSceneArt('<path d="M110 430L200 405L290 430V580L200 600L110 580Z" fill="#0b0b0b" stroke="#d4af37" stroke-width="2"/><path d="M110 462L200 440L290 462V482L200 460L110 482Z" fill="#d4af37"/><path d="M232 520l30 6v62l-30-7z" fill="#d4af37"/>')
+    },
+    {
+      title: 'المسجد النبوي الشريف',
+      photos: [COMMONS_FILE("Masjid Nabawi The Prophet's Mosque, Madina.jpg"), COMMONS_FILE('Al-Masjid an Nabawi.jpg')],
+      art: adhanSceneArt('<path d="M130 500c0-70 70-80 70-130 0 50 70 60 70 130z" fill="#1f7a4d" stroke="#d4af37" stroke-width="2"/><rect x="60" y="500" width="280" height="110" fill="#d9cba3"/><g fill="#d9cba3" stroke="#d4af37"><path d="M62 610V300l10-40 10 40v310z"/><path d="M318 610V300l10-40 10 40v310z"/></g>')
+    },
+    {
+      title: 'المسجد الأقصى المبارك',
+      photos: [COMMONS_FILE('Jerusalem Al-Aqsa Mosque BW 2010-09-21 06-38-12.JPG'), COMMONS_FILE('Al-Aqsa Mosque (Jerusalem).jpg')],
+      art: adhanSceneArt('<path d="M140 440c0-50 30-90 60-100 30 10 60 50 60 100z" fill="#6b7280" stroke="#d4af37" stroke-width="2"/><rect x="70" y="440" width="260" height="140" fill="#c9b58a"/><g fill="#04150f"><path d="M95 580v-60q20-30 40 0v60zM180 580v-70q20-34 40 0v70zM265 580v-60q20-30 40 0v60z"/></g>')
+    },
+    {
+      title: 'المصحف الشريف',
+      photos: [COMMONS_FILE("The Holy Qur'an placed on a Rehal at the Abuja National Mosque.jpg")],
+      art: adhanSceneArt('<ellipse cx="200" cy="470" rx="190" ry="130" fill="#f0b45a" opacity=".18"/><path d="M200 450C160 420 90 420 55 440V540C95 520 165 525 200 550C235 525 305 520 345 540V440C310 420 240 420 200 450Z" fill="#f7eed5" stroke="#d4af37" stroke-width="3"/><path d="M200 450V550M80 460q50-12 95 8M80 485q50-12 95 8M80 510q50-12 95 8M225 468q50-20 95-8M225 493q50-20 95-8M225 518q50-20 95-8" stroke="#8a6d2f" stroke-width="2" fill="none"/><path d="M110 540L280 640M290 540L120 640" stroke="#7a4a21" stroke-width="12"/>'),
+      warm: true
+    },
+    {
+      title: 'المحراب وسجادة الصلاة',
+      photos: [COMMONS_FILE('Mihrab at Jama Masjid, Fatehpur Sikri.jpg'), COMMONS_FILE('Mihrab, Umayyad Mosque.jpg')],
+      art: adhanSceneArt('<path d="M90 540V330q0-70 110-130 110 60 110 130v210z" fill="#0a3b2e" stroke="#d4af37" stroke-width="5"/><path d="M125 540V345q0-50 75-95 75 45 75 95v195z" fill="none" stroke="#d4af37" stroke-width="2"/><circle cx="200" cy="340" r="14" fill="#f3d98b" opacity=".8"/><path d="M120 560h160l45 130H75z" fill="#7a1f2b" stroke="#d4af37" stroke-width="4"/><path d="M150 575h100l28 100H122z" fill="none" stroke="#d4af37" stroke-width="2"/>')
+    }
+  ];
+
+  // [العبارة، وزنها التقريبي من مدة الأذان]
+  function getAdhanPhrases(prayerKey) {
+    const takbir = 'اللهُ أَكْبَرُ، اللهُ أَكْبَرُ';
+    const list = [
+      [takbir, 10],
+      [takbir, 10],
+      ['أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا اللهُ', 13],
+      ['أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا اللهُ', 13],
+      ['أَشْهَدُ أَنَّ مُحَمَّدًا رَسُولُ اللهِ', 14],
+      ['أَشْهَدُ أَنَّ مُحَمَّدًا رَسُولُ اللهِ', 14],
+      ['حَيَّ عَلَى الصَّلَاةِ', 12],
+      ['حَيَّ عَلَى الصَّلَاةِ', 12],
+      ['حَيَّ عَلَى الْفَلَاحِ', 12],
+      ['حَيَّ عَلَى الْفَلَاحِ', 12]
+    ];
+    if (prayerKey === 'Fajr') {
+      list.push(['الصَّلَاةُ خَيْرٌ مِنَ النَّوْمِ', 11], ['الصَّلَاةُ خَيْرٌ مِنَ النَّوْمِ', 11]);
+    }
+    list.push([takbir, 10], ['لَا إِلَٰهَ إِلَّا اللهُ', 10]);
+    return list;
+  }
+
+  function getAdhanPhraseIndex(phrases, progress) {
+    const total = phrases.reduce((sum, p) => sum + p[1], 0);
+    let passed = 0;
+    for (let i = 0; i < phrases.length; i++) {
+      passed += phrases[i][1];
+      if (progress * total < passed) return i;
+    }
+    return phrases.length - 1;
+  }
+
+  function ensureAdhanScreenStyles() {
+    if (document.getElementById('mihrabAdhanScreenStyle')) return;
+    const st = document.createElement('style');
+    st.id = 'mihrabAdhanScreenStyle';
+    st.textContent = `
+      #mzAdhanScreen { position: fixed; inset: 0; z-index: 100050; overflow: hidden; background: #020d0a; color: #fff; direction: rtl; }
+      #mzAdhanScreen.hidden, #mzAdhanPill.hidden, .mz-modal.hidden { display: none !important; }
+      .mzs-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 1.2s ease; }
+      .mzs-layer.on { opacity: 1; }
+      .mzs-img { position: absolute; inset: 0; background-size: cover; background-position: center; animation: mzsKen 26s ease-in-out infinite alternate; will-change: transform; }
+      @keyframes mzsKen { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.18) translate(2.5%, -2%); } }
+      .mzs-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0.65), rgba(0,0,0,0.3) 45%, rgba(0,0,0,0.82)); }
+      .mzs-shade.warm { background: radial-gradient(circle at 50% 55%, rgba(255,170,60,0.22), rgba(20,8,0,0.82)); }
+      .mzs-content { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 10px; padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); box-sizing: border-box; text-align: center; }
+      .mzs-title { font-size: 1.25rem; font-weight: 800; color: #f3d98b; }
+      .mzs-sub { font-size: 0.8rem; opacity: 0.85; margin-top: 4px; }
+      .mzs-phrase { font-family: 'Aref Ruqaa', 'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', serif; font-size: clamp(2rem, 9vw, 3.6rem); line-height: 1.9; font-weight: 700; text-shadow: 0 3px 14px rgba(0,0,0,0.9); transition: opacity 0.6s ease; }
+      .mzs-phrase.fade { opacity: 0; }
+      .mzs-bar { width: min(320px, 80%); height: 4px; border-radius: 4px; background: rgba(255,255,255,0.22); overflow: hidden; margin: 0 auto 12px; }
+      .mzs-bar i { display: block; height: 100%; width: 0; background: #d4af37; }
+      .mzs-row { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; }
+      .mzs-btn { padding: 11px 18px; border-radius: 999px; border: 1px solid #d4af37; background: rgba(0,0,0,0.55); color: #f3d98b; font-family: inherit; font-weight: 800; font-size: 0.9rem; cursor: pointer; }
+      .mzs-btn.close { background: rgba(150,30,30,0.85); color: #fff; border-color: #ff9b9b; }
+      .mzs-dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #d4af37; background: transparent; padding: 0; cursor: pointer; }
+      .mzs-dot.on { background: #d4af37; }
+      #mzAdhanPill { position: fixed; left: 12px; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 100040; display: flex; gap: 8px; justify-content: center; }
+      .mz-screen-toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 10px 12px; border-radius: 14px; border: 1px solid rgba(212,175,55,0.45); font-size: 0.82rem; font-weight: 700; }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function ensureAdhanScreenDom() {
+    let root = document.getElementById('mzAdhanScreen');
+    if (root) return root;
+    ensureAdhanScreenStyles();
+
+    root = document.createElement('div');
+    root.id = 'mzAdhanScreen';
+    root.className = 'hidden';
+    // role="dialog": زر الرجوع في أندرويد يضيف class="hidden" أي يصغّر الشاشة ويبقى الأذان
+    root.setAttribute('role', 'dialog');
+    root.innerHTML = `
+      <div class="mzs-layer"><div class="mzs-img"></div></div>
+      <div class="mzs-layer"><div class="mzs-img"></div></div>
+      <div class="mzs-shade"></div>
+      <div class="mzs-content">
+        <div><div class="mzs-title"></div><div class="mzs-sub"></div></div>
+        <div class="mzs-phrase" aria-live="polite"></div>
+        <div>
+          <div class="mzs-bar"><i></i></div>
+          <div class="mzs-row" style="margin-bottom:14px;">
+            <button type="button" class="mzs-btn" data-scene-step="-1" aria-label="الواجهة السابقة">‹</button>
+            ${ADHAN_SCENES.map((s, i) => `<button type="button" class="mzs-dot" data-scene="${i}" aria-label="${s.title}"></button>`).join('')}
+            <button type="button" class="mzs-btn" data-scene-step="1" aria-label="الواجهة التالية">›</button>
+          </div>
+          <div class="mzs-row">
+            <button type="button" class="mzs-btn close" data-adhan-close>✕ إغلاق</button>
+            <button type="button" class="mzs-btn" data-adhan-min>— تصغير (يعمل في الخلفية)</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(root);
+
+    const pill = document.createElement('div');
+    pill.id = 'mzAdhanPill';
+    pill.className = 'hidden';
+    pill.innerHTML = `
+      <button type="button" class="mzs-btn" data-adhan-show>🕌 الأذان يعمل — عرض</button>
+      <button type="button" class="mzs-btn close" data-adhan-close>⏹ إيقاف الأذان</button>
+    `;
+    document.body.appendChild(pill);
+
+    const onClick = (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.hasAttribute('data-adhan-close')) stopAdhanPreview();
+      else if (btn.hasAttribute('data-adhan-min')) root.classList.add('hidden');
+      else if (btn.hasAttribute('data-adhan-show')) root.classList.remove('hidden');
+      else if (btn.dataset.scene !== undefined) showAdhanScene(Number(btn.dataset.scene));
+      else if (btn.dataset.sceneStep && adhanScreenSession) showAdhanScene(adhanScreenSession.scene + Number(btn.dataset.sceneStep));
+    };
+    root.addEventListener('click', onClick);
+    pill.addEventListener('click', onClick);
+
+    // الشريط الصغير يظهر كلما صُغّرت الشاشة (بالزر أو بزر الرجوع) ما دام الأذان يعمل
+    new MutationObserver(() => {
+      pill.classList.toggle('hidden', !adhanScreenSession || !root.classList.contains('hidden'));
+    }).observe(root, { attributes: true, attributeFilter: ['class'] });
+    return root;
+  }
+
+  function showAdhanScene(index) {
+    const root = document.getElementById('mzAdhanScreen');
+    if (!root || !adhanScreenSession) return;
+    const count = ADHAN_SCENES.length;
+    const i = ((index % count) + count) % count;
+    const scene = ADHAN_SCENES[i];
+    adhanScreenSession.scene = i;
+
+    const layers = root.querySelectorAll('.mzs-layer');
+    const next = layers[0].classList.contains('on') ? layers[1] : layers[0];
+    const img = next.querySelector('.mzs-img');
+    img.style.backgroundImage = `url("${scene.art}")`;
+    layers.forEach((l) => l.classList.toggle('on', l === next));
+    root.querySelector('.mzs-shade').classList.toggle('warm', !!scene.warm);
+    root.querySelector('.mzs-sub').textContent = scene.title;
+    root.querySelectorAll('.mzs-dot').forEach((d, n) => d.classList.toggle('on', n === i));
+
+    // الصورة: ملف محلي اختياري www/adhan-bg/{1..5}.jpg ثم الإنترنت، وإلا تبقى الرسمة المدمجة
+    (async () => {
+      for (const url of [`adhan-bg/${i + 1}.jpg`, ...scene.photos]) {
+        if (await loadImageProbe(url, PANORAMA_LOAD_TIMEOUT_MS)) {
+          if (adhanScreenSession && adhanScreenSession.scene === i) img.style.backgroundImage = `url("${url}")`;
+          return;
+        }
+      }
+    })();
+  }
+
+  function updateAdhanScreenProgress() {
+    const session = adhanScreenSession;
+    const root = document.getElementById('mzAdhanScreen');
+    if (!session || !root) return;
+
+    let position = 0;
+    let duration = ADHAN_FALLBACK_DURATION;
+    if (session.mode === 'web') {
+      position = adhanAudio.paused ? 0 : adhanAudio.currentTime;
+      if (Number.isFinite(adhanAudio.duration) && adhanAudio.duration > 0) duration = adhanAudio.duration;
+    } else {
+      position = session.position;
+      if (session.duration > 0) duration = session.duration;
+    }
+    const progress = Math.max(0, Math.min(1, position / duration));
+    root.querySelector('.mzs-bar i').style.width = `${(progress * 100).toFixed(1)}%`;
+
+    const phrases = getAdhanPhrases(session.prayerKey);
+    const line = getAdhanPhraseIndex(phrases, progress);
+    if (line === session.line) return;
+    session.line = line;
+    const el = root.querySelector('.mzs-phrase');
+    el.classList.add('fade');
+    setTimeout(() => {
+      el.textContent = phrases[line][0];
+      el.classList.remove('fade');
+    }, 600);
+  }
+
+  function openAdhanScreen(prayerKey, mode) {
+    closeAdhanScreen();
+    const root = ensureAdhanScreenDom();
+    // واجهة جديدة في كل أذان
+    const scene = (Number(App.storage.get(ADHAN_SCENE_KEY, -1)) + 1) % ADHAN_SCENES.length;
+    App.storage.set(ADHAN_SCENE_KEY, scene);
+
+    adhanScreenSession = { prayerKey, mode, position: 0, duration: 0, scene, line: -1, timer: null };
+    root.querySelector('.mzs-title').textContent = `أذان ${getPrayerDisplayName(prayerKey)}`;
+    root.querySelector('.mzs-phrase').textContent = '';
+    showAdhanScene(scene);
+    updateAdhanScreenProgress();
+
+    adhanScreenSession.timer = setInterval(async () => {
+      const session = adhanScreenSession;
+      if (!session) return;
+      if (session.mode === 'native') {
+        const status = await getNativeAdhanStatus();
+        if (session !== adhanScreenSession) return;
+        if (!status || !status.playing) {
+          stopAdhanPreview();
+          return;
+        }
+        session.position = status.position / 1000;
+        session.duration = status.duration / 1000;
+      }
+      updateAdhanScreenProgress();
+    }, 500);
+
+    root.classList.toggle('hidden', !isAdhanScreenEnabled());
+    document.getElementById('mzAdhanPill').classList.toggle('hidden', isAdhanScreenEnabled());
+  }
+
+  function closeAdhanScreen() {
+    const session = adhanScreenSession;
+    adhanScreenSession = null;
+    if (session) clearInterval(session.timer);
+    const root = document.getElementById('mzAdhanScreen');
+    const pill = document.getElementById('mzAdhanPill');
+    if (root) root.classList.add('hidden');
+    if (pill) pill.classList.add('hidden');
+    return session;
+  }
+
+  // الأذان يعمل في الخدمة الأصلية (فتح المستخدم التطبيق أثناءه): نعرض الشاشة متزامنة معه
+  function followNativeAdhan(status) {
+    if (!status || !status.playing) return;
+    if (adhanScreenSession && adhanScreenSession.mode === 'native') return;
+    const key = PRAYERS_KEYS.includes(status.prayer) ? status.prayer : 'Dhuhr';
+    stopWebAdhanOnly();
+    openAdhanScreen(key, 'native');
+    const stopBtn = document.getElementById('btnStopAdhanPreview');
+    if (stopBtn) stopBtn.classList.remove('hidden');
+  }
+
+  function stopWebAdhanOnly() {
+    if (!adhanAudio.paused) {
+      adhanAudio.pause();
+      adhanAudio.currentTime = 0;
+    }
+    previewingPrayerKey = null;
+  }
+
+  function ensureAdhanScreenToggle() {
+    if (document.getElementById('mzAdhanScreenToggle')) return;
+    const view = document.getElementById('view-adhan');
+    if (!view) return;
+    ensureAdhanScreenStyles();
+    const row = document.createElement('label');
+    row.id = 'mzAdhanScreenToggle';
+    row.className = 'mz-screen-toggle';
+    row.innerHTML = `
+      <span>تنشيط شاشة الأذان التفاعلية مع الخلفيات الدينية</span>
+      <span class="switch"><input type="checkbox" ${isAdhanScreenEnabled() ? 'checked' : ''} /><span class="slider"></span></span>
+    `;
+    view.insertBefore(row, view.firstChild);
+    row.querySelector('input').addEventListener('change', (e) => {
+      App.storage.set(ADHAN_SCREEN_KEY, e.target.checked);
+    });
+  }
+
+  function initAdhanScreen() {
+    ensureAdhanScreenToggle();
+    const check = () => {
+      if (document.visibilityState !== 'visible') return;
+      getNativeAdhanStatus().then(followNativeAdhan);
+    };
+    document.addEventListener('visibilitychange', check);
+    try {
+      const reg = window.Capacitor?.Plugins?.App?.addListener('appStateChange', (state) => {
+        if (state && state.isActive) check();
+      });
+      if (reg && typeof reg.catch === 'function') reg.catch(() => {});
+    } catch (e) {
+      // تجاهل
+    }
+    check();
+  }
+
   function stopAdhanPreview() {
+    // إغلاق شاشة الأذان، وإيقاف المشغّل الأصلي إن كانت تتابعه
+    const screenSession = closeAdhanScreen();
+    if (screenSession && screenSession.mode === 'native') {
+      getNativeAdhanPlugin()?.stop().catch(() => {});
+    }
     if (!adhanAudio.paused) {
       adhanAudio.pause();
       adhanAudio.currentTime = 0;
@@ -1789,6 +2161,8 @@
       activeBtn.classList.add('playing');
       activeBtn.textContent = '⏹ إيقاف';
     }
+
+    if (isAdhanScreenEnabled()) openAdhanScreen(prayerKey, 'web');
 
     const ok = await tryFastPlayAdhanUrls(candidateUrls);
     if (!ok) {
@@ -2322,6 +2696,8 @@
       const dayTimings = await Promise.all(dayDates.map((dt) => getTimingsForDate(dt, lat, lon)));
       const notifications = [];
 
+      const nativeAlarms = [];
+
       dayDates.forEach((dayDate, dayIdx) => {
         const timings = dayTimings[dayIdx];
         PRAYERS_KEYS.forEach((key, prayerIdx) => {
@@ -2344,8 +2720,30 @@
             schedule: { at, allowWhileIdle: true },
             extra: { prayer: key, volume: adhanSettings[key]?.volume ?? 80 }
           });
+          nativeAlarms.push({
+            id: ADHAN_NOTIF_BASE_ID + dayIdx * 10 + prayerIdx,
+            at: at.getTime(),
+            prayer: key,
+            title: `حان الآن موعد أذان ${pName}`,
+            body: `توقيت صلاة ${pName} (${timings[key]}) — تطبيق مِحْرَاب`,
+            sound: soundKey,
+            volume: adhanSettings[key]?.volume ?? 80
+          });
         });
       });
+
+      // المشغّل الأصلي (إن وُجد) يستبدل قائمة منبهاته كاملة، فلا نجدول إشعارات صوتية مكررة
+      const nativePlugin = getNativeAdhanPlugin();
+      let nativeScheduled = false;
+      if (nativePlugin) {
+        try {
+          await nativePlugin.schedule({ alarms: nativeAlarms });
+          nativeScheduled = true;
+          App.storage.set(NATIVE_ENGINE_KEY, true);
+        } catch (e) {
+          // نعود لجدولة الإشعارات المعتادة
+        }
+      }
 
       if (notifications.length === 0) {
         App.storage.set(ADHAN_AUTO_RESCHEDULE_KEY, true);
@@ -2353,7 +2751,7 @@
         return { ok: true, native: true, count: 0, reason: 'none-enabled' };
       }
 
-      await localNotifs.schedule({ notifications });
+      if (!nativeScheduled) await localNotifs.schedule({ notifications });
       App.storage.set(ADHAN_AUTO_RESCHEDULE_KEY, true);
       App.storage.set(ADHAN_LAST_SCHEDULE_KEY, new Date().toDateString());
       return { ok: true, native: true, count: notifications.length };
@@ -2381,7 +2779,9 @@
     if (!getLocalNotificationsPlugin()) return;
     if (!App.storage.get(ADHAN_AUTO_RESCHEDULE_KEY, false)) return;
     const last = App.storage.get(ADHAN_LAST_SCHEDULE_KEY, '');
-    if (!force && last === new Date().toDateString()) return;
+    // أول تشغيل بعد إضافة المشغّل الأصلي: ننقل الجدولة إليه فوراً
+    const needsEngineSwitch = !!getNativeAdhanPlugin() && !App.storage.get(NATIVE_ENGINE_KEY, false);
+    if (!force && !needsEngineSwitch && last === new Date().toDateString()) return;
     await scheduleNativeAdhanNotifications({ silent: true });
   }
 
@@ -2405,7 +2805,7 @@
           const minuteKey = `${now.toDateString()}_${hhmm}`;
           if (minuteKey !== lastTriggeredMinuteKey) {
             lastTriggeredMinuteKey = minuteKey;
-            playAdhanForPrayer(prayerKey, false);
+            triggerLiveAdhan(prayerKey);
           }
         }
       });
@@ -6301,6 +6701,7 @@
     bindHomeMosqueActions();
     ensureCompassCalibrationUi();
     bindAdminTitleTaps();
+    initAdhanScreen();
     syncCloudMuezzins();
     renderSelectedMosquesEverywhere();
     applyQiblaPanoramaPreset(selectedPanoramaKey);
