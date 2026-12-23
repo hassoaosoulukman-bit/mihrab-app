@@ -1740,25 +1740,26 @@
     }
   ];
 
-  // [العبارة، وزنها التقريبي من مدة الأذان]
+  // [العبارة، وزنها من مدة الأذان]
+  // التكبيرتان الأوليان 25%، الشهادتان 28%، الحيعلتان 29%، التكبيرتان الأخيرتان والتهليل 18%
   function getAdhanPhrases(prayerKey) {
     const takbir = 'اللهُ أَكْبَرُ، اللهُ أَكْبَرُ';
     const list = [
-      [takbir, 10],
-      [takbir, 10],
-      ['أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا اللهُ', 13],
-      ['أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا اللهُ', 13],
-      ['أَشْهَدُ أَنَّ مُحَمَّدًا رَسُولُ اللهِ', 14],
-      ['أَشْهَدُ أَنَّ مُحَمَّدًا رَسُولُ اللهِ', 14],
-      ['حَيَّ عَلَى الصَّلَاةِ', 12],
-      ['حَيَّ عَلَى الصَّلَاةِ', 12],
-      ['حَيَّ عَلَى الْفَلَاحِ', 12],
-      ['حَيَّ عَلَى الْفَلَاحِ', 12]
+      [takbir, 12.5],
+      [takbir, 12.5],
+      ['أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا اللهُ', 7],
+      ['أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا اللهُ', 7],
+      ['أَشْهَدُ أَنَّ مُحَمَّدًا رَسُولُ اللهِ', 7],
+      ['أَشْهَدُ أَنَّ مُحَمَّدًا رَسُولُ اللهِ', 7],
+      ['حَيَّ عَلَى الصَّلَاةِ', 7.25],
+      ['حَيَّ عَلَى الصَّلَاةِ', 7.25],
+      ['حَيَّ عَلَى الْفَلَاحِ', 7.25],
+      ['حَيَّ عَلَى الْفَلَاحِ', 7.25]
     ];
     if (prayerKey === 'Fajr') {
-      list.push(['الصَّلَاةُ خَيْرٌ مِنَ النَّوْمِ', 11], ['الصَّلَاةُ خَيْرٌ مِنَ النَّوْمِ', 11]);
+      list.push(['الصَّلَاةُ خَيْرٌ مِنَ النَّوْمِ', 7], ['الصَّلَاةُ خَيْرٌ مِنَ النَّوْمِ', 7]);
     }
-    list.push([takbir, 10], ['لَا إِلَٰهَ إِلَّا اللهُ', 10]);
+    list.push([takbir, 10], ['لَا إِلَٰهَ إِلَّا اللهُ', 8]);
     return list;
   }
 
@@ -1770,6 +1771,157 @@
       if (progress * total < passed) return i;
     }
     return phrases.length - 1;
+  }
+
+  // ===== مزامنة العبارات مع صوت المؤذن: تحليل وقفات الملف =====
+  // يُحلَّل الملف مرة واحدة (نسخة مستقلة عن المشغّل) فلا يتأثر الصوت، ويعمل أيضاً مع الخدمة الأصلية
+  const adhanTimingCache = new Map(); // مفتاح: الرابط وعدد العبارات ← ثواني البدايات أو null
+
+  // يحلل الملف الصوتي كاملاً ويعيد ثانية بداية كل عبارة، أو null إن لم توجد وقفات يُعتمد عليها
+  function findAdhanLineStarts(samples, sampleRate, weights) {
+    const FRAME = 0.05;
+    const size = Math.max(1, Math.round(sampleRate * FRAME));
+    const count = Math.floor(samples.length / size);
+    if (count < 100) return null;
+    const db = new Array(count);
+    for (let f = 0; f < count; f++) {
+      let sum = 0;
+      for (let i = f * size; i < (f + 1) * size; i++) sum += samples[i] * samples[i];
+      db[f] = 10 * Math.log10(sum / size + 1e-10);
+    }
+    const sorted = db.slice().sort((a, b) => a - b);
+    const loud = sorted[Math.floor(count * 0.9)];
+    const floor = sorted[Math.floor(count * 0.05)];
+    const lines = weights.length;
+    const totalWeight = weights.reduce((s, w) => s + w, 0);
+
+    // الوقفة = هبوط واضح عن مستوى الصوت (نَفَس المؤذن أو خفوت الصدى). البداية التالية هي لحظة عودة الصوت
+    const scan = (below, minLen) => {
+      const threshold = Math.max(loud - below, floor + 3);
+      const voiced = db.map((v) => v > threshold);
+      const first = voiced.findIndex((v, i) => v && voiced[i + 1] && voiced[i + 2]);
+      const last = voiced.lastIndexOf(true);
+      const pauses = [];
+      let quietFrom = -1;
+      let lowest = 0;
+      for (let f = Math.max(0, first); f <= last; f++) {
+        if (!voiced[f]) {
+          if (quietFrom < 0) {
+            quietFrom = f;
+            lowest = db[f];
+          }
+          lowest = Math.min(lowest, db[f]);
+        } else if (quietFrom >= 0) {
+          const length = (f - quietFrom) * FRAME;
+          if (length >= minLen) {
+            const depth = Math.min(40, loud - lowest);
+            pauses.push({ from: quietFrom * FRAME, time: f * FRAME, strength: Math.min(length, 1.5) + depth / 8 });
+          }
+          quietFrom = -1;
+        }
+      }
+      return { voiced, first, last, pauses };
+    };
+    // إن كان التسجيل متصلاً (صدى طويل أو مؤذن سريع) نقبل وقفات أقصر
+    let found = scan(16, 0.4);
+    if (found.pauses.length < lines - 1) found = scan(16, 0.2);
+    const { voiced, first, last, pauses } = found;
+    if (first < 0 || last <= first) return null;
+    const voiceStart = first * FRAME;
+    let voiceEnd = (last + 1) * FRAME;
+    // ذيل قصير متقطع بعد وقفة قرب النهاية (ليس من الأذان): يُستبعد
+    for (let p = 0; p < pauses.length; p++) {
+      if (voiceEnd - pauses[p].time >= 10 || pauses[p].time - pauses[p].from < 0.4) continue;
+      let switches = 0;
+      for (let f = Math.round(pauses[p].time / FRAME) + 1; f <= last; f++) if (voiced[f] !== voiced[f - 1]) switches++;
+      if (switches >= 4) {
+        voiceEnd = pauses[p].from;
+        pauses.length = p;
+        break;
+      }
+    }
+    // وقفات قليلة جداً: لا يُعتمد عليها
+    if (pauses.length < Math.ceil((lines - 1) * 0.6)) return null;
+
+    // برمجة ديناميكية: نختار الوقفات التي تجعل أطوال العبارات أقرب إلى أوزانها، مع تفضيل الوقفات الأطول.
+    // لكل حد مرشح «افتراضي» بغرامة، يُستعمل فقط إن لم توجد وقفة مناسبة
+    const span = voiceEnd - voiceStart;
+    const expected = weights.map((w) => (span * w) / totalWeight);
+    const candidates = pauses.map((p) => ({ time: p.time, cost: -0.6 * p.strength, line: null }));
+    let passed = 0;
+    for (let k = 1; k < lines; k++) {
+      passed += weights[k - 1];
+      candidates.push({ time: voiceStart + (span * passed) / totalWeight, cost: 1.5, line: k });
+    }
+    candidates.sort((a, b) => a.time - b.time);
+
+    const segmentCost = (length, line) => {
+      const ratio = Math.log(length / expected[line]);
+      return 3 * ratio * ratio;
+    };
+    let previous = [{ time: voiceStart, total: 0, path: [] }];
+    for (let k = 1; k < lines; k++) {
+      const next = [];
+      for (const c of candidates) {
+        if (c.line !== null && c.line !== k) continue;
+        let best = null;
+        for (const p of previous) {
+          const length = c.time - p.time;
+          if (length < 0.8) continue;
+          const total = p.total + c.cost + segmentCost(length, k - 1);
+          if (!best || total < best.total) best = { time: c.time, total, path: p.path.concat(c.time) };
+        }
+        if (best) next.push(best);
+      }
+      if (!next.length) return null;
+      previous = next;
+    }
+    let best = null;
+    for (const p of previous) {
+      const length = voiceEnd - p.time;
+      if (length < 0.8) continue;
+      const total = p.total + segmentCost(length, lines - 1);
+      if (!best || total < best.total) best = { total, path: p.path };
+    }
+    return best ? [0].concat(best.path) : null;
+  }
+
+  async function readAdhanAudioBytes(url) {
+    try {
+      const res = await fetch(url);
+      if (res && res.ok) return await res.arrayBuffer();
+    } catch (e) {
+      // روابط خارجية بلا CORS: نجلبها عبر CapacitorHttp
+    }
+    const bytes = await fetchAudioBytesForDownload(url);
+    return bytes ? bytes.buffer : null;
+  }
+
+  async function analyzeAdhanAudio(url, weights) {
+    const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!Ctx) return null;
+    const data = await readAdhanAudioBytes(url);
+    if (!data) throw new Error('audio unavailable');
+    const ctx = new Ctx(1, 1, 22050);
+    const buffer = await new Promise((resolve, reject) => {
+      const p = ctx.decodeAudioData(data, resolve, reject);
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    });
+    const samples = buffer.getChannelData(0);
+    const starts = findAdhanLineStarts(samples, buffer.sampleRate, weights);
+    return starts ? { starts, duration: buffer.duration } : null;
+  }
+
+  // يعيد توقيت العبارات إن كان جاهزاً، وإلا يبدأ التحليل في الخلفية ويعيد null
+  function getAdhanTiming(url, phrases) {
+    if (!url) return null;
+    const key = `${url}|${phrases.length}`;
+    if (adhanTimingCache.has(key)) return adhanTimingCache.get(key);
+    adhanTimingCache.set(key, null);
+    analyzeAdhanAudio(url, phrases.map((p) => p[1]))
+      .then((timing) => adhanTimingCache.set(key, timing))
+      .catch(() => setTimeout(() => adhanTimingCache.delete(key), 15000)); // تعذر الجلب: محاولة لاحقة
+    return null;
   }
 
   function ensureAdhanScreenStyles() {
@@ -1788,7 +1940,7 @@
       .mzs-content { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 10px; padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); box-sizing: border-box; text-align: center; }
       .mzs-title { font-size: 1.25rem; font-weight: 800; color: #f3d98b; }
       .mzs-sub { font-size: 0.8rem; opacity: 0.85; margin-top: 4px; }
-      .mzs-phrase { font-family: 'Aref Ruqaa', 'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', serif; font-size: clamp(2rem, 9vw, 3.6rem); line-height: 1.9; font-weight: 700; text-shadow: 0 3px 14px rgba(0,0,0,0.9); transition: opacity 0.6s ease; }
+      .mzs-phrase { font-family: 'Aref Ruqaa', 'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', serif; font-size: clamp(2rem, 9vw, 3.6rem); line-height: 1.9; font-weight: 700; text-shadow: 0 3px 14px rgba(0,0,0,0.9); transition: opacity 0.2s ease; }
       .mzs-phrase.fade { opacity: 0; }
       .mzs-bar { width: min(320px, 80%); height: 4px; border-radius: 4px; background: rgba(255,255,255,0.22); overflow: hidden; margin: 0 auto 12px; }
       .mzs-bar i { display: block; height: 100%; width: 0; background: #d4af37; }
@@ -1899,26 +2051,42 @@
 
     let position = 0;
     let duration = ADHAN_FALLBACK_DURATION;
+    let url = '';
     if (session.mode === 'web') {
       position = adhanAudio.paused ? 0 : adhanAudio.currentTime;
-      if (Number.isFinite(adhanAudio.duration) && adhanAudio.duration > 0) duration = adhanAudio.duration;
+      if (Number.isFinite(adhanAudio.duration) && adhanAudio.duration > 0) {
+        duration = adhanAudio.duration;
+        url = adhanAudio.currentSrc;
+      }
     } else {
-      position = session.position;
+      // الخدمة الأصلية: نقدّر الموضع بين قراءتين متتاليتين
+      position = session.position + (session.readAt ? Math.min(1, (performance.now() - session.readAt) / 1000) : 0);
       if (session.duration > 0) duration = session.duration;
+      const soundKey = resolveNativeSoundKey(session.prayerKey);
+      if (soundKey) url = `audio/${soundKey}.mp3`;
     }
     const progress = Math.max(0, Math.min(1, position / duration));
     root.querySelector('.mzs-bar i').style.width = `${(progress * 100).toFixed(1)}%`;
 
     const phrases = getAdhanPhrases(session.prayerKey);
-    const line = getAdhanPhraseIndex(phrases, progress);
+    let timing = getAdhanTiming(url, phrases);
+    // ملف مختلف المدة عما يعزفه المشغّل: لا نعتمد تحليله
+    if (timing && session.duration > 0 && Math.abs(timing.duration - session.duration) > 3) timing = null;
+    let line = 0;
+    if (timing) {
+      while (line + 1 < timing.starts.length && position + 0.15 >= timing.starts[line + 1]) line++;
+    } else {
+      line = getAdhanPhraseIndex(phrases, progress);
+    }
     if (line === session.line) return;
     session.line = line;
     const el = root.querySelector('.mzs-phrase');
     el.classList.add('fade');
     setTimeout(() => {
+      if (adhanScreenSession !== session || session.line !== line) return;
       el.textContent = phrases[line][0];
       el.classList.remove('fade');
-    }, 600);
+    }, 200);
   }
 
   function openAdhanScreen(prayerKey, mode) {
@@ -1928,7 +2096,7 @@
     const scene = (Number(App.storage.get(ADHAN_SCENE_KEY, -1)) + 1) % ADHAN_SCENES.length;
     App.storage.set(ADHAN_SCENE_KEY, scene);
 
-    adhanScreenSession = { prayerKey, mode, position: 0, duration: 0, scene, line: -1, timer: null };
+    adhanScreenSession = { prayerKey, mode, position: 0, duration: 0, readAt: 0, scene, line: -1, timer: null };
     root.querySelector('.mzs-title').textContent = `أذان ${getPrayerDisplayName(prayerKey)}`;
     root.querySelector('.mzs-phrase').textContent = '';
     showAdhanScene(scene);
@@ -1937,7 +2105,7 @@
     adhanScreenSession.timer = setInterval(async () => {
       const session = adhanScreenSession;
       if (!session) return;
-      if (session.mode === 'native') {
+      if (session.mode === 'native' && performance.now() - session.readAt >= 500) {
         const status = await getNativeAdhanStatus();
         if (session !== adhanScreenSession) return;
         if (!status || !status.playing) {
@@ -1946,9 +2114,10 @@
         }
         session.position = status.position / 1000;
         session.duration = status.duration / 1000;
+        session.readAt = performance.now();
       }
       updateAdhanScreenProgress();
-    }, 500);
+    }, 150);
 
     root.classList.toggle('hidden', !isAdhanScreenEnabled());
     document.getElementById('mzAdhanPill').classList.toggle('hidden', isAdhanScreenEnabled());
