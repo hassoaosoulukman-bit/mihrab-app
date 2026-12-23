@@ -2243,6 +2243,13 @@
       .mzs-sub { font-size: 0.8rem; margin-top: 4px; text-shadow: 0 1px 3px #000, 0 0 10px rgba(0,0,0,0.9); }
       .mzs-phrase { font-family: 'Aref Ruqaa', 'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', serif; font-size: clamp(2rem, 9vw, 3.6rem); line-height: 1.9; font-weight: 700; text-shadow: 0 1px 2px #000, 0 2px 8px rgba(0,0,0,0.95), 0 0 28px rgba(0,0,0,0.85); transition: opacity 0.2s ease; }
       .mzs-phrase.fade { opacity: 0; }
+      .mzs-phrase[hidden], .mzs-full[hidden] { display: none; }
+      .mzs-full { list-style: none; margin: 0; padding: 10px 14px; width: min(460px, 100%); box-sizing: border-box; flex: 0 1 auto; min-height: 0; overflow-y: auto; border-radius: 22px; border: 1px solid rgba(212,175,55,0.55); background: rgba(0,0,0,0.5); font-family: 'Aref Ruqaa', 'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', serif; font-weight: 700; font-size: clamp(1rem, min(5.6vw, 3vh), 1.75rem); line-height: 1.75; animation: mzsGlow 7s ease-in-out infinite; }
+      .mzs-full li { padding: 1px 0; text-shadow: 0 1px 3px #000, 0 0 12px rgba(243,217,139,0.35); }
+      .mzs-full li + li { border-top: 1px solid rgba(212,175,55,0.18); }
+      .mzs-full small { display: inline-block; margin-inline-start: 8px; font-family: inherit; font-size: 0.62em; color: #f3d98b; white-space: nowrap; }
+      @keyframes mzsGlow { 0%, 100% { box-shadow: 0 0 14px rgba(212,175,55,0.18), inset 0 0 18px rgba(212,175,55,0.06); } 50% { box-shadow: 0 0 30px rgba(212,175,55,0.38), inset 0 0 26px rgba(212,175,55,0.12); } }
+      @media (max-height: 520px) { .mzs-full { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; width: min(680px, 100%); font-size: 1rem; line-height: 1.6; } }
       .mzs-bar { width: min(320px, 80%); height: 4px; border-radius: 4px; background: rgba(255,255,255,0.22); overflow: hidden; margin: 0 auto 12px; }
       .mzs-bar i { display: block; height: 100%; width: 0; background: #d4af37; }
       .mzs-row { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; }
@@ -2273,6 +2280,7 @@
       <div class="mzs-content">
         <div><div class="mzs-title"></div><div class="mzs-sub"></div></div>
         <div class="mzs-phrase" aria-live="polite"></div>
+        <ol class="mzs-full" aria-label="عبارات الأذان كاملة" hidden></ol>
         <div>
           <div class="mzs-bar"><i></i></div>
           <div class="mzs-row" style="margin-bottom:14px;">
@@ -2528,6 +2536,23 @@
     root.querySelectorAll('.mzs-dot').forEach((d, n) => d.classList.toggle('on', n === i));
   }
 
+  // مؤذن بلا توقيت مضبوط: عبارات الأذان كاملة مرتبة، بلا أي تنقل زمني
+  function showAdhanFullText(session, root) {
+    if (session.fullShown) return;
+    session.fullShown = true;
+    const groups = [];
+    getAdhanPhrases(session.prayerKey).forEach(([text]) => {
+      const last = groups[groups.length - 1];
+      if (last && last.text === text) last.count++;
+      else groups.push({ text, count: 1 });
+    });
+    const card = root.querySelector('.mzs-full');
+    card.innerHTML = groups.map((g) => `<li>${g.text}${g.count === 2 ? '<small>مرتان</small>' : ''}</li>`).join('');
+    card.hidden = false;
+    card.scrollTop = 0;
+    root.querySelector('.mzs-phrase').hidden = true;
+  }
+
   function updateAdhanScreenProgress() {
     const session = adhanScreenSession;
     const root = document.getElementById('mzAdhanScreen');
@@ -2555,17 +2580,22 @@
     showAdhanPhoto(progress);
 
     const known = findKnownAdhanTiming(duration);
-    // التسجيل المعروف لا يحوي عبارة الفجر الإضافية، فتُعرض عباراته الـ12 في أي صلاة
-    const phrases = getAdhanPhrases(known ? 'Dhuhr' : session.prayerKey);
-    let timing = known || getAdhanTiming(url, phrases);
-    // ملف مختلف المدة عما يعزفه المشغّل: لا نعتمد تحليله
-    if (timing && session.duration > 0 && Math.abs(timing.duration - session.duration) > 3) timing = null;
-    let line = 0;
-    if (timing) {
-      while (line + 1 < timing.starts.length && position + 0.15 >= timing.starts[line + 1]) line++;
-    } else {
-      line = getAdhanPhraseIndex(phrases, progress);
+    if (!known) {
+      // ننتظر معرفة مدة الملف حتى لا تومض البطاقة قبل التعرف على المؤذن المضبوط
+      const durationReady = session.mode === 'web' ? Boolean(url) : session.duration > 0;
+      if (durationReady || position > 2) showAdhanFullText(session, root);
+      return;
     }
+    if (session.fullShown) {
+      session.fullShown = false;
+      session.line = -1;
+      root.querySelector('.mzs-full').hidden = true;
+      root.querySelector('.mzs-phrase').hidden = false;
+    }
+    // التسجيل المعروف لا يحوي عبارة الفجر الإضافية، فتُعرض عباراته الـ12 في أي صلاة
+    const phrases = getAdhanPhrases('Dhuhr');
+    let line = 0;
+    while (line + 1 < known.starts.length && position + 0.15 >= known.starts[line + 1]) line++;
     if (line === session.line) return;
     session.line = line;
     const el = root.querySelector('.mzs-phrase');
@@ -2587,6 +2617,8 @@
     adhanScreenSession = { prayerKey, mode, position: 0, duration: 0, readAt: 0, scene, line: -1, timer: null, progress: 0, background: '' };
     root.querySelector('.mzs-title').textContent = `أذان ${getPrayerDisplayName(prayerKey)}`;
     root.querySelector('.mzs-phrase').textContent = '';
+    root.querySelector('.mzs-phrase').hidden = false;
+    root.querySelector('.mzs-full').hidden = true;
     showAdhanScene(scene);
     updateAdhanScreenProgress();
     syncAdhanThemes();

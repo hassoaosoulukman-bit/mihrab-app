@@ -3454,7 +3454,7 @@
       return textItems.map((item) => ({
         ...item,
         isFullSurahAudio: false,
-        audio: buildEveryAyahUrl('Alafasy_128kbps', surahNum, item.numberInSurah)
+        audio: `https://cdn.islamic.network/quran/audio/128/${encodeURIComponent(rawId)}/${getGlobalAyahNumber(Number(surahNum), item.numberInSurah)}.mp3`
       }));
     }
   }
@@ -3678,6 +3678,210 @@
     updateLandscapeHudInfo();
   }
 
+  // ==================== خوادم بديلة تلقائية (Auto-Fallback) لنفس القارئ ونفس السورة ====================
+  // ترتيب المحاولة: everyayah (بجودات مختلفة) ← Islamic Network ← MP3Quran (ملف السورة كاملة)
+  // لا يُستبدل صوت قارئ بقارئ آخر أبداً، ولا تظهر رسالة خطأ إلا بعد فشل كل البدائل.
+  // [أسماء القارئ كما ترد في المصادر، مجلدات everyayah لكل أسلوب، إصدار Islamic Network لكل أسلوب]
+  const FALLBACK_VOICES = [
+    [['مشاري راشد العفاسي', 'مشاري العفاسي'], { m: ['Alafasy_128kbps', 'Alafasy_64kbps'] }, { m: 'ar.alafasy' }],
+    [['محمود خليل الحصري'], { m: ['Husary_128kbps', 'Husary_64kbps'], mj: ['Husary_128kbps_Mujawwad', 'Husary_Mujawwad_64kbps'], mu: ['Husary_Muallim_128kbps'] }, { m: 'ar.husary', mj: 'ar.husarymujawwad' }],
+    [['عبد الباسط عبد الصمد'], { m: ['Abdul_Basit_Murattal_192kbps', 'Abdul_Basit_Murattal_64kbps'], mj: ['AbdulSamad_64kbps_QuranExplorer.Com', 'Abdul_Basit_Mujawwad_128kbps'] }, { m: 'ar.abdulbasitmurattal', mj: 'ar.abdulsamad' }],
+    [['محمد صديق المنشاوي'], { m: ['Minshawy_Murattal_128kbps'], mj: ['Minshawy_Mujawwad_192kbps', 'Minshawy_Mujawwad_64kbps'] }, { m: 'ar.minshawi', mj: 'ar.minshawimujawwad' }],
+    [['عبد الرحمن السديس'], { m: ['Abdurrahmaan_As-Sudais_192kbps', 'Abdurrahmaan_As-Sudais_64kbps'] }, { m: 'ar.abdurrahmaansudais' }],
+    [['سعود الشريم'], { m: ['Saood_ash-Shuraym_128kbps', 'Saood_ash-Shuraym_64kbps'] }, { m: 'ar.saoodshuraym' }],
+    [['ماهر المعيقلي'], { m: ['MaherAlMuaiqly128kbps', 'Maher_AlMuaiqly_64kbps'] }, { m: 'ar.mahermuaiqly' }],
+    [['ياسر الدوسري'], { m: ['Yasser_Ad-Dussary_128kbps'] }, {}],
+    [['ناصر القطامي'], { m: ['Nasser_Alqatami_128kbps'] }, {}],
+    [['سعد الغامدي'], { m: ['Ghamadi_40kbps'] }, {}],
+    [['أبو بكر الشاطري', 'شيخ أبو بكر الشاطري'], { m: ['Abu_Bakr_Ash-Shaatree_128kbps', 'Abu_Bakr_Ash-Shaatree_64kbps'] }, { m: 'ar.shaatree' }],
+    [['أحمد بن علي العجمي', 'أحمد العجمي'], { m: ['Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah.net', 'ahmed_ibn_ali_al_ajamy_128kbps', 'Ahmed_ibn_Ali_al-Ajamy_64kbps_QuranExplorer.Com'] }, { m: 'ar.ahmedajamy' }],
+    [['علي بن عبد الرحمن الحذيفي', 'علي الحذيفي'], { m: ['Hudhaify_128kbps', 'Hudhaify_64kbps', 'Hudhaify_32kbps'] }, { m: 'ar.hudhaify' }],
+    [['عبد الله عواد الجهني', 'عبد الله الجهني'], { m: ['Abdullaah_3awwaad_Al-Juhaynee_128kbps'] }, {}],
+    [['عبد المحسن القاسم'], { m: ['Muhsin_Al_Qasim_192kbps'] }, {}],
+    [['صلاح البدير'], { m: ['Salah_Al_Budair_128kbps'] }, {}],
+    [['محمد أيوب'], { m: ['Muhammad_Ayyoub_128kbps', 'Muhammad_Ayyoub_64kbps', 'Muhammad_Ayyoub_32kbps'] }, { m: 'ar.muhammadayyoub' }],
+    [['علي جابر'], { m: ['Ali_Jaber_64kbps'] }, {}],
+    [['فارس عباد'], { m: ['Fares_Abbad_64kbps'] }, {}],
+    [['هاني الرفاعي'], { m: ['Hani_Rifai_192kbps', 'Hani_Rifai_64kbps'] }, { m: 'ar.hanirifai' }],
+    [['عبد الله بصفر'], { m: ['Abdullah_Basfar_192kbps', 'Abdullah_Basfar_64kbps', 'Abdullah_Basfar_32kbps'] }, { m: 'ar.abdullahbasfar' }],
+    [['عبد الله المطرود'], { m: ['Abdullah_Matroud_128kbps'] }, {}],
+    [['خالد عبد الله القحطاني', 'خالد القحطاني'], { m: ['Khaalid_Abdullaah_al-Qahtaanee_192kbps'] }, {}],
+    [['محمد جبريل'], { m: ['Muhammad_Jibreel_128kbps', 'Muhammad_Jibreel_64kbps'] }, { m: 'ar.muhammadjibreel' }],
+    [['محمد محمود الطبلاوي', 'محمد الطبلاوي'], { mj: ['Mohammad_al_Tablaway_128kbps', 'Mohammad_al_Tablaway_64kbps'] }, {}],
+    [['مصطفى إسماعيل'], { mj: ['Mustafa_Ismail_48kbps'] }, {}],
+    [['أحمد نعينع'], { mj: ['Ahmed_Neana_128kbps'] }, {}],
+    [['علي حجاج السويسي'], { m: ['Ali_Hajjaj_AlSuesy_128kbps'] }, {}],
+    [['أيمن رشدي سويد', 'أيمن سويد'], { mu: ['Ayman_Sowaid_64kbps'] }, { mu: 'ar.aymanswoaid' }],
+    [['محمد عبد الكريم'], { m: ['Muhammad_AbdulKareem_128kbps'] }, {}],
+    [['نبيل الرفاعي'], { m: ['Nabil_Rifa3i_48kbps'] }, {}],
+    [['سهل ياسين'], { m: ['Sahl_Yassin_128kbps'] }, {}],
+    [['صلاح بو خاطر'], { m: ['Salaah_AbdulRahman_Bukhatir_128kbps'] }, {}],
+    [['أكرم العلاقمي'], { m: ['Akram_AlAlaqimy_128kbps'] }, {}],
+    [['عزيز عليلي'], { m: ['aziz_alili_128kbps', 'Aziz_Alili_128kbps'] }, {}],
+    [['شهريار برهيزغار'], { m: ['Parhizgar_48kbps'] }, { m: 'ar.parhizgar' }],
+    [['محمود علي البنا'], { m: ['mahmoud_ali_al_banna_32kbps'] }, {}],
+    [['خليفة الطنيجي'], { m: ['khalefa_al_tunaiji_64kbps'] }, {}],
+    [['إبراهيم الأخضر'], { m: ['Ibrahim_Akhdar_32kbps', 'Ibrahim_Akhdar_64kbps'] }, { m: 'ar.ibrahimakhbar' }],
+    [['إبراهيم الدوسري'], { warsh: ['warsh/warsh_ibrahim_aldosary_128kbps'] }, {}]
+  ];
+
+  const quranFailedUrls = new Set(); // روابط فشلت في محاولة الإنقاذ الجارية
+  const quranPreferredSource = new Map(); // القارئ ← آخر خادم بديل نجح معه
+  let quranPlaySeq = 0; // يتغير مع كل طلب تشغيل أو إيقاف فيلغي أي محاولة أقدم
+
+  function cancelQuranRecovery() {
+    quranPlaySeq += 1;
+  }
+
+  function normalizeFallbackName(text) {
+    return String(text || '')
+      .replace(/[\u064B-\u065F\u0670]/g, '')
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي')
+      .replace(/\s+/g, '');
+  }
+
+  // يحدد صاحب الصوت وأسلوب التلاوة؛ style = null لرواية أخرى فلا نخلطها مع حفص
+  function describeReciterVoice(reciter) {
+    const full = String((reciter && reciter.name) || '').split('—')[0];
+    const labels = (full.match(/\([^)]*\)/g) || []).join(' ');
+    const base = normalizeFallbackName(full.replace(/\([^)]*\)/g, ''));
+    const label = normalizeFallbackName(labels);
+    let style = 'm';
+    if (/ورش/.test(label)) style = 'warsh';
+    else if (/قالون|الدوري|شعبه|السوسي|البزي|قنبل|خلف|خلاد|رويس|روح|هشام|ذكوان|الحارث|الكساي|الكسائي|حمزه|يعقوب|جعفر|ابنعامر|ابنكثير|ابيعمرو|ترجم|تفسير/.test(label)) style = null;
+    else if (/مجود/.test(label)) style = 'mj';
+    else if (/معلم/.test(label)) style = 'mu';
+
+    const rawId = reciter && reciter.source === 'alquran' ? reciter.rawId || reciter.id.replace(/^aq\./, '') : '';
+    let voice = null;
+    if (rawId) {
+      // قراء AlQuran Cloud: المطابقة بمعرّف الإصدار نفسه
+      voice = FALLBACK_VOICES.find((v) => Object.keys(v[2]).some((k) => v[2][k] === rawId)) || null;
+      if (voice) style = Object.keys(voice[2]).find((k) => voice[2][k] === rawId);
+    } else {
+      voice = FALLBACK_VOICES.find((v) => v[0].some((n) => normalizeFallbackName(n) === base)) || null;
+    }
+    const person = voice ? normalizeFallbackName(voice[0][0]) : base;
+    return { voice, style, rawId, key: style ? `${person}|${style}` : '' };
+  }
+
+  function getGlobalAyahNumber(surahNum, ayahNumInSurah) {
+    let total = 0;
+    for (let i = 0; i < surahNum - 1; i++) total += SURAHS_META[i][1];
+    return total + ayahNumInSurah;
+  }
+
+  // البدائل المتاحة للقارئ: كل بديل يبني رابطاً لأي آية من السورة الحالية
+  function buildFallbackSources(reciterId, surahNum) {
+    const reciter = getReciterObj(reciterId);
+    const info = describeReciterVoice(reciter);
+    const sources = [];
+
+    if (info.voice && info.style) {
+      (info.voice[1][info.style] || []).forEach((folder) => {
+        sources.push({ id: `ea:${folder}`, host: 'everyayah', full: false, url: (n) => buildEveryAyahUrl(folder, surahNum, n) });
+      });
+    }
+
+    const edition = info.rawId || (info.voice && info.style && info.voice[2][info.style]) || '';
+    if (edition) {
+      [128, 64, 192, 48, 40, 32].forEach((bitrate) => {
+        sources.push({
+          id: `cdn:${bitrate}`,
+          host: 'islamicnetwork',
+          full: false,
+          url: (n) => `https://cdn.islamic.network/quran/audio/${bitrate}/${encodeURIComponent(edition)}/${getGlobalAyahNumber(surahNum, n)}.mp3`
+        });
+      });
+    }
+
+    if (info.key) {
+      RECITERS_LIST.forEach((r) => {
+        if (r.source !== 'mp3quran' || !r.server || parseArchiveServer(r.server)) return;
+        const surahs = parseMp3QuranSurahList(r.surahList);
+        if (surahs && !surahs.has(Number(surahNum))) return;
+        if (describeReciterVoice(r).key !== info.key) return;
+        const url = buildMp3QuranSurahUrl(r.server, surahNum);
+        sources.push({ id: `mp3q:${r.server}`, host: 'mp3quran', full: true, url: () => url });
+      });
+    }
+
+    const preferred = quranPreferredSource.get(reciterId);
+    return sources.sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred));
+  }
+
+  // فحص صامت بمشغّل مستقل: لا يمس المشغّل الأساسي
+  function probeQuranSource(url) {
+    return new Promise((resolve) => {
+      const probe = new Audio();
+      let done = false;
+      let timer = 0;
+      const finish = (result) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        probe.removeAttribute('src');
+        probe.load();
+        resolve(result);
+      };
+      timer = setTimeout(() => finish('timeout'), 9000);
+      probe.preload = 'metadata';
+      probe.addEventListener('loadedmetadata', () => finish('ok'));
+      probe.addEventListener('error', () => finish('error'));
+      probe.src = url;
+    });
+  }
+
+  // يبحث عن خادم يعمل ثم يكمل التشغيل منه. seq يضمن ألا يعلو صوت طلب قديم على طلب أحدث
+  async function recoverQuranAudio(index, startSecond = 0) {
+    const ayah = currentAyahs[index];
+    if (!ayah) return;
+    const seq = ++quranPlaySeq;
+    const reciterId = currentReciterId;
+    const surahNum = currentSurahNum;
+    const switchToken = reciterSwitchToken;
+    const isStale = () =>
+      seq !== quranPlaySeq ||
+      switchToken !== reciterSwitchToken ||
+      surahNum !== currentSurahNum ||
+      !tafsirPlayer.paused ||
+      !dailyAudio.paused;
+
+    if (ayah.audio) quranFailedUrls.add(ayah.audio);
+
+    const deadHosts = new Set();
+    const sources = navigator.onLine === false ? [] : buildFallbackSources(reciterId, surahNum);
+    for (const source of sources) {
+      if (deadHosts.has(source.host)) continue;
+      const url = source.url(ayah.numberInSurah);
+      if (quranFailedUrls.has(url)) continue;
+      const result = await probeQuranSource(url);
+      if (isStale()) return;
+      if (result !== 'ok') {
+        if (result === 'timeout') deadHosts.add(source.host);
+        continue;
+      }
+
+      if (!source.full) quranPreferredSource.set(reciterId, source.id); // ملف السورة الكاملة يبقى آخر خيار
+      const wasFull = Boolean(ayah.isFullSurahAudio);
+      currentAyahs = currentAyahs.map((a) => ({ ...a, isFullSurahAudio: source.full, audio: source.url(a.numberInSurah) }));
+      fullSurahTimingTable = null; // توقيتات التسجيل السابق لا تنطبق على البديل
+      // الثانية تبقى صالحة فقط إذا كان البديل من نفس نوع الملف
+      await playAyahAtIndex(index, wasFull === source.full ? startSecond : 0, true);
+      return;
+    }
+
+    if (isStale()) return;
+    quranFailedUrls.clear();
+    quranAudio.pause();
+    updatePlayerIcons(false);
+    showReadingBarsFor5Sec();
+    if (!ayah.audio) App.showToast('لا يتوفر ملف صوتي لهذه الآية/السورة عند هذا القارئ حالياً', 'warn');
+    else App.showToast('تعذر تشغيل الملف الصوتي، تحقق من الإنترنت ثم أعد المحاولة', 'warn');
+  }
+
   function prepareAyahAudio(index, startSecond = 0) {
     if (!currentAyahs[index]) return;
     activeAyahIndex = index;
@@ -3716,8 +3920,11 @@
     }
 
     const ayah = currentAyahs[index];
+    const playSeq = ++quranPlaySeq;
     if (!ayah.audio) {
-      App.showToast('لا يتوفر ملف صوتي لهذه الآية/السورة عند هذا القارئ حالياً', 'warn');
+      activeAyahIndex = index;
+      quranAudio.pause();
+      await recoverQuranAudio(index);
       return;
     }
 
@@ -3768,6 +3975,13 @@
       } catch (e) { /* تجاهل */ }
     }
 
+    // خادم لا يستجيب إطلاقاً (لا خطأ ولا بيانات): ننتقل إلى البديل بعد مهلة
+    setTimeout(() => {
+      if (playSeq === quranPlaySeq && !quranAudio.paused && quranAudio.readyState === 0) {
+        recoverQuranAudio(index, startSecond);
+      }
+    }, 15000);
+
     try {
       await quranAudio.play();
       if (pendingSeekTime > 0 && quranAudio.readyState >= 1) {
@@ -3779,10 +3993,16 @@
     } catch (err) {
       // انقطاع التشغيل لأن مصدراً أحدث (قارئ/آية جديدة) حل محله: ليس خطأً حقيقياً
       if (err && err.name === 'AbortError') return;
+      if (playSeq !== quranPlaySeq) return;
       updatePlayerIcons(false);
-      showReadingBarsFor5Sec();
-      if (err && err.name === 'NotAllowedError') showPlayHint();
-      else App.showToast('تعذر تشغيل الملف الصوتي، تحقق من الإنترنت ثم أعد المحاولة', 'warn');
+      if (err && err.name === 'NotAllowedError') {
+        showReadingBarsFor5Sec();
+        showPlayHint();
+      } else {
+        // فشل الرابط: نجرّب الخوادم البديلة لنفس القارئ قبل أي رسالة خطأ
+        await recoverQuranAudio(index, startSecond);
+        return;
+      }
     }
 
     const nextAyah = currentAyahs[index + 1];
@@ -4224,6 +4444,26 @@
         lastProgressSaveTime = now;
         persistResumeState(false);
       }
+    });
+
+    // انقطاع الملف أثناء التلاوة نفسها (فشل البداية يعالجه playAyahAtIndex)
+    let playingSrc = '';
+    let playingSecond = 0;
+    quranAudio.addEventListener('playing', () => {
+      playingSrc = currentQuranSrc;
+      quranFailedUrls.clear(); // نجح التشغيل: تنتهي محاولة الإنقاذ
+    });
+    quranAudio.addEventListener('timeupdate', () => {
+      if (quranAudio.currentTime > 0) playingSecond = quranAudio.currentTime;
+    });
+    quranAudio.addEventListener('pause', () => {
+      if (!quranAudio.error) playingSrc = '';
+    });
+    quranAudio.addEventListener('error', () => {
+      if (!playingSrc || playingSrc !== currentQuranSrc) return;
+      playingSrc = '';
+      const full = currentAyahs[activeAyahIndex] && currentAyahs[activeAyahIndex].isFullSurahAudio;
+      recoverQuranAudio(activeAyahIndex, full ? playingSecond : 0);
     });
 
     quranAudio.addEventListener('playing', startSoftScroll);
@@ -5840,6 +6080,7 @@
   window.MihrabQuran = {
     activateMomModeAndResume: () => resumeSavedPosition(true),
     stopAllQuranAudio: () => {
+      cancelQuranRecovery();
       if (!quranAudio.paused) quranAudio.pause();
       stopDailyAudio();
       pauseTafsirPlayer();
