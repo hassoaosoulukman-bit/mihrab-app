@@ -375,6 +375,10 @@
       .mz-admin-del { border: 1px solid rgba(230,90,90,0.7); background: rgba(230,90,90,0.15); color: #ff8f8f; border-radius: 999px; padding: 3px 10px; font-family: inherit; font-weight: 800; font-size: 0.72rem; cursor: pointer; }
       .mz-modal { position: fixed; inset: 0; z-index: 99999; background: rgba(0,0,0,0.75); display: flex; align-items: center; justify-content: center; padding: 16px; }
       .mz-modal.hidden { display: none !important; }
+      .mz-theme { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+      .mz-theme-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+      .mz-theme-grid figure { margin: 0; display: flex; flex-direction: column; gap: 4px; align-items: center; }
+      .mz-theme-grid img { width: 100%; height: 84px; object-fit: cover; border-radius: 8px; background: rgba(255,255,255,0.08); }
       .mz-modal-box { width: 100%; max-width: 360px; max-height: 90vh; overflow: auto; background: #06281f; color: #f5efe0; border: 1px solid #d4af37; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px; direction: rtl; }
     `;
     document.head.appendChild(st);
@@ -518,6 +522,232 @@
     });
     on('[data-exit]', () => setAdminMode(false));
     on('[data-upload]', openUploadDialog);
+
+    const themes = document.createElement('details');
+    themes.id = 'mzThemesAdmin';
+    themes.open = adhanThemesAdminOpen;
+    themes.innerHTML = '<summary><strong>🖼️ إدارة صور شاشة الأذان (للجميع)</strong></summary><div data-themes></div>';
+    card.appendChild(themes);
+    themes.addEventListener('toggle', () => {
+      adhanThemesAdminOpen = themes.open;
+      if (!themes.open) return;
+      renderAdhanThemesAdmin();
+      syncAdhanThemes();
+    });
+    themes.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.themeDel !== undefined) confirmDeleteAdhanImage(Number(btn.dataset.themeDel), btn.dataset.url);
+      else if (btn.dataset.themeAdd !== undefined) openAdhanImagesDialog(Number(btn.dataset.themeAdd));
+    });
+    renderAdhanThemesAdmin();
+  }
+
+  // ----- إدارة صور شاشة الأذان -----
+  let adhanThemesAdminOpen = false;
+
+  function renderAdhanThemesAdmin() {
+    const box = document.querySelector('#mzThemesAdmin [data-themes]');
+    if (!box || !adminMode || !adhanThemesAdminOpen) return;
+    box.innerHTML = getAdhanThemes()
+      .scenes.map(
+        (scene, i) => `
+          <div class="mz-theme">
+            <strong>${i + 1}. ${escapeHtml(ADHAN_SCENES[i].title)} (${scene.images.length})</strong>
+            <div class="mz-theme-grid">
+              ${scene.images
+                .map(
+                  (img, n) => `
+                    <figure>
+                      <img loading="lazy" alt="صورة ${n + 1}" src="${escapeHtml(img.url.replace('?width=1280', '?width=330'))}" />
+                      <button type="button" class="mz-admin-del" data-theme-del="${i}" data-url="${escapeHtml(img.url)}">🗑️ حذف</button>
+                    </figure>`
+                )
+                .join('')}
+            </div>
+            <button type="button" class="btn-outline-gold btn-sm" data-theme-add="${i}">➕ رفع صور من هاتفي (يدعم اختيار عدة صور معاً)</button>
+          </div>`
+      )
+      .join('');
+  }
+
+  // مثل قائمة المؤذنين: نقرأ الملف من GitHub، نعدّله، ثم نكتبه، مع محاولة ثانية عند التعارض
+  async function updateAdhanThemes(mutate, message) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let sha;
+      let current = null;
+      try {
+        const file = await githubRequest('GET', ADHAN_THEMES_PATH);
+        sha = file.sha;
+        const bytes = Uint8Array.from(atob(String(file.content || '').replace(/\s/g, '')), (c) => c.charCodeAt(0));
+        current = parseAdhanThemes(JSON.parse(new TextDecoder('utf-8').decode(bytes)));
+        if (!current) throw new Error('ملف adhan-themes.json في المستودع تالف، أصلحه أولاً');
+      } catch (e) {
+        if (e.status !== 404) throw e;
+      }
+      if (!current) current = JSON.parse(JSON.stringify(getAdhanThemes()));
+      mutate(current.scenes);
+      const next = { updatedAt: Math.max(Date.now(), current.updatedAt + 1, getAdhanThemes().updatedAt + 1), scenes: current.scenes };
+      try {
+        await githubRequest('PUT', ADHAN_THEMES_PATH, {
+          message: `${message} [skip ci]`,
+          branch: CLOUD_BRANCH,
+          sha,
+          content: bytesToBase64(new TextEncoder().encode(`${JSON.stringify(next, null, 2)}\n`))
+        });
+        adoptAdhanThemes(next);
+        return;
+      } catch (e) {
+        if (attempt > 0 || (e.status !== 409 && e.status !== 422)) throw e;
+      }
+    }
+  }
+
+  // تصغير الصورة (أطول ضلع 1920) وحفظها JPEG قبل الرفع
+  async function compressAdhanImage(file) {
+    const src = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('صيغة الصورة غير مدعومة'));
+        el.src = src;
+      });
+      if (img.naturalWidth < 800 && img.naturalHeight < 800) throw new Error('الصورة صغيرة جداً (أقل من 800 بكسل)');
+      // نضمن ألا يقل العرض عن 800 كي لا ترفضها شاشة الأذان
+      const scale = Math.max(Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight)), Math.min(1, 800 / img.naturalWidth));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(800, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.round((img.naturalHeight * canvas.width) / img.naturalWidth);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+      if (!blob) throw new Error('تعذر ضغط الصورة');
+      return new Uint8Array(await blob.arrayBuffer());
+    } finally {
+      URL.revokeObjectURL(src);
+    }
+  }
+
+  async function removeAdhanImageFile(path, sha) {
+    const fileSha = sha || (await githubRequest('GET', path)).sha;
+    await githubRequest('DELETE', path, { message: 'حذف صورة من شاشة الأذان [skip ci]', branch: CLOUD_BRANCH, sha: fileSha });
+  }
+
+  async function publishAdhanImages(sceneIndex, files, onProgress) {
+    const uploaded = [];
+    const failed = [];
+    for (let n = 0; n < files.length; n++) {
+      onProgress(n + 1);
+      try {
+        const bytes = await compressAdhanImage(files[n]);
+        const path = `${ADHAN_UPLOAD_DIR}${ADHAN_SCENE_IDS[sceneIndex]}_${Date.now().toString(36)}_${n}.jpg`;
+        const res = await githubRequest('PUT', path, {
+          message: 'إضافة صورة لشاشة الأذان [skip ci]',
+          branch: CLOUD_BRANCH,
+          content: bytesToBase64(bytes)
+        });
+        uploaded.push({ url: `https://raw.githubusercontent.com/${CLOUD_REPO}/${CLOUD_BRANCH}/${path}`, file: path, sha: res.content.sha });
+      } catch (e) {
+        failed.push(`${files[n].name}: ${e.message}`);
+        if (e.status === 401 || e.status === 403) break;
+      }
+    }
+    if (!uploaded.length) throw new Error(failed[0] || 'لم تُرفع أي صورة');
+    try {
+      await updateAdhanThemes((scenes) => {
+        uploaded.forEach(({ url, file }) => scenes[sceneIndex].images.push({ url, file }));
+      }, `تحديث صور الأذان: إضافة ${uploaded.length}`);
+    } catch (e) {
+      // فشل تحديث القائمة: لا نترك ملفات يتيمة في المستودع
+      for (const item of uploaded) {
+        try {
+          await removeAdhanImageFile(item.file, item.sha);
+        } catch (e2) {
+          // يبقى الملف غير مستعمل
+        }
+      }
+      throw e;
+    }
+    return { count: uploaded.length, failed };
+  }
+
+  function openAdhanImagesDialog(sceneIndex) {
+    if (!adminMode || adminBusy) return;
+    if (!getAdminToken()) {
+      App.showToast('احفظ مفتاح GitHub أولاً', 'warn');
+      return;
+    }
+    openAdminModal({
+      title: `رفع صور: ${ADHAN_SCENES[sceneIndex].title}`,
+      bodyHtml: `
+        <input class="mz-admin-input" data-images type="file" accept="image/*" multiple />
+        <span class="small-muted" data-status>الصور تُنشر في مستودع عام ويراها الجميع. ارفع ما لك حق نشره.</span>
+      `,
+      okText: 'نشر للجميع',
+      onOk: async (wrap) => {
+        const files = Array.from(wrap.querySelector('[data-images]').files || []);
+        if (!files.length) {
+          App.showToast('اختر صورة واحدة على الأقل', 'warn');
+          return false;
+        }
+        const status = wrap.querySelector('[data-status]');
+        adminBusy = true;
+        try {
+          const result = await publishAdhanImages(sceneIndex, files, (n) => {
+            status.textContent = `جاري رفع الصورة ${n} من ${files.length}... لا تغلق التطبيق`;
+          });
+          if (result.failed.length) App.showToast(`نُشرت ${result.count} وتعذرت ${result.failed.length}: ${result.failed[0]}`, 'warn');
+          else App.showToast(`✓ نُشرت ${result.count} صورة للجميع (قد تظهر عندهم خلال دقائق)`, 'success');
+          return true;
+        } catch (e) {
+          App.showToast(`تعذر النشر: ${e.message}`, 'warn');
+          return false;
+        } finally {
+          adminBusy = false;
+        }
+      }
+    });
+  }
+
+  async function confirmDeleteAdhanImage(sceneIndex, url) {
+    if (!adminMode || adminBusy) return;
+    if (!getAdminToken()) {
+      App.showToast('احفظ مفتاح GitHub أولاً', 'warn');
+      return;
+    }
+    const image = getAdhanThemes().scenes[sceneIndex].images.find((img) => img.url === url);
+    if (!image) return;
+    await openAdminModal({
+      title: '⚠️ حذف صورة من الجميع',
+      bodyHtml: `<img alt="" style="width:100%;border-radius:10px;" src="${escapeHtml(url.replace('?width=1280', '?width=330'))}" /><p>ستُحذف هذه الصورة من شاشة الأذان عند <b>جميع المشتركين</b>.</p>`,
+      okText: 'نعم، احذف',
+      onOk: async () => {
+        adminBusy = true;
+        try {
+          await updateAdhanThemes((scenes) => {
+            scenes[sceneIndex].images = scenes[sceneIndex].images.filter((img) => img.url !== url);
+          }, 'تحديث صور الأذان: حذف صورة');
+          if (image.file) {
+            try {
+              await removeAdhanImageFile(image.file);
+            } catch (e) {
+              App.showToast('حُذفت من القائمة، وتعذر حذف الملف من المستودع', 'warn');
+              return true;
+            }
+          }
+          App.showToast('✓ تم الحذف للجميع', 'success');
+          return true;
+        } catch (e) {
+          App.showToast(`تعذر الحذف: ${e.message}`, 'warn');
+          return false;
+        } finally {
+          adminBusy = false;
+        }
+      }
+    });
   }
 
   async function githubRequest(method, path, body) {
@@ -1711,8 +1941,8 @@
 
   const COMMONS_FILE = (name) => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(name)}?width=1280`;
 
-  // لكل واجهة 8 صور من ويكيميديا كومنز، تُعرض أول 5 تُحمَّل بنجاح (الباقي احتياط)
-  const ADHAN_PHOTOS_PER_SCENE = 5;
+  // صور كل واجهة تأتي من www/adhan-themes.json (يديرها المشرف)، والقوائم هنا نسخة أولية قبل أول مزامنة
+  // تُعرض كل الصور التي تُحمَّل بنجاح، مهما كان عددها، مقسّمة على مدة الأذان
   const adhanPhotoCache = new Map(); // رقم الواجهة ← { urls, done }
 
   const ADHAN_SCENES = [
@@ -1998,13 +2228,15 @@
     st.textContent = `
       #mzAdhanScreen { position: fixed; inset: 0; z-index: 100050; overflow: hidden; background: #020d0a; color: #fff; direction: rtl; }
       #mzAdhanScreen.hidden, #mzAdhanPill.hidden, .mz-modal.hidden { display: none !important; }
-      .mzs-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 1.2s ease; }
-      .mzs-layer.on { opacity: 1; }
-      .mzs-img { position: absolute; inset: 0; background-size: cover; background-position: center; animation: mzsKen 26s ease-in-out infinite alternate; will-change: transform; }
+      .mzs-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 0s linear 1.8s; }
+      .mzs-layer.on { opacity: 1; z-index: 1; transition: opacity 1.8s ease-in-out; }
+      .mzs-img { position: absolute; inset: 0; background-size: cover; background-position: center; animation: mzsKen 36s ease-in-out infinite alternate; will-change: transform; }
       @keyframes mzsKen { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.18) translate(2.5%, -2%); } }
-      .mzs-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0.65), rgba(0,0,0,0.3) 45%, rgba(0,0,0,0.82)); }
+      .mzs-layer + .mzs-layer .mzs-img { animation-name: mzsKenBack; }
+      @keyframes mzsKenBack { from { transform: scale(1.04) translate(0, 0); } to { transform: scale(1.2) translate(-2.5%, 1.5%); } }
+      .mzs-shade { position: absolute; inset: 0; z-index: 2; background: linear-gradient(180deg, rgba(0,0,0,0.65), rgba(0,0,0,0.3) 45%, rgba(0,0,0,0.82)); }
       .mzs-shade.warm { background: radial-gradient(circle at 50% 55%, rgba(255,170,60,0.22), rgba(20,8,0,0.82)); }
-      .mzs-content { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 10px; padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); box-sizing: border-box; text-align: center; }
+      .mzs-content { position: relative; z-index: 3; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 10px; padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); box-sizing: border-box; text-align: center; }
       .mzs-title { font-size: 1.25rem; font-weight: 800; color: #f3d98b; }
       .mzs-sub { font-size: 0.8rem; opacity: 0.85; margin-top: 4px; }
       .mzs-phrase { font-family: 'Aref Ruqaa', 'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', serif; font-size: clamp(2rem, 9vw, 3.6rem); line-height: 1.9; font-weight: 700; text-shadow: 0 3px 14px rgba(0,0,0,0.9); transition: opacity 0.2s ease; }
@@ -2083,19 +2315,139 @@
     return root;
   }
 
-  // تلاشٍ ناعم بين طبقتين، مع بدء حركة التكبير من جديد لكل صورة
+  // تلاشٍ سينمائي بين طبقتين: تُفك الصورة التالية أولاً ثم تظهر فوق السابقة، فلا وميض ولا انقطاع
   function crossfadeAdhanBackground(url) {
     const root = document.getElementById('mzAdhanScreen');
-    if (!root || !adhanScreenSession || adhanScreenSession.background === url) return;
-    adhanScreenSession.background = url;
-    const layers = root.querySelectorAll('.mzs-layer');
-    const next = layers[0].classList.contains('on') ? layers[1] : layers[0];
-    const img = next.querySelector('.mzs-img');
-    img.style.animation = 'none';
-    img.style.backgroundImage = `url("${url}")`;
-    void img.offsetWidth;
-    img.style.animation = '';
-    layers.forEach((l) => l.classList.toggle('on', l === next));
+    const session = adhanScreenSession;
+    if (!root || !session || session.background === url) return;
+    session.background = url;
+    const show = () => {
+      if (adhanScreenSession !== session || session.background !== url) return;
+      const layers = root.querySelectorAll('.mzs-layer');
+      const next = layers[0].classList.contains('on') ? layers[1] : layers[0];
+      const img = next.querySelector('.mzs-img');
+      img.style.animation = 'none';
+      img.style.backgroundImage = `url("${url}")`;
+      void img.offsetWidth;
+      img.style.animation = '';
+      layers.forEach((l) => l.classList.toggle('on', l === next));
+    };
+    const preload = new Image();
+    preload.src = url;
+    if (typeof preload.decode === 'function') preload.decode().then(show, show);
+    else show();
+  }
+
+  // ===== قائمة صور الواجهات السحابية =====
+  const ADHAN_THEMES_PATH = 'www/adhan-themes.json';
+  const ADHAN_THEMES_CACHE_KEY = 'mihrab_adhan_themes_v1';
+  const ADHAN_UPLOAD_DIR = 'www/images/adhan/';
+  const ADHAN_IMAGE_CACHE = 'mihrab-adhan-photos';
+  const ADHAN_SCENE_IDS = ['haram', 'nabawi', 'aqsa', 'mushaf', 'mihrab'];
+  const adhanBlobUrls = new Map(); // رابط الصورة ← نسخة محلية منها
+  let adhanThemes = null;
+  let adhanThemesPromise = null;
+
+  function parseAdhanThemes(data) {
+    if (!data || !Array.isArray(data.scenes)) return null;
+    const scenes = ADHAN_SCENE_IDS.map((id) => {
+      const found = data.scenes.find((s) => s && s.id === id);
+      if (!found || !Array.isArray(found.images)) return null;
+      const seen = new Set();
+      const images = [];
+      found.images.forEach((item) => {
+        if (!item || typeof item.url !== 'string' || !/^https:\/\/[^\s"\\<>]+$/.test(item.url) || seen.has(item.url)) return;
+        seen.add(item.url);
+        const entry = { url: item.url };
+        if (typeof item.file === 'string' && item.file.startsWith(ADHAN_UPLOAD_DIR) && !item.file.includes('..')) entry.file = item.file;
+        images.push(entry);
+      });
+      return { id, images };
+    });
+    if (scenes.some((s) => !s)) return null;
+    return { updatedAt: Number(data.updatedAt) || 0, scenes };
+  }
+
+  function getAdhanThemes() {
+    if (adhanThemes) return adhanThemes;
+    adhanThemes = parseAdhanThemes(App.storage.get(ADHAN_THEMES_CACHE_KEY, null)) || {
+      updatedAt: 0,
+      scenes: ADHAN_SCENES.map((scene, i) => ({ id: ADHAN_SCENE_IDS[i], images: scene.photos.map((name) => ({ url: COMMONS_FILE(name) })) }))
+    };
+    return adhanThemes;
+  }
+
+  function adoptAdhanThemes(next) {
+    const current = getAdhanThemes();
+    // نسخة أقدم من المحفوظة (كاش GitHub بعد النشر بدقائق): تُتجاهل
+    if (next.updatedAt && next.updatedAt < current.updatedAt) return;
+    const changed = JSON.stringify(current.scenes) !== JSON.stringify(next.scenes);
+    adhanThemes = next;
+    App.storage.set(ADHAN_THEMES_CACHE_KEY, next);
+    if (!changed) return;
+    adhanPhotoCache.clear();
+    pruneAdhanImageCache(next);
+    if (adhanScreenSession) loadAdhanScenePhotos(adhanScreenSession.scene); // تبقى الصورة الحالية حتى تصل الجديدة
+    renderAdhanThemesAdmin();
+  }
+
+  function syncAdhanThemes() {
+    if (adhanThemesPromise) return adhanThemesPromise;
+    adhanThemesPromise = (async () => {
+      try {
+        const res = await fetch(`https://raw.githubusercontent.com/${CLOUD_REPO}/${CLOUD_BRANCH}/${ADHAN_THEMES_PATH}?t=` + Date.now(), { cache: 'no-store' });
+        if (!res.ok) return;
+        const next = parseAdhanThemes(await res.json());
+        if (next) adoptAdhanThemes(next);
+      } catch (e) {
+        // بلا إنترنت: تبقى النسخة المحفوظة
+      } finally {
+        adhanThemesPromise = null;
+      }
+    })();
+    return adhanThemesPromise;
+  }
+
+  // يحفظ الصورة على الهاتف لتعمل بلا إنترنت؛ وإن منع الخادم ذلك نستعمل رابطها مباشرة
+  async function getCachedAdhanImage(url) {
+    if (adhanBlobUrls.has(url)) return adhanBlobUrls.get(url);
+    if (!window.caches || !/^https:/.test(url)) return url;
+    try {
+      const cache = await window.caches.open(ADHAN_IMAGE_CACHE);
+      let res = await cache.match(url);
+      if (!res) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), PANORAMA_LOAD_TIMEOUT_MS);
+        try {
+          const fresh = await fetch(url, { mode: 'cors', signal: controller.signal });
+          if (!fresh.ok || !/^image\//i.test(fresh.headers.get('content-type') || '')) return url;
+          await cache.put(url, fresh.clone());
+          res = fresh;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      const blobUrl = URL.createObjectURL(await res.blob());
+      adhanBlobUrls.set(url, blobUrl);
+      return blobUrl;
+    } catch (e) {
+      return url;
+    }
+  }
+
+  // يحذف من ذاكرة الهاتف الصور التي لم تعد في القائمة
+  async function pruneAdhanImageCache(themes) {
+    if (!window.caches) return;
+    try {
+      const keep = new Set();
+      themes.scenes.forEach((scene) => scene.images.forEach((img) => keep.add(new URL(img.url).href)));
+      const cache = await window.caches.open(ADHAN_IMAGE_CACHE);
+      for (const request of await cache.keys()) {
+        if (!keep.has(request.url)) await cache.delete(request);
+      }
+    } catch (e) {
+      // تجاهل
+    }
   }
 
   function probeAdhanPhoto(url) {
@@ -2114,35 +2466,36 @@
     });
   }
 
-  // يجهّز صور الواجهة واحدة تلو الأخرى، ويعيد المحاولة في أذان لاحق إن نقصت (انقطاع الإنترنت مثلاً)
+  // يجهّز صور الواجهة واحدة تلو الأخرى، ويعيد المحاولة لاحقاً إن نقصت (انقطاع الإنترنت مثلاً)
   function loadAdhanScenePhotos(i) {
+    const images = getAdhanThemes().scenes[i].images;
     const cached = adhanPhotoCache.get(i);
-    if (cached && (!cached.done || cached.urls.length >= ADHAN_PHOTOS_PER_SCENE)) return;
-    const entry = { urls: [], done: false };
+    if (cached && (!cached.done || cached.urls.length >= cached.total)) return;
+    const entry = { urls: [], done: false, total: images.length };
     adhanPhotoCache.set(i, entry);
     (async () => {
-      // صور محلية اختيارية: www/adhan-bg/{الواجهة}-{1..5}.jpg
-      const local = [1, 2, 3, 4, 5].map((n) => `adhan-bg/${i + 1}-${n}.jpg`);
-      for (const url of [...local, ...ADHAN_SCENES[i].photos.map(COMMONS_FILE)]) {
-        if (entry.urls.length >= ADHAN_PHOTOS_PER_SCENE) break;
+      for (const image of images) {
+        if (adhanPhotoCache.get(i) !== entry) return; // تغيرت القائمة أثناء التحميل
+        const url = await getCachedAdhanImage(image.url);
         if (await probeAdhanPhoto(url)) entry.urls.push(url);
       }
       entry.done = true;
     })();
   }
 
-  // تتبدل الصور الخمس بالتساوي على مدة الأذان (كل صورة خُمس المدة)
+  // تتقاسم الصور مدة الأذان بالتساوي مهما كان عددها
   function showAdhanPhoto(progress) {
     const session = adhanScreenSession;
     if (!session) return;
     const entry = adhanPhotoCache.get(session.scene);
     if (!entry || !entry.urls.length) return;
-    const slot = Math.min(ADHAN_PHOTOS_PER_SCENE - 1, Math.floor(progress * ADHAN_PHOTOS_PER_SCENE));
+    const count = entry.done ? entry.urls.length : entry.total;
+    const slot = Math.min(count - 1, Math.floor(progress * count));
     let url = entry.urls[slot];
     if (!url) {
-      // لم تُحمَّل بعد: نُبقي الحالية، إلا إن انتهى التحميل أو لم تظهر صورة بعد
-      if (!entry.done && entry.urls.includes(session.background)) return;
-      url = entry.urls[slot % entry.urls.length];
+      // لم تُحمَّل بعد: نُبقي الحالية، إلا إن لم تظهر صورة من هذه الواجهة بعد
+      if (entry.urls.includes(session.background)) return;
+      url = entry.urls[entry.urls.length - 1];
     }
     crossfadeAdhanBackground(url);
   }
@@ -2224,6 +2577,7 @@
     root.querySelector('.mzs-phrase').textContent = '';
     showAdhanScene(scene);
     updateAdhanScreenProgress();
+    syncAdhanThemes();
 
     adhanScreenSession.timer = setInterval(async () => {
       const session = adhanScreenSession;
@@ -6972,6 +7326,7 @@
         findIslamicMosques();
       } else if (tab === 'adhan') {
         syncCloudMuezzins();
+        syncAdhanThemes();
         renderSelectedMosquesEverywhere();
         warmSelectedAdhanCaches();
       } else if (tab === 'home') {
@@ -6995,6 +7350,7 @@
     bindAdminTitleTaps();
     initAdhanScreen();
     syncCloudMuezzins();
+    syncAdhanThemes();
     renderSelectedMosquesEverywhere();
     applyQiblaPanoramaPreset(selectedPanoramaKey);
     refreshTakbirCustomLabel();

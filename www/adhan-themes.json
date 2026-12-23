@@ -1,0 +1,155 @@
+{
+  "updatedAt": 1798004577351,
+  "scenes": [
+    {
+      "id": "haram",
+      "title": "المسجد الحرام — مكة المكرمة",
+      "images": [
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/The%20Ka'ba%2C%20Great%20Mosque%20of%20Mecca%2C%20Saudi%20Arabia%20(4).jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Masjid%20al-Haram%202022.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Masjid%20al-Haram%20panorama.JPG?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Kaaba%2C%20Masjid%20Al%20Haram%2C%20Mecca.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Great%20Mosque%20of%20Mecca1.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Kaaba%20Masjid%20Haraam%20Makkah.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/%D8%A7%D9%84%D9%83%D8%B9%D8%A8%D8%A9%20%D8%A7%D9%84%D9%85%D8%B4%D8%B1%D9%81%D8%A9%20%D9%84%D9%8A%D9%84%D8%A7%D9%8B.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Tawaf%20of%20the%20Kaaba.jpg?width=1280"
+        }
+      ]
+    },
+    {
+      "id": "nabawi",
+      "title": "المسجد النبوي الشريف",
+      "images": [
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Masjid%20Nabawi%20The%20Prophet's%20Mosque%2C%20Madina.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/The%20Green%20Dome%2C%20Masjid%20Nabawi%2C%20Madina.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Masjid%20e%20Nabawi%20Courtyard%20Umbrellas.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Al-Masjid%20Al-Nabawi%20umbrella.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Green%20dome%2C%20Masjid%20e%20Nabawi%2C%20Medina%2C%20KSA.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Medina%20Haram%20Piazza.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Medina%20umbrella.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Mescidi%20nebevi.JPG?width=1280"
+        }
+      ]
+    },
+    {
+      "id": "aqsa",
+      "title": "المسجد الأقصى المبارك",
+      "images": [
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Jerusalem%20Al-Aqsa%20Mosque%20BW%202010-09-21%2006-38-12.JPG?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Jerusalem-2013-Temple%20Mount-Dome%20of%20the%20Rock%20%26%20Chain%2002.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Al-Aqsa%20Mosque%20(Jerusalem).jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/16-04-04-Felsendom-Tempelberg-Jerusalem-RalfR-WAT%206385.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Al-Qibli%20Mosque.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Dome%20of%20the%20Rock%2C%20viewed%20through%20Bab%20al-Mathara.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Al-Aqsa%20mosque%20(8682155875).jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Al-Aqsa%20Mosque-Jerusalem.jpg?width=1280"
+        }
+      ]
+    },
+    {
+      "id": "mushaf",
+      "title": "المصحف الشريف",
+      "images": [
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/The%20Holy%20Qur'an%20placed%20on%20a%20Rehal%20at%20the%20Abuja%20National%20Mosque.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Qur'an%20and%20Rehal.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Opened%20Qur'an.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Quran-Mus'haf%20Al%20Tajweed.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Open%20Qur'ans.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Holy%20Quran.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Qur'an%20(1).JPG?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Quran%20Macro.jpg?width=1280"
+        }
+      ]
+    },
+    {
+      "id": "mihrab",
+      "title": "المحراب وسجادة الصلاة",
+      "images": [
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Mezquita%20de%20C%C3%B3rdoba%20Mihrab.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Turkey%20Prayer%20rug.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Muslim%20Prayer%20Beads.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Fanous%20Ramadan.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Mithrab%20of%20the%20Sheikh%20Lotf%20Allah%20Mosque.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Masbaha.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Prayer%20rug%2C%20moia.jpg?width=1280"
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Mihrab%20at%20Jama%20Masjid%2C%20Fatehpur%20Sikri.jpg?width=1280"
+        }
+      ]
+    }
+  ]
+}
