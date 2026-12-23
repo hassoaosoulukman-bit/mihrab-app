@@ -1822,8 +1822,10 @@
       }
       return { voiced, first, last, pauses };
     };
-    // إن كان التسجيل متصلاً (صدى طويل أو مؤذن سريع) نقبل وقفات أقصر
-    let found = scan(16, 0.4);
+    // الانتقال يشترط 1.3 ثانية متواصلة من الهدوء، فتُتجاهل وقفة النَّفَس داخل الجملة
+    let found = scan(16, 1.3);
+    // مؤذن يصل بين الجمل بوقفات أقصر (لا تكفي وقفات 1.3): نقبل الأقصر ويحمي العبارات قفلُ المدة الأدنى
+    if (found.pauses.length < lines - 2) found = scan(16, 0.4);
     if (found.pauses.length < lines - 1) found = scan(16, 0.2);
     const { voiced, first, last, pauses } = found;
     if (first < 0 || last <= first) return null;
@@ -1855,6 +1857,12 @@
     }
     candidates.sort((a, b) => a.time - b.time);
 
+    // قفل المدة الأدنى: لا تنتهي العبارة قبل مضي هذا الجزء من مدتها المتوقعة
+    // «محمد رسول الله» والحيعلتان (العبارات 5 إلى 10) أشدّ حماية لأنها طويلة ويتنفس المؤذن وسطها
+    const minLength = expected.map((e, i) => Math.max(0.8, e * (i >= 4 && i <= 9 ? 0.55 : 0.25)));
+    // العبارة الأخيرة والتي قبلها قصيرتان عند أغلب المؤذنين
+    minLength[lines - 1] = 0.8;
+    minLength[lines - 2] = Math.max(0.8, expected[lines - 2] * 0.3);
     const segmentCost = (length, line) => {
       const ratio = Math.log(length / expected[line]);
       return 3 * ratio * ratio;
@@ -1867,7 +1875,7 @@
         let best = null;
         for (const p of previous) {
           const length = c.time - p.time;
-          if (length < 0.8) continue;
+          if (length < minLength[k - 1]) continue;
           const total = p.total + c.cost + segmentCost(length, k - 1);
           if (!best || total < best.total) best = { time: c.time, total, path: p.path.concat(c.time) };
         }
@@ -1879,7 +1887,7 @@
     let best = null;
     for (const p of previous) {
       const length = voiceEnd - p.time;
-      if (length < 0.8) continue;
+      if (length < minLength[lines - 1]) continue;
       const total = p.total + segmentCost(length, lines - 1);
       if (!best || total < best.total) best = { total, path: p.path };
     }
