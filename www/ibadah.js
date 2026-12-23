@@ -603,7 +603,7 @@
     }
   }
 
-  // تصغير الصورة (أطول ضلع 1920) وحفظها JPEG قبل الرفع
+  // العرض حتى 1440 بكسل، والصور الأفقية تبقى حتى 1920 (الشاشة طولية فتحتاج ارتفاعاً كافياً)، JPEG بجودة 0.90
   async function compressAdhanImage(file) {
     const src = URL.createObjectURL(file);
     try {
@@ -615,15 +615,17 @@
       });
       if (img.naturalWidth < 800 && img.naturalHeight < 800) throw new Error('الصورة صغيرة جداً (أقل من 800 بكسل)');
       // نضمن ألا يقل العرض عن 800 كي لا ترفضها شاشة الأذان
-      const scale = Math.max(Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight)), Math.min(1, 800 / img.naturalWidth));
+      const fit = Math.max(1440 / img.naturalWidth, 1920 / Math.max(img.naturalWidth, img.naturalHeight));
+      const scale = Math.max(Math.min(1, fit), Math.min(1, 800 / img.naturalWidth));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(800, Math.round(img.naturalWidth * scale));
       canvas.height = Math.round((img.naturalHeight * canvas.width) / img.naturalWidth);
       const ctx = canvas.getContext('2d');
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
       if (!blob) throw new Error('تعذر ضغط الصورة');
       return new Uint8Array(await blob.arrayBuffer());
     } finally {
@@ -2230,16 +2232,16 @@
       #mzAdhanScreen.hidden, #mzAdhanPill.hidden, .mz-modal.hidden { display: none !important; }
       .mzs-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 0s linear 1.8s; }
       .mzs-layer.on { opacity: 1; z-index: 1; transition: opacity 1.8s ease-in-out; }
-      .mzs-img { position: absolute; inset: 0; background-size: cover; background-position: center; animation: mzsKen 36s ease-in-out infinite alternate; will-change: transform; }
+      .mzs-img { position: absolute; inset: 0; background-size: cover; background-position: center; animation: mzsKen 36s ease-in-out infinite alternate; filter: brightness(0.85); }
       @keyframes mzsKen { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.18) translate(2.5%, -2%); } }
       .mzs-layer + .mzs-layer .mzs-img { animation-name: mzsKenBack; }
       @keyframes mzsKenBack { from { transform: scale(1.04) translate(0, 0); } to { transform: scale(1.2) translate(-2.5%, 1.5%); } }
-      .mzs-shade { position: absolute; inset: 0; z-index: 2; background: linear-gradient(180deg, rgba(0,0,0,0.65), rgba(0,0,0,0.3) 45%, rgba(0,0,0,0.82)); }
-      .mzs-shade.warm { background: radial-gradient(circle at 50% 55%, rgba(255,170,60,0.22), rgba(20,8,0,0.82)); }
+      .mzs-shade { position: absolute; inset: 0; z-index: 2; background: radial-gradient(ellipse 85% 24% at 50% 50%, rgba(0,0,0,0.38), rgba(0,0,0,0) 100%), linear-gradient(180deg, rgba(0,0,0,0.3), rgba(0,0,0,0) 18%, rgba(0,0,0,0) 72%, rgba(0,0,0,0.4)); }
+      .mzs-shade.warm { background: radial-gradient(ellipse 85% 24% at 50% 50%, rgba(20,8,0,0.45), rgba(20,8,0,0) 100%), linear-gradient(180deg, rgba(20,8,0,0.3), rgba(255,170,60,0.05) 30%, rgba(255,170,60,0.05) 70%, rgba(20,8,0,0.4)); }
       .mzs-content { position: relative; z-index: 3; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 10px; padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); box-sizing: border-box; text-align: center; }
-      .mzs-title { font-size: 1.25rem; font-weight: 800; color: #f3d98b; }
-      .mzs-sub { font-size: 0.8rem; opacity: 0.85; margin-top: 4px; }
-      .mzs-phrase { font-family: 'Aref Ruqaa', 'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', serif; font-size: clamp(2rem, 9vw, 3.6rem); line-height: 1.9; font-weight: 700; text-shadow: 0 3px 14px rgba(0,0,0,0.9); transition: opacity 0.2s ease; }
+      .mzs-title { font-size: 1.25rem; font-weight: 800; color: #f3d98b; text-shadow: 0 1px 3px #000, 0 0 14px rgba(0,0,0,0.9); }
+      .mzs-sub { font-size: 0.8rem; margin-top: 4px; text-shadow: 0 1px 3px #000, 0 0 10px rgba(0,0,0,0.9); }
+      .mzs-phrase { font-family: 'Aref Ruqaa', 'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', serif; font-size: clamp(2rem, 9vw, 3.6rem); line-height: 1.9; font-weight: 700; text-shadow: 0 1px 2px #000, 0 2px 8px rgba(0,0,0,0.95), 0 0 28px rgba(0,0,0,0.85); transition: opacity 0.2s ease; }
       .mzs-phrase.fade { opacity: 0; }
       .mzs-bar { width: min(320px, 80%); height: 4px; border-radius: 4px; background: rgba(255,255,255,0.22); overflow: hidden; margin: 0 auto 12px; }
       .mzs-bar i { display: block; height: 100%; width: 0; background: #d4af37; }
@@ -2440,7 +2442,7 @@
     if (!window.caches) return;
     try {
       const keep = new Set();
-      themes.scenes.forEach((scene) => scene.images.forEach((img) => keep.add(new URL(img.url).href)));
+      themes.scenes.forEach((scene) => scene.images.forEach((img) => [img.url, sharpAdhanUrl(img.url)].forEach((u) => keep.add(new URL(u).href))));
       const cache = await window.caches.open(ADHAN_IMAGE_CACHE);
       for (const request of await cache.keys()) {
         if (!keep.has(request.url)) await cache.delete(request);
@@ -2466,6 +2468,11 @@
     });
   }
 
+  // صور ويكيميديا تُطلب بدقة أعلى
+  function sharpAdhanUrl(url) {
+    return url.replace('?width=1280', '?width=1920');
+  }
+
   // يجهّز صور الواجهة واحدة تلو الأخرى، ويعيد المحاولة لاحقاً إن نقصت (انقطاع الإنترنت مثلاً)
   function loadAdhanScenePhotos(i) {
     const images = getAdhanThemes().scenes[i].images;
@@ -2476,8 +2483,13 @@
     (async () => {
       for (const image of images) {
         if (adhanPhotoCache.get(i) !== entry) return; // تغيرت القائمة أثناء التحميل
-        const url = await getCachedAdhanImage(image.url);
-        if (await probeAdhanPhoto(url)) entry.urls.push(url);
+        for (const source of new Set([sharpAdhanUrl(image.url), image.url])) {
+          const url = await getCachedAdhanImage(source);
+          if (await probeAdhanPhoto(url)) {
+            entry.urls.push(url);
+            break;
+          }
+        }
       }
       entry.done = true;
     })();
