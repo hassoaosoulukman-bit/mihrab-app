@@ -1711,31 +1711,80 @@
 
   const COMMONS_FILE = (name) => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(name)}?width=1280`;
 
+  // لكل واجهة 8 صور من ويكيميديا كومنز، تُعرض أول 5 تُحمَّل بنجاح (الباقي احتياط)
+  const ADHAN_PHOTOS_PER_SCENE = 5;
+  const adhanPhotoCache = new Map(); // رقم الواجهة ← { urls, done }
+
   const ADHAN_SCENES = [
     {
       title: 'المسجد الحرام — مكة المكرمة',
-      photos: [PHOTO_KAABA_CLOSEUP.replace('/commons/8/89/', '/commons/thumb/8/89/') + '/1280px-The_Ka%27ba%2C_Great_Mosque_of_Mecca%2C_Saudi_Arabia_%284%29.jpg'],
+      photos: [
+        "The Ka'ba, Great Mosque of Mecca, Saudi Arabia (4).jpg",
+        "Masjid al-Haram 2022.jpg",
+        "Masjid al-Haram panorama.JPG",
+        "Kaaba, Masjid Al Haram, Mecca.jpg",
+        "Great Mosque of Mecca1.jpg",
+        "Kaaba Masjid Haraam Makkah.jpg",
+        "الكعبة المشرفة ليلاً.jpg",
+        "Tawaf of the Kaaba.jpg"
+      ],
       art: adhanSceneArt('<path d="M110 430L200 405L290 430V580L200 600L110 580Z" fill="#0b0b0b" stroke="#d4af37" stroke-width="2"/><path d="M110 462L200 440L290 462V482L200 460L110 482Z" fill="#d4af37"/><path d="M232 520l30 6v62l-30-7z" fill="#d4af37"/>')
     },
     {
       title: 'المسجد النبوي الشريف',
-      photos: [COMMONS_FILE("Masjid Nabawi The Prophet's Mosque, Madina.jpg"), COMMONS_FILE('Al-Masjid an Nabawi.jpg')],
+      photos: [
+        "Masjid Nabawi The Prophet's Mosque, Madina.jpg",
+        "The Green Dome, Masjid Nabawi, Madina.jpg",
+        "Masjid e Nabawi Courtyard Umbrellas.jpg",
+        "Al-Masjid Al-Nabawi umbrella.jpg",
+        "Green dome, Masjid e Nabawi, Medina, KSA.jpg",
+        "Medina Haram Piazza.jpg",
+        "Medina umbrella.jpg",
+        "Mescidi nebevi.JPG"
+      ],
       art: adhanSceneArt('<path d="M130 500c0-70 70-80 70-130 0 50 70 60 70 130z" fill="#1f7a4d" stroke="#d4af37" stroke-width="2"/><rect x="60" y="500" width="280" height="110" fill="#d9cba3"/><g fill="#d9cba3" stroke="#d4af37"><path d="M62 610V300l10-40 10 40v310z"/><path d="M318 610V300l10-40 10 40v310z"/></g>')
     },
     {
       title: 'المسجد الأقصى المبارك',
-      photos: [COMMONS_FILE('Jerusalem Al-Aqsa Mosque BW 2010-09-21 06-38-12.JPG'), COMMONS_FILE('Al-Aqsa Mosque (Jerusalem).jpg')],
+      photos: [
+        "Jerusalem Al-Aqsa Mosque BW 2010-09-21 06-38-12.JPG",
+        "Jerusalem-2013-Temple Mount-Dome of the Rock & Chain 02.jpg",
+        "Al-Aqsa Mosque (Jerusalem).jpg",
+        "16-04-04-Felsendom-Tempelberg-Jerusalem-RalfR-WAT 6385.jpg",
+        "Al-Qibli Mosque.jpg",
+        "Dome of the Rock, viewed through Bab al-Mathara.jpg",
+        "Al-Aqsa mosque (8682155875).jpg",
+        "Al-Aqsa Mosque-Jerusalem.jpg"
+      ],
       art: adhanSceneArt('<path d="M140 440c0-50 30-90 60-100 30 10 60 50 60 100z" fill="#6b7280" stroke="#d4af37" stroke-width="2"/><rect x="70" y="440" width="260" height="140" fill="#c9b58a"/><g fill="#04150f"><path d="M95 580v-60q20-30 40 0v60zM180 580v-70q20-34 40 0v70zM265 580v-60q20-30 40 0v60z"/></g>')
     },
     {
       title: 'المصحف الشريف',
-      photos: [COMMONS_FILE("The Holy Qur'an placed on a Rehal at the Abuja National Mosque.jpg")],
+      photos: [
+        "The Holy Qur'an placed on a Rehal at the Abuja National Mosque.jpg",
+        "Qur'an and Rehal.jpg",
+        "Opened Qur'an.jpg",
+        "Quran-Mus'haf Al Tajweed.jpg",
+        "Open Qur'ans.jpg",
+        "Holy Quran.jpg",
+        "Qur'an (1).JPG",
+        "Quran Macro.jpg"
+      ],
       art: adhanSceneArt('<ellipse cx="200" cy="470" rx="190" ry="130" fill="#f0b45a" opacity=".18"/><path d="M200 450C160 420 90 420 55 440V540C95 520 165 525 200 550C235 525 305 520 345 540V440C310 420 240 420 200 450Z" fill="#f7eed5" stroke="#d4af37" stroke-width="3"/><path d="M200 450V550M80 460q50-12 95 8M80 485q50-12 95 8M80 510q50-12 95 8M225 468q50-20 95-8M225 493q50-20 95-8M225 518q50-20 95-8" stroke="#8a6d2f" stroke-width="2" fill="none"/><path d="M110 540L280 640M290 540L120 640" stroke="#7a4a21" stroke-width="12"/>'),
       warm: true
     },
     {
       title: 'المحراب وسجادة الصلاة',
-      photos: [COMMONS_FILE('Mihrab at Jama Masjid, Fatehpur Sikri.jpg'), COMMONS_FILE('Mihrab, Umayyad Mosque.jpg')],
+      photos: [
+        "Mezquita de Córdoba Mihrab.jpg",
+        "Turkey Prayer rug.jpg",
+        "Muslim Prayer Beads.jpg",
+        "Fanous Ramadan.jpg",
+        "Mithrab of the Sheikh Lotf Allah Mosque.jpg",
+        "Masbaha.jpg",
+        "Prayer rug, moia.jpg",
+        "Mihrab at Jama Masjid, Fatehpur Sikri.jpg"
+      ],
       art: adhanSceneArt('<path d="M90 540V330q0-70 110-130 110 60 110 130v210z" fill="#0a3b2e" stroke="#d4af37" stroke-width="5"/><path d="M125 540V345q0-50 75-95 75 45 75 95v195z" fill="none" stroke="#d4af37" stroke-width="2"/><circle cx="200" cy="340" r="14" fill="#f3d98b" opacity=".8"/><path d="M120 560h160l45 130H75z" fill="#7a1f2b" stroke="#d4af37" stroke-width="4"/><path d="M150 575h100l28 100H122z" fill="none" stroke="#d4af37" stroke-width="2"/>')
     }
   ];
@@ -2034,6 +2083,70 @@
     return root;
   }
 
+  // تلاشٍ ناعم بين طبقتين، مع بدء حركة التكبير من جديد لكل صورة
+  function crossfadeAdhanBackground(url) {
+    const root = document.getElementById('mzAdhanScreen');
+    if (!root || !adhanScreenSession || adhanScreenSession.background === url) return;
+    adhanScreenSession.background = url;
+    const layers = root.querySelectorAll('.mzs-layer');
+    const next = layers[0].classList.contains('on') ? layers[1] : layers[0];
+    const img = next.querySelector('.mzs-img');
+    img.style.animation = 'none';
+    img.style.backgroundImage = `url("${url}")`;
+    void img.offsetWidth;
+    img.style.animation = '';
+    layers.forEach((l) => l.classList.toggle('on', l === next));
+  }
+
+  function probeAdhanPhoto(url) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      const timer = setTimeout(() => resolve(false), PANORAMA_LOAD_TIMEOUT_MS);
+      img.onload = () => {
+        clearTimeout(timer);
+        resolve(img.naturalWidth >= 800); // نرفض الصور ضعيفة الدقة
+      };
+      img.onerror = () => {
+        clearTimeout(timer);
+        resolve(false);
+      };
+      img.src = url;
+    });
+  }
+
+  // يجهّز صور الواجهة واحدة تلو الأخرى، ويعيد المحاولة في أذان لاحق إن نقصت (انقطاع الإنترنت مثلاً)
+  function loadAdhanScenePhotos(i) {
+    const cached = adhanPhotoCache.get(i);
+    if (cached && (!cached.done || cached.urls.length >= ADHAN_PHOTOS_PER_SCENE)) return;
+    const entry = { urls: [], done: false };
+    adhanPhotoCache.set(i, entry);
+    (async () => {
+      // صور محلية اختيارية: www/adhan-bg/{الواجهة}-{1..5}.jpg
+      const local = [1, 2, 3, 4, 5].map((n) => `adhan-bg/${i + 1}-${n}.jpg`);
+      for (const url of [...local, ...ADHAN_SCENES[i].photos.map(COMMONS_FILE)]) {
+        if (entry.urls.length >= ADHAN_PHOTOS_PER_SCENE) break;
+        if (await probeAdhanPhoto(url)) entry.urls.push(url);
+      }
+      entry.done = true;
+    })();
+  }
+
+  // تتبدل الصور الخمس بالتساوي على مدة الأذان (كل صورة خُمس المدة)
+  function showAdhanPhoto(progress) {
+    const session = adhanScreenSession;
+    if (!session) return;
+    const entry = adhanPhotoCache.get(session.scene);
+    if (!entry || !entry.urls.length) return;
+    const slot = Math.min(ADHAN_PHOTOS_PER_SCENE - 1, Math.floor(progress * ADHAN_PHOTOS_PER_SCENE));
+    let url = entry.urls[slot];
+    if (!url) {
+      // لم تُحمَّل بعد: نُبقي الحالية، إلا إن انتهى التحميل أو لم تظهر صورة بعد
+      if (!entry.done && entry.urls.includes(session.background)) return;
+      url = entry.urls[slot % entry.urls.length];
+    }
+    crossfadeAdhanBackground(url);
+  }
+
   function showAdhanScene(index) {
     const root = document.getElementById('mzAdhanScreen');
     if (!root || !adhanScreenSession) return;
@@ -2042,24 +2155,12 @@
     const scene = ADHAN_SCENES[i];
     adhanScreenSession.scene = i;
 
-    const layers = root.querySelectorAll('.mzs-layer');
-    const next = layers[0].classList.contains('on') ? layers[1] : layers[0];
-    const img = next.querySelector('.mzs-img');
-    img.style.backgroundImage = `url("${scene.art}")`;
-    layers.forEach((l) => l.classList.toggle('on', l === next));
+    loadAdhanScenePhotos(i);
+    if (adhanPhotoCache.get(i).urls.length) showAdhanPhoto(adhanScreenSession.progress);
+    else crossfadeAdhanBackground(scene.art); // الرسمة المدمجة إلى أن تصل الصور (أو بلا إنترنت)
     root.querySelector('.mzs-shade').classList.toggle('warm', !!scene.warm);
     root.querySelector('.mzs-sub').textContent = scene.title;
     root.querySelectorAll('.mzs-dot').forEach((d, n) => d.classList.toggle('on', n === i));
-
-    // الصورة: ملف محلي اختياري www/adhan-bg/{1..5}.jpg ثم الإنترنت، وإلا تبقى الرسمة المدمجة
-    (async () => {
-      for (const url of [`adhan-bg/${i + 1}.jpg`, ...scene.photos]) {
-        if (await loadImageProbe(url, PANORAMA_LOAD_TIMEOUT_MS)) {
-          if (adhanScreenSession && adhanScreenSession.scene === i) img.style.backgroundImage = `url("${url}")`;
-          return;
-        }
-      }
-    })();
   }
 
   function updateAdhanScreenProgress() {
@@ -2085,6 +2186,8 @@
     }
     const progress = Math.max(0, Math.min(1, position / duration));
     root.querySelector('.mzs-bar i').style.width = `${(progress * 100).toFixed(1)}%`;
+    session.progress = progress;
+    showAdhanPhoto(progress);
 
     const known = findKnownAdhanTiming(duration);
     // التسجيل المعروف لا يحوي عبارة الفجر الإضافية، فتُعرض عباراته الـ12 في أي صلاة
@@ -2116,7 +2219,7 @@
     const scene = (Number(App.storage.get(ADHAN_SCENE_KEY, -1)) + 1) % ADHAN_SCENES.length;
     App.storage.set(ADHAN_SCENE_KEY, scene);
 
-    adhanScreenSession = { prayerKey, mode, position: 0, duration: 0, readAt: 0, scene, line: -1, timer: null };
+    adhanScreenSession = { prayerKey, mode, position: 0, duration: 0, readAt: 0, scene, line: -1, timer: null, progress: 0, background: '' };
     root.querySelector('.mzs-title').textContent = `أذان ${getPrayerDisplayName(prayerKey)}`;
     root.querySelector('.mzs-phrase').textContent = '';
     showAdhanScene(scene);
