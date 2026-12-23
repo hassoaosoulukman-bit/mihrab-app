@@ -73,6 +73,15 @@ jobs:
           grep -ri "capacitor-app" android/capacitor.settings.gradle
           grep -ri "capacitor-local-notifications" android/capacitor.settings.gradle
 
+      - name: Generate Android App Icons from icon.png
+        run: |
+          if [ -f "icon.png" ]; then
+            mkdir -p resources
+            cp icon.png resources/icon.png
+            npx @capacitor/assets generate --android --iconBackgroundColor '#042e22' --splashBackgroundColor '#042e22'
+            echo "تم توليد جميع أيقونات أندرويد بنجاح من icon.png"
+          fi
+
       - name: Add native Adhan player
         run: node .github/scripts/add-adhan-native.js
 
@@ -145,7 +154,7 @@ jobs:
         if: steps.keystore.outputs.new_ks == '1'
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+github-actions[bot]@https://github.com"
           git add signing/mihrab-release.keystore
           git commit -m "chore: add fixed signing keystore for in-place APK updates"
           git push origin HEAD:${{ github.ref_name }}
