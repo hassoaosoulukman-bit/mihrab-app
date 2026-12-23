@@ -1920,6 +1920,16 @@
     return starts ? { starts, duration: buffer.duration } : null;
   }
 
+  // توقيتات ثابتة (ثانية بداية كل عبارة) لتسجيلات قيست مسبقاً، ويُعرف التسجيل بمدته
+  const ADHAN_KNOWN_TIMINGS = [
+    // «الله أكبر الله أكبر» المرفوع من الهاتف: 12 عبارة، بلا «الصلاة خير من النوم»
+    { duration: 215.66, starts: [0, 10.9, 30.9, 49.3, 69, 90.5, 111.1, 130.7, 149.5, 170.4, 183.7, 198.7] }
+  ];
+
+  function findKnownAdhanTiming(duration) {
+    return ADHAN_KNOWN_TIMINGS.find((t) => Math.abs(t.duration - duration) <= 0.3) || null;
+  }
+
   // يعيد توقيت العبارات إن كان جاهزاً، وإلا يبدأ التحليل في الخلفية ويعيد null
   function getAdhanTiming(url, phrases) {
     if (!url) return null;
@@ -2076,8 +2086,10 @@
     const progress = Math.max(0, Math.min(1, position / duration));
     root.querySelector('.mzs-bar i').style.width = `${(progress * 100).toFixed(1)}%`;
 
-    const phrases = getAdhanPhrases(session.prayerKey);
-    let timing = getAdhanTiming(url, phrases);
+    const known = findKnownAdhanTiming(duration);
+    // التسجيل المعروف لا يحوي عبارة الفجر الإضافية، فتُعرض عباراته الـ12 في أي صلاة
+    const phrases = getAdhanPhrases(known ? 'Dhuhr' : session.prayerKey);
+    let timing = known || getAdhanTiming(url, phrases);
     // ملف مختلف المدة عما يعزفه المشغّل: لا نعتمد تحليله
     if (timing && session.duration > 0 && Math.abs(timing.duration - session.duration) > 3) timing = null;
     let line = 0;
