@@ -858,6 +858,59 @@
     bindResumeRefresh();
     refreshLocation(false);
     try { initAnnouncements(); } catch (e) { /* تجاهل */ }
+    // فحص التحديثات بعد ٣ ثوانٍ حتى لا يبطئ فتح التطبيق
+    setTimeout(checkForAppUpdate, 3000);
+  }
+
+  // ==================== فاحص التحديثات التلقائي (www/version.json) ====================
+  // رقم النسخة المثبتة window.APP_BUILD_NUMBER يحقنه build.yml في أول هذا الملف قبل تجميع الـ APK
+  const VERSION_URL =
+    'https://raw.githubusercontent.com/hassoaosoulukman-bit/mihrab-app/main/www/version.json';
+  const RELEASES_URL_PREFIX = 'https://github.com/hassoaosoulukman-bit/mihrab-app/releases/';
+
+  async function checkForAppUpdate() {
+    const installed = Number(window.APP_BUILD_NUMBER);
+    if (!Number.isInteger(installed) || installed <= 0) return; // نسخة تجريبية بلا رقم بناء
+    try {
+      const res = await fetch(`${VERSION_URL}?t=` + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || !(Number(data.versionCode) > installed)) return;
+      // لا نقبل إلا رابطاً من صفحة إصدارات التطبيق نفسه
+      const url =
+        typeof data.url === 'string' && data.url.startsWith(RELEASES_URL_PREFIX) ? data.url : DIRECT_APK_URL;
+      showUpdateDialog(String(data.versionName || ''), url);
+    } catch (e) {
+      // بلا إنترنت: نعيد الفحص عند فتح التطبيق مرة أخرى
+    }
+  }
+
+  function showUpdateDialog(versionName, url) {
+    if (document.getElementById('appUpdateModal')) return;
+    const modal = document.createElement('div');
+    modal.id = 'appUpdateModal';
+    modal.className = 'modal-backdrop'; // زر رجوع أندرويد يغلقها مثل بقية النوافذ
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-labelledby', 'appUpdateTitle');
+    modal.innerHTML = `
+      <div class="modal-card" style="text-align:center;">
+        <h3 id="appUpdateTitle" class="card-title-gold" style="line-height:1.8;">✨ يتوفر تحديث جديد لتطبيق مِحراب</h3>
+        <p class="small-muted" data-version></p>
+        <button type="button" class="btn-royal-gold" data-update style="width:100%;">⬇️ تحديث التطبيق الآن</button>
+        <button type="button" class="btn-outline-gold" data-later style="width:100%;">لاحقاً</button>
+      </div>
+    `;
+    modal.querySelector('[data-version]').textContent = versionName
+      ? `الإصدار الجديد: ${versionName} — يُثبَّت فوق النسخة الحالية`
+      : 'يُثبَّت فوق النسخة الحالية';
+    modal.querySelector('[data-update]').addEventListener('click', () => {
+      // _system: يفتح الرابط في المتصفح الخارجي لتنزيل الـ APK
+      window.open(url, '_system');
+      modal.remove();
+    });
+    modal.querySelector('[data-later]').addEventListener('click', () => modal.remove());
+    document.body.appendChild(modal);
   }
 
   // ==================== إشعارات التحديثات والإضافات (www/announcements.json) ====================
