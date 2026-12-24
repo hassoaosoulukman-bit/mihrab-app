@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1798121280780,
+  "updatedAt": 1798137978758,
   "scenes": [
     {
       "id": "haram",
@@ -150,6 +150,6 @@
   "style": {
     "position": "middle",
     "font": "aref",
-    "color": "#ffffff"
+    "color": "#6ee7b7"
   }
 }
