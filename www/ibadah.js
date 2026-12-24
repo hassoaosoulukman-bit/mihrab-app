@@ -2736,6 +2736,8 @@
       .mzs-row { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; }
       .mzs-btn { padding: 11px 18px; border-radius: 999px; border: 1px solid #d4af37; background: rgba(0,0,0,0.55); color: #f3d98b; font-family: inherit; font-weight: 800; font-size: 0.9rem; cursor: pointer; }
       .mzs-btn.close { background: rgba(150,30,30,0.85); color: #fff; border-color: #ff9b9b; }
+      .mzs-icon { width: 54px; height: 54px; margin: 0 9px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid rgba(255,255,255,0.45); background: rgba(0,0,0,0.25); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: #fff; font-family: inherit; font-size: 1.35rem; line-height: 1; cursor: pointer; }
+      .mzs-icon:active { transform: scale(0.92); background: rgba(255,255,255,0.18); }
       .mzs-dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #d4af37; background: transparent; padding: 0; cursor: pointer; }
       .mzs-dot.on { background: #d4af37; }
       #mzAdhanPill { position: fixed; left: 12px; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 100040; display: flex; gap: 8px; justify-content: center; }
@@ -2769,8 +2771,8 @@
             <button type="button" class="mzs-btn" data-scene-step="1" aria-label="الواجهة التالية">›</button>
           </div>
           <div class="mzs-row">
-            <button type="button" class="mzs-btn close" data-adhan-close>✕ إغلاق</button>
-            <button type="button" class="mzs-btn" data-adhan-min>— تصغير (يعمل في الخلفية)</button>
+            <button type="button" class="mzs-icon" data-adhan-close aria-label="إغلاق الأذان" title="إغلاق الأذان">✕</button>
+            <button type="button" class="mzs-icon" data-adhan-min aria-label="تصغير في الخلفية" title="تصغير في الخلفية">⌄</button>
           </div>
         </div>
       </div>
@@ -2802,6 +2804,8 @@
     // الشريط الصغير يظهر كلما صُغّرت الشاشة (بالزر أو بزر الرجوع) ما دام الأذان يعمل
     new MutationObserver(() => {
       pill.classList.toggle('hidden', !adhanScreenSession || !root.classList.contains('hidden'));
+      // صُغّرت الشاشة (بالأيقونة أو زر الرجوع): إن كان الأذان هو من فتح التطبيق نعيده إلى الخلفية
+      if (adhanScreenSession && root.classList.contains('hidden')) releaseNativeAdhanScreen(true);
     }).observe(root, { attributes: true, attributeFilter: ['class'] });
     return root;
   }
@@ -3266,14 +3270,120 @@
     view.insertBefore(row, view.firstChild);
     row.querySelector('input').addEventListener('change', (e) => {
       App.storage.set(ADHAN_SCREEN_KEY, e.target.checked);
+      syncNativeAdhanScreenPref();
+      if (e.target.checked) checkAdhanScreenPermissions();
     });
+  }
+
+  // ---------- فتح شاشة الأذان تلقائياً وأذوناتها ----------
+  // استدعاء آمن: لا شيء في المتصفح أو في APK أقدم لا يعرف هذه الدوال
+  async function callNativeAdhan(method, args) {
+    const plugin = getNativeAdhanPlugin();
+    if (!plugin) return null;
+    try {
+      return await plugin[method](args || {});
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function releaseNativeAdhanScreen(minimize) {
+    callNativeAdhan('releaseScreen', { minimize });
+  }
+
+  function syncNativeAdhanScreenPref() {
+    callNativeAdhan('setScreenEnabled', { enabled: isAdhanScreenEnabled() });
+  }
+
+  // طلب الفتح يأتي من معامل الرابط ?adhanNow=1&prayer=... أو من المنبه الأصلي
+  async function consumeAdhanLaunch() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('adhanNow') === '1') {
+      const prayer = params.get('prayer');
+      params.delete('adhanNow');
+      params.delete('prayer');
+      const rest = params.toString();
+      window.history.replaceState(window.history.state, '', window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash);
+      return { prayer };
+    }
+    const launch = await callNativeAdhan('consumeLaunch');
+    return launch && launch.adhanNow ? { prayer: launch.prayer } : null;
+  }
+
+  async function openAdhanFromLaunch(prayer) {
+    const key = PRAYERS_KEYS.includes(prayer) ? prayer : 'Dhuhr';
+    const status = await getNativeAdhanStatus();
+    if (status) {
+      // الخدمة الأصلية هي التي تشغّل الصوت: نتابعها فقط حتى لا يتكرر الأذان
+      if (!status.playing) return;
+      followNativeAdhan(status);
+      const root = document.getElementById('mzAdhanScreen');
+      if (root && adhanScreenSession && isAdhanScreenEnabled()) root.classList.remove('hidden');
+      return;
+    }
+    const now = new Date();
+    lastTriggeredMinuteKey = `${now.toDateString()}_${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    playAdhanForPrayer(key, false);
+  }
+
+  const ADHAN_PERMISSIONS = [
+    { type: 'overlay', title: 'الظهور فوق التطبيقات الأخرى', hint: 'لتظهر شاشة الأذان وأنت تستخدم تطبيقاً آخر' },
+    { type: 'fullScreen', title: 'إشعارات ملء الشاشة', hint: 'لتظهر شاشة الأذان والهاتف مقفل' }
+  ];
+
+  // تعرض نافذة صغيرة بالأذونات الناقصة فقط، وكل زر يفتح صفحة الإعداد مباشرة
+  // options.onlyUpdate : تحديث النافذة المفتوحة بعد العودة من الإعدادات دون فتح نافذة جديدة
+  async function checkAdhanScreenPermissions(options = {}) {
+    let box = document.getElementById('mzAdhanPerms');
+    if (options.onlyUpdate && !box) return;
+    if (!isAdhanScreenEnabled()) return;
+    const granted = await callNativeAdhan('permissions');
+    if (!granted) return;
+    box = document.getElementById('mzAdhanPerms');
+    const missing = ADHAN_PERMISSIONS.filter((p) => !granted[p.type]);
+    if (!missing.length) {
+      if (box) box.remove();
+      return;
+    }
+
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'mzAdhanPerms';
+      // role="dialog": زر الرجوع في أندرويد يضيف class="hidden" فنزيل النافذة
+      box.setAttribute('role', 'dialog');
+      box.style.cssText = 'position:fixed;inset:0;z-index:100060;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,0.7);direction:rtl;';
+      box.addEventListener('click', (e) => {
+        const btn = e.target.closest('button');
+        if (btn?.dataset.perm) callNativeAdhan('openPermissionSettings', { type: btn.dataset.perm });
+        else if (btn || e.target === box) box.remove();
+      });
+      new MutationObserver(() => {
+        if (box.classList.contains('hidden')) box.remove();
+      }).observe(box, { attributes: true, attributeFilter: ['class'] });
+      document.body.appendChild(box);
+    }
+
+    const btnStyle = 'width:100%;margin-top:10px;padding:11px 14px;border-radius:14px;border:1px solid #d4af37;font-family:inherit;font-weight:800;cursor:pointer;';
+    box.innerHTML = `
+      <div style="width:min(360px,100%);padding:18px;border-radius:18px;border:1px solid rgba(212,175,55,0.6);background:#042e22;color:#fff;text-align:center;">
+        <div style="font-weight:800;color:#f3d98b;">لتفتح شاشة الأذان تلقائياً فعّل:</div>
+        ${missing
+          .map((p) => `<button type="button" data-perm="${p.type}" style="${btnStyle}background:#d4af37;color:#042e22;">${p.title}<br><small>${p.hint}</small></button>`)
+          .join('')}
+        <button type="button" style="${btnStyle}background:transparent;color:#f3d98b;">لاحقاً</button>
+      </div>
+    `;
   }
 
   function initAdhanScreen() {
     ensureAdhanScreenToggle();
-    const check = () => {
+    syncNativeAdhanScreenPref();
+    const check = async () => {
       if (document.visibilityState !== 'visible') return;
-      getNativeAdhanStatus().then(followNativeAdhan);
+      checkAdhanScreenPermissions({ onlyUpdate: true });
+      const launch = await consumeAdhanLaunch();
+      if (launch) openAdhanFromLaunch(launch.prayer);
+      else getNativeAdhanStatus().then(followNativeAdhan);
     };
     document.addEventListener('visibilitychange', check);
     try {
@@ -3290,6 +3400,7 @@
   function stopAdhanPreview() {
     // إغلاق شاشة الأذان، وإيقاف المشغّل الأصلي إن كانت تتابعه
     const screenSession = closeAdhanScreen();
+    if (screenSession) releaseNativeAdhanScreen(false);
     if (screenSession && screenSession.mode === 'native') {
       getNativeAdhanPlugin()?.stop().catch(() => {});
     }
@@ -3613,6 +3724,7 @@
           input.checked ? 'تم تفعيل تنبيه الصلاة' : 'تم كتم تنبيه الصلاة',
           'info'
         );
+        if (input.checked) checkAdhanScreenPermissions();
       });
     });
 
@@ -4046,6 +4158,7 @@
         `تم تفعيل الأذان وجدولة ${App.toArabicDigits(result.count)} تنبيهاً للأيام القادمة — يرنّ حتى والتطبيق مغلق`,
         'success'
       );
+      checkAdhanScreenPermissions();
     } else if (result.ok && !result.native) {
       App.showToast('تم تفعيل تنبيهات الأذان داخل التطبيق (الجدولة بالخلفية تعمل في نسخة APK)', 'success');
     }
