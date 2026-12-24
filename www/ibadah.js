@@ -2738,6 +2738,8 @@
       .mzs-btn.close { background: rgba(150,30,30,0.85); color: #fff; border-color: #ff9b9b; }
       .mzs-icon { width: 54px; height: 54px; margin: 0 9px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid rgba(255,255,255,0.45); background: rgba(0,0,0,0.25); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: #fff; font-family: inherit; font-size: 1.35rem; line-height: 1; cursor: pointer; }
       .mzs-icon:active { transform: scale(0.92); background: rgba(255,255,255,0.18); }
+      /* الأذان الحقيقي: شاشة صافية (اسم الصلاة وعبارة الأذان وأيقونتا الإغلاق والتصغير) */
+      #mzAdhanScreen.mzs-live .mzs-scenes, #mzAdhanScreen.mzs-live .mzs-bar, #mzAdhanScreen.mzs-live .mzs-sub { display: none; }
       .mzs-dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #d4af37; background: transparent; padding: 0; cursor: pointer; }
       .mzs-dot.on { background: #d4af37; }
       #mzAdhanPill { position: fixed; left: 12px; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 100040; display: flex; gap: 8px; justify-content: center; }
@@ -2765,7 +2767,7 @@
         <div class="mzs-phrase" aria-live="polite"></div>
         <div>
           <div class="mzs-bar"><i></i></div>
-          <div class="mzs-row" style="margin-bottom:14px;">
+          <div class="mzs-row mzs-scenes" style="margin-bottom:14px;">
             <button type="button" class="mzs-btn" data-scene-step="-1" aria-label="الواجهة السابقة">‹</button>
             ${ADHAN_SCENES.map((s, i) => `<button type="button" class="mzs-dot" data-scene="${i}" aria-label="${s.title}"></button>`).join('')}
             <button type="button" class="mzs-btn" data-scene-step="1" aria-label="الواجهة التالية">›</button>
@@ -3188,9 +3190,11 @@
     }, 200);
   }
 
-  function openAdhanScreen(prayerKey, mode) {
+  // isPreview: فُتحت من زر «تجربة الأذان» فتظهر أدوات اختيار الواجهة
+  function openAdhanScreen(prayerKey, mode, isPreview = false) {
     closeAdhanScreen();
     const root = ensureAdhanScreenDom();
+    root.classList.toggle('mzs-live', !isPreview);
     // واجهة جديدة في كل أذان
     const scene = (Number(App.storage.get(ADHAN_SCENE_KEY, -1)) + 1) % ADHAN_SCENES.length;
     App.storage.set(ADHAN_SCENE_KEY, scene);
@@ -3541,7 +3545,7 @@
     }
 
     if (isAdhanScreenEnabled()) {
-      openAdhanScreen(prayerKey, 'web');
+      openAdhanScreen(prayerKey, 'web', isPreview);
       // المؤذن الذي يُشغَّل فعلاً، لنأخذ توقيته (الملف المخصص بلا توقيت)
       const source = cfg?.source;
       adhanScreenSession.muezzinKey = source === 'custom' ? '' : MUEZZIN_LIBRARY[source] ? source : 'makkah_mulla';
