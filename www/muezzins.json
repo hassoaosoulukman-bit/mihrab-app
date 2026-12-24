@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1798137850347,
+  "updatedAt": 1798138029974,
   "muezzins": [
     {
       "key": "makkah_mulla",
@@ -23,7 +23,7 @@
           190.4
         ]
       },
-      "published": false
+      "published": true
     },
     {
       "key": "madinah_haram_1",
