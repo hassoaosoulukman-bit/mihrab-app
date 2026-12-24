@@ -393,6 +393,10 @@
       .mz-style-preview { height: 260px; width: 160px; align-self: center; display: flex; justify-content: center; padding: 14px 6px; box-sizing: border-box; border-radius: 14px; background: #06281f center / cover; text-align: center; }
       .mz-style-preview span { font-size: 1.15rem; font-weight: 700; line-height: 1.8; text-shadow: 0 0 2px #000, 0 2px 3px #000, 0 0 10px #000, 0 0 20px #000; }
       .mz-sync-box .mz-sync-top { position: sticky; top: -16px; z-index: 1; background: #06281f; padding: 8px 0; display: flex; flex-direction: column; gap: 6px; }
+      .mz-sync-box .mz-sync-top > * { flex: 0 0 auto; }
+      .mz-sync-live { height: 76px; display: flex; align-items: center; justify-content: center; text-align: center; border-radius: 12px; background: #020d0a center / cover; overflow: hidden; }
+      .mz-sync-live span { font-size: 1.25rem; font-weight: 700; line-height: 1.7; padding: 0 6px; text-shadow: 0 0 2px #000, 0 2px 3px #000, 0 0 10px #000, 0 0 20px #000; }
+      @media (max-height: 560px) { .mz-sync-box .mz-sync-top { position: static; } }
       .mz-sync-box > .mz-admin-row:last-child { position: sticky; bottom: -16px; background: #06281f; padding: 8px 0; }
       .mz-sync-row { padding: 6px; border-radius: 10px; border: 1px solid transparent; border-bottom-color: rgba(212,175,55,0.2); }
       .mz-sync-row.cursor { border-color: #d4af37; border-style: dashed; }
@@ -636,6 +640,51 @@
     });
   }
 
+  // ----- التحليل الذكي لمحرر التزامن -----
+  // يعتمد تحليل الوقفات، وإن لم تكفِ (مؤذن يصل الجمل أو صدى قوي) يوزّع زمن الصوت المسموع وحده على العبارات
+  function smartAdhanStarts(samples, sampleRate, weights) {
+    const byPauses = findAdhanLineStarts(samples, sampleRate, weights);
+    if (byPauses) return { starts: byPauses, method: 'pauses' };
+    const FRAME = 0.05;
+    const size = Math.max(1, Math.round(sampleRate * FRAME));
+    const count = Math.floor(samples.length / size);
+    if (count < 100) return null;
+    const db = new Array(count);
+    for (let f = 0; f < count; f++) {
+      let sum = 0;
+      for (let i = f * size; i < (f + 1) * size; i++) sum += samples[i] * samples[i];
+      db[f] = 10 * Math.log10(sum / size + 1e-10);
+    }
+    const sorted = db.slice().sort((a, b) => a - b);
+    const loud = sorted[Math.floor(count * 0.9)];
+    // الحد لا يقترب من مستوى الصوت نفسه حتى لو خلا التسجيل من الصمت
+    const threshold = Math.max(loud - 20, Math.min(sorted[Math.floor(count * 0.05)] + 3, loud - 6));
+    const voiced = [];
+    db.forEach((v, f) => {
+      if (v > threshold) voiced.push(f);
+    });
+    if (voiced.length < weights.length * 10) return null; // صمت شبه كامل أو ملف غير صالح
+    const total = weights.reduce((sum, w) => sum + w, 0);
+    let passed = 0;
+    const starts = weights.map((w) => {
+      const at = voiced[Math.floor((voiced.length * passed) / total)] * FRAME;
+      passed += w;
+      return at;
+    });
+    return { starts, method: 'voice' };
+  }
+
+  async function decodeAdhanSamples(bytes) {
+    const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!Ctx) throw new Error('هذا الهاتف لا يدعم تحليل الصوت');
+    const ctx = new Ctx(1, 1, 22050);
+    const buffer = await new Promise((resolve, reject) => {
+      const p = ctx.decodeAudioData(bytes.slice(0), resolve, reject);
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    });
+    return { samples: buffer.getChannelData(0), sampleRate: buffer.sampleRate };
+  }
+
   // ----- محرر تزامن العبارات مع صوت المؤذن -----
   async function openAdhanSyncEditor(key) {
     const item = MUEZZIN_LIBRARY[key];
@@ -660,10 +709,15 @@
       title: `⏱️ تزامن: ${item.label}`,
       bodyHtml: `
         <div class="mz-sync-top">
+          <div class="mz-sync-live" aria-live="off"><span data-live></span></div>
           <audio data-player controls preload="auto" style="width:100%"></audio>
-          <button type="button" class="btn-royal-gold btn-sm" data-next>⏺ انتقل للجملة التالية أثناء التشغيل</button>
+          <div class="mz-admin-row">
+            <button type="button" class="btn-royal-gold btn-sm" data-auto>✨ تحليل وضبط تلقائي ذكي للصوت</button>
+            <button type="button" class="btn-outline-gold btn-sm hidden" data-undo>↩️ تراجع</button>
+          </div>
+          <button type="button" class="btn-outline-gold btn-sm" data-next>⏺ انتقل للجملة التالية أثناء التشغيل</button>
         </div>
-        <span class="small-muted">شغّل الصوت واضغط الزر لحظة بدء كل جملة. للإعادة من جملة معينة اضغط على نصها.</span>
+        <span class="small-muted">1) اضغط التحليل التلقائي. 2) اضغط على أي عبارة لسماعها من بدايتها. 3) صحّح بـ -1s أو +1s ثم احفظ.</span>
         <label class="mz-admin-row"><input type="checkbox" data-fajr ${saved && saved.starts.length === 14 ? 'checked' : ''} /> التسجيل يتضمن «الصلاة خير من النوم»</label>
         <div data-rows><span class="small-muted">جاري تحميل الصوت...</span></div>
       `,
@@ -712,9 +766,29 @@
     const tenth = (v) => Math.round(v * 10) / 10;
     const limit = (v) => tenth(Math.max(0, Math.min(Math.floor((player.duration - 0.1) * 10) / 10, Number(v) || 0)));
 
+    const live = box.querySelector('[data-live]');
+    const autoBtn = box.querySelector('[data-auto]');
+    const undoBtn = box.querySelector('[data-undo]');
+    let audioBytes = null;
+    let blobUrl = '';
+    let closed = false;
+    let before = null; // الأوقات قبل آخر تحليل تلقائي
+    let ticker = 0;
+
+    // شريط المعاينة بنفس الخط واللون المعتمدين على شاشة الأذان
+    const style = getAdhanStyle();
+    loadAdhanFont(style.font);
+    live.style.color = style.color;
+    live.style.fontFamily = adhanFontStack(style.font);
+    const scene = getAdhanThemes().scenes[0].images[0];
+    if (scene) live.parentNode.style.backgroundImage = `url("${scene.url.replace('?width=1280', '?width=330')}")`;
+
     const mark = () => {
       let now = -1;
-      if (!player.paused) starts.forEach((v, i) => { if (player.currentTime + 0.15 >= v) now = i; });
+      if (!starts) return;
+      if (!player.paused || player.currentTime > 0) starts.forEach((v, i) => { if (player.currentTime + 0.15 >= v) now = i; });
+      const text = now >= 0 ? phrases()[now][0] : '';
+      if (live.textContent !== text) live.textContent = text;
       rows.querySelectorAll('.mz-sync-row').forEach((row, i) => {
         row.classList.toggle('now', i === now);
         row.classList.toggle('cursor', i === cursor);
@@ -760,24 +834,106 @@
       }
       starts = estimate();
       render();
-      // اقتراح أولي من وقفات الملف، ما لم يكن المشرف قد بدأ التعديل
-      const count = starts.length;
-      analyzeAdhanAudio(player.currentSrc, phrases().map((p) => p[1]))
-        .then((found) => {
-          if (!found || touched || starts.length !== count) return;
-          starts = found.starts.map(tenth);
-          render();
-        })
-        .catch(() => {});
+      runAnalysis(false); // اقتراح أولي، ما لم يكن المشرف قد بدأ التعديل
     });
+
+    const runAnalysis = async (byButton) => {
+      if (!ready) {
+        if (byButton) App.showToast('انتظر تحميل الصوت', 'warn');
+        return;
+      }
+      autoBtn.disabled = true;
+      autoBtn.textContent = '⏳ جاري تحليل موجات الصوت...';
+      const count = starts.length;
+      try {
+        let found = null;
+        const known = findKnownAdhanTiming(player.duration);
+        if (known && known.starts.length === count) {
+          found = { starts: known.starts, method: 'known' };
+        } else {
+          if (!audioBytes) audioBytes = await readAdhanAudioBytes(player.currentSrc);
+          if (!audioBytes) throw new Error('تعذر قراءة ملف الصوت، تحقق من الإنترنت');
+          const audio = await decodeAdhanSamples(audioBytes);
+          found = smartAdhanStarts(audio.samples, audio.sampleRate, phrases().map((p) => p[1]));
+        }
+        if (closed || starts.length !== count || (!byButton && touched)) return;
+        if (!found) throw new Error('لم أستطع تمييز الأذان في هذا الملف، اضبطه بزر الجملة التالية');
+        const next = found.starts.map(limit);
+        if (byButton) {
+          before = starts.slice();
+          undoBtn.classList.remove('hidden');
+          touched = true;
+          player.pause();
+          player.currentTime = 0;
+          cursor = 1;
+        }
+        starts = next;
+        render();
+        if (byButton) {
+          if (found.method === 'voice') App.showToast('الوقفات غير واضحة: وُزعت الأوقات تقريبياً، راجع كل عبارة', 'warn');
+          else App.showToast('✓ تم الضبط، اضغط على أي عبارة للتأكد ثم احفظ', 'success');
+        }
+      } catch (e) {
+        if (byButton && !closed) App.showToast((e && /[\u0600-\u06FF]/.test(e.message) && e.message) || 'تعذر تحليل هذا الملف، اضبطه يدوياً', 'warn');
+      } finally {
+        autoBtn.disabled = false;
+        autoBtn.textContent = '✨ تحليل وضبط تلقائي ذكي للصوت';
+      }
+    };
+    autoBtn.addEventListener('click', () => runAnalysis(true));
+    undoBtn.addEventListener('click', () => {
+      if (!before) return;
+      starts = before;
+      before = null;
+      fajr.checked = starts.length === 14;
+      undoBtn.classList.add('hidden');
+      render();
+    });
+
+    // القفز إلى بداية العبارة وتشغيلها
+    const playFrom = (i) => {
+      player.currentTime = starts[i];
+      cursor = Math.max(1, i + 1);
+      const p = player.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+      mark();
+    };
     let sourceIndex = 0;
     player.addEventListener('error', () => {
+      if (closed) return;
       sourceIndex += 1;
+      audioBytes = null;
       if (sourceIndex < sources.length) player.src = sources[sourceIndex];
       else rows.innerHTML = '<span class="small-muted">تعذر تحميل صوت هذا المؤذن، تحقق من الإنترنت أو حمّله أولاً.</span>';
     });
-    player.src = sources[0];
     player.addEventListener('timeupdate', () => ready && mark());
+    player.addEventListener('seeked', () => ready && mark());
+    player.addEventListener('play', () => {
+      clearInterval(ticker);
+      ticker = setInterval(() => ready && mark(), 100);
+    });
+    player.addEventListener('pause', () => clearInterval(ticker));
+
+    // نحمّل الملف كاملاً في الذاكرة: القفز يصير فورياً (حتى مع خوادم لا تدعمه) ويُعاد استعماله في التحليل
+    (async () => {
+      for (let n = 0; n < sources.length; n++) {
+        let bytes = null;
+        try {
+          bytes = await readAdhanAudioBytes(sources[n]);
+        } catch (e) {
+          // الرابط التالي
+        }
+        if (closed) return;
+        if (bytes && bytes.byteLength > 20000) {
+          audioBytes = bytes;
+          sourceIndex = n - 1; // إن رفض المشغّل النسخة المحمّلة نرجع إلى الرابط نفسه
+          blobUrl = URL.createObjectURL(new Blob([bytes]));
+          player.src = blobUrl;
+          return;
+        }
+      }
+      player.src = sources[0];
+    })();
 
     fajr.addEventListener('change', () => {
       if (!ready) return;
@@ -814,15 +970,12 @@
       const btn = e.target.closest('button');
       if (!row || !btn) return;
       const i = Number(row.dataset.i);
-      if (btn.hasAttribute('data-pick')) {
-        cursor = i;
-        player.currentTime = Math.max(0, starts[i] - 2);
-      } else {
+      if (!btn.hasAttribute('data-pick')) {
         touched = true;
         starts[i] = limit(starts[i] + Number(btn.dataset.step));
         row.querySelector('.mz-sync-time').value = starts[i];
       }
-      mark();
+      playFrom(i); // نسمع النتيجة مباشرة
     });
     rows.addEventListener('change', (e) => {
       const row = e.target.closest('.mz-sync-row');
@@ -836,10 +989,14 @@
 
     // الإغلاق أو زر الرجوع في أندرويد (يضيف hidden): نوقف الصوت ونزيل النافذة
     const release = () => {
+      closed = true;
+      clearInterval(ticker);
       observer.disconnect();
       player.pause();
       player.removeAttribute('src');
       player.load();
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
+      audioBytes = null;
     };
     const observer = new MutationObserver(() => {
       if (!wrap.classList.contains('hidden')) return;
