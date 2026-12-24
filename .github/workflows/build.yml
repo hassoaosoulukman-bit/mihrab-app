@@ -93,7 +93,7 @@ jobs:
       - name: Ensure Adhan Background Permissions in AndroidManifest
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          for PERM in POST_NOTIFICATIONS SCHEDULE_EXACT_ALARM USE_EXACT_ALARM RECEIVE_BOOT_COMPLETED WAKE_LOCK VIBRATE; do
+          for PERM in POST_NOTIFICATIONS SCHEDULE_EXACT_ALARM USE_EXACT_ALARM RECEIVE_BOOT_COMPLETED WAKE_LOCK VIBRATE USE_FULL_SCREEN_INTENT SYSTEM_ALERT_WINDOW TURN_SCREEN_ON; do
             if ! grep -q "android.permission.$PERM\"" "$MANIFEST"; then
               sed -i "s|<uses-permission android:name=\"android.permission.INTERNET\" />|&\n    <uses-permission android:name=\"android.permission.$PERM\" />|" "$MANIFEST"
             fi
