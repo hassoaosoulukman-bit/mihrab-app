@@ -238,6 +238,7 @@
   let cloudUpdatedAt = 0;
   let cloudSyncPromise = null;
   const muezzinTimings = new Map(); // مفتاح المؤذن ← { duration, starts } التي ضبطها المشرف
+  const muezzinPublished = new Set(); // مؤذنون نشر المشرف كتابة أذانهم للمشتركين (published: true)
 
   // 12 عبارة، أو 14 إن تضمن التسجيل «الصلاة خير من النوم»
   function cleanAdhanTiming(t) {
@@ -272,6 +273,7 @@
       if (typeof item.file === 'string' && item.file.startsWith(CLOUD_AUDIO_PATH) && !item.file.includes('..')) entry.file = item.file;
       const timing = cleanAdhanTiming(item.timing);
       if (timing) entry.timing = timing;
+      if (item.published === true) entry.published = true;
       muezzins.push(entry);
     });
     if (!muezzins.length) return null;
@@ -283,8 +285,10 @@
     const before = Object.keys(MUEZZIN_LIBRARY);
     const next = {};
     muezzinTimings.clear();
+    muezzinPublished.clear();
     list.muezzins.forEach((item) => {
       if (item.timing) muezzinTimings.set(item.key, item.timing);
+      if (item.published) muezzinPublished.add(item.key);
       next[item.key] = isBundledMuezzin(item.key)
         ? BUILTIN_MUEZZINS[item.key]
         : { label: item.label, url: item.url, fallbackUrl: item.fallbackUrl };
@@ -704,6 +708,7 @@
     let cursor = 1; // العبارة التي يسجَّل وقتها بالضغطة التالية
     let touched = false;
     let ready = false;
+    let published = muezzinPublished.has(key); // مخفي افتراضياً
 
     const done = openAdminModal({
       title: `⏱️ تزامن: ${item.label}`,
@@ -719,6 +724,8 @@
         </div>
         <span class="small-muted">1) اضغط التحليل التلقائي. 2) اضغط على أي عبارة لسماعها من بدايتها. 3) صحّح بـ -1s أو +1s ثم احفظ.</span>
         <label class="mz-admin-row"><input type="checkbox" data-fajr ${saved && saved.starts.length === 14 ? 'checked' : ''} /> التسجيل يتضمن «الصلاة خير من النوم»</label>
+        <button type="button" data-publish></button>
+        <span class="small-muted">عند الإخفاء يرى المشتركون الصور وصوت المؤذن وعنوان الصلاة فقط. يُطبَّق الاختيار بعد الضغط على «حفظ التعديل للجميع».</span>
         <div data-rows><span class="small-muted">جاري تحميل الصوت...</span></div>
       `,
       okText: '💾 حفظ التعديل للجميع',
@@ -742,10 +749,10 @@
             const full = list.some((m) => m.key === key)
               ? list
               : list.concat({ key, label: item.label, url: item.url, fallbackUrl: item.fallbackUrl });
-            return full.map((m) => (m.key === key ? { ...m, timing } : m));
+            return full.map((m) => (m.key === key ? { ...m, timing, published } : m));
           }, `ضبط تزامن الأذان: ${item.label} [skip ci]`);
           refreshMuezzinDownloadUI();
-          App.showToast('✓ حُفظ التزامن لجميع المشتركين (قد يصلهم خلال دقائق)', 'success');
+          App.showToast(`✓ حُفظ التزامن، والكتابة ${published ? 'منشورة للمشتركين' : 'مخفية عنهم'} (قد يصلهم ذلك خلال دقائق)`, 'success');
           return true;
         } catch (e) {
           App.showToast(`تعذر الحفظ: ${e.message}`, 'warn');
@@ -762,6 +769,17 @@
     const player = box.querySelector('[data-player]');
     const rows = box.querySelector('[data-rows]');
     const fajr = box.querySelector('[data-fajr]');
+    const publishBtn = box.querySelector('[data-publish]');
+    const paintPublish = () => {
+      publishBtn.className = `${published ? 'btn-royal-gold' : 'btn-outline-gold'} btn-sm`;
+      publishBtn.setAttribute('aria-pressed', String(published));
+      publishBtn.textContent = `👁️ نشر كتابة هذا الأذان للمشتركين: ${published ? 'مفعّل ✅' : 'مخفي 🙈'}`;
+    };
+    publishBtn.addEventListener('click', () => {
+      published = !published;
+      paintPublish();
+    });
+    paintPublish();
     const phrases = () => getAdhanPhrases(fajr.checked ? 'Fajr' : 'Dhuhr');
     const tenth = (v) => Math.round(v * 10) / 10;
     const limit = (v) => tenth(Math.max(0, Math.min(Math.floor((player.duration - 0.1) * 10) / 10, Number(v) || 0)));
@@ -1271,7 +1289,7 @@
       if (!current) {
         current = {
           updatedAt: 0,
-          muezzins: Object.entries(MUEZZIN_LIBRARY).map(([key, item]) => ({ key, label: item.label, url: item.url, fallbackUrl: item.fallbackUrl, timing: muezzinTimings.get(key) }))
+          muezzins: Object.entries(MUEZZIN_LIBRARY).map(([key, item]) => ({ key, label: item.label, url: item.url, fallbackUrl: item.fallbackUrl, timing: muezzinTimings.get(key), published: muezzinPublished.has(key) }))
         };
       }
       const next = {
@@ -1415,7 +1433,7 @@
   function muezzinLibraryActionsHtml(key) {
     const controls = muezzinDownloadControlsHtml(key);
     if (!adminMode) return controls;
-    const sync = `<button type="button" class="btn-outline-gold btn-sm" data-mz-admin-sync="${key}">⏱️ ضبط / تعديل التزامن${muezzinTimings.has(key) ? ' ✓' : ''}</button>`;
+    const sync = `<button type="button" class="btn-outline-gold btn-sm" data-mz-admin-sync="${key}">⏱️ ضبط / تعديل التزامن${muezzinTimings.has(key) ? ' ✓' : ''} ${muezzinPublished.has(key) ? '👁️ منشور' : '🙈 مخفي'}</button>`;
     if (isBundledMuezzin(key)) return `${controls} ${sync}`;
     return `${controls} ${sync} <button type="button" class="mz-admin-del" data-mz-admin-del="${key}">🗑️ حذف من الجميع</button>`;
   }
@@ -3126,12 +3144,20 @@
     session.progress = progress;
     showAdhanPhoto(progress);
 
+    // المؤذن الذي يُشغَّل فعلاً (الملف المخصص بلا مفتاح)
+    const muezzinKey = session.mode === 'web' ? session.muezzinKey : resolveNativeSoundKey(session.prayerKey);
+    // الكتابة للمؤذن المنشور فقط، والمشرف يعاينها دائماً
+    if (!adminMode && !muezzinPublished.has(muezzinKey)) {
+      session.line = -1;
+      root.querySelector('.mzs-phrase').textContent = '';
+      return;
+    }
+
     const ready = session.mode === 'web' ? Boolean(url) : session.duration > 0;
     // ننتظر معرفة مدة الملف حتى لا تظهر عبارة ثم تتبدل
     if (!ready && position <= 2) return;
 
     // الأولوية: توقيت المشرف لهذا المؤذن، ثم التوقيت المقيس المدمج، ثم تقدير من وقفات الملف
-    const muezzinKey = session.mode === 'web' ? session.muezzinKey : resolveNativeSoundKey(session.prayerKey);
     let timing = muezzinTimings.get(muezzinKey) || null;
     if (timing && ready && Math.abs(timing.duration - duration) > 3) timing = null; // تغير ملف الصوت
     if (!timing) timing = findKnownAdhanTiming(duration);
@@ -3172,6 +3198,7 @@
     showAdhanScene(scene);
     updateAdhanScreenProgress();
     syncAdhanThemes();
+    syncCloudMuezzins(); // ليصل نشر المشرف أو إخفاؤه دون إعادة فتح التطبيق
 
     adhanScreenSession.timer = setInterval(async () => {
       const session = adhanScreenSession;
