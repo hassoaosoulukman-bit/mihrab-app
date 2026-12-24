@@ -491,6 +491,7 @@
 
   function setAdminMode(on) {
     adminMode = on;
+    window.dispatchEvent(new CustomEvent('mihrab:adminchange', { detail: { on } }));
     renderAdminCard();
     rerenderStudioKeepingPanel();
     const panel = document.querySelector('.muezzin-library-panel');
@@ -555,6 +556,7 @@
     });
     on('[data-exit]', () => setAdminMode(false));
     on('[data-upload]', openUploadDialog);
+    appendAnnouncementsAdmin(card);
     appendAdhanStyleAdmin(card);
 
     const themes = document.createElement('details');
@@ -576,6 +578,211 @@
     });
     renderAdhanThemesAdmin();
   }
+
+  // ----- الإشعارات للجميع (www/announcements.json) -----
+  const ANNOUNCEMENTS_PATH = 'www/announcements.json';
+  const ANNOUNCEMENT_SECTION_OPTIONS = [
+    ['', 'بدون زر انتقال'],
+    ['home', 'الرئيسية'],
+    ['quran', 'القرآن'],
+    ['adhan', 'الأذان'],
+    ['mosques', 'المساجد'],
+    ['qibla', 'القبلة'],
+    ['tafsir', 'التفسير'],
+    ['azkar', 'جميع الأذكار']
+  ];
+  let announcementsAdminOpen = false;
+  let repoWriteQueue = Promise.resolve();
+
+  // يقرأ ملف قائمة من GitHub ويعدّله ثم يكتبه؛ الكتابات تتم بالتتابع، مع محاولة ثانية عند التعارض
+  function updateRepoArray(path, mutate, message) {
+    const job = repoWriteQueue.then(async () => {
+      for (let attempt = 0; ; attempt++) {
+        let sha;
+        let current = [];
+        try {
+          const file = await githubRequest('GET', path);
+          sha = file.sha;
+          const bytes = Uint8Array.from(atob(String(file.content || '').replace(/\s/g, '')), (c) => c.charCodeAt(0));
+          try {
+            current = JSON.parse(new TextDecoder('utf-8').decode(bytes));
+          } catch (e) {
+            current = null;
+          }
+          // ملف موجود لكنه تالف: لا نكتب فوقه
+          if (!Array.isArray(current)) throw new Error(`ملف ${path} في المستودع تالف، أصلحه أولاً`);
+        } catch (e) {
+          if (e.status !== 404) throw e;
+        }
+        const next = mutate(current);
+        try {
+          await githubRequest('PUT', path, {
+            message: `${message} [skip ci]`,
+            branch: CLOUD_BRANCH,
+            sha,
+            content: bytesToBase64(new TextEncoder().encode(`${JSON.stringify(next, null, 2)}\n`))
+          });
+          return next;
+        } catch (e) {
+          if (attempt > 0 || (e.status !== 409 && e.status !== 422)) throw e;
+        }
+      }
+    });
+    repoWriteQueue = job.catch(() => {});
+    return job;
+  }
+
+  // ينشر إشعاراً في أعلى القائمة. لا يعمل إلا على هاتف المشرف (فيه مفتاح GitHub)، ولا يُفشل العملية التي استدعته
+  async function publishAnnouncement({ title, details, section }) {
+    if (!getAdminToken()) return false;
+    const item = {
+      id: `n${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`,
+      title: String(title || '').trim().slice(0, 120),
+      details: String(details || '').trim().slice(0, 1500),
+      date: new Date().toISOString(),
+      section: section || ''
+    };
+    if (!item.title) return false;
+    try {
+      const next = await updateRepoArray(ANNOUNCEMENTS_PATH, (list) => [item, ...list].slice(0, 50), 'إشعار جديد');
+      App.announcements.adopt(next, true);
+      App.showToast('🔔 نُشر الإشعار للجميع', 'success');
+      return true;
+    } catch (e) {
+      App.showToast(`تعذر نشر الإشعار: ${e.message}`, 'warn');
+      return false;
+    }
+  }
+
+  function renderAnnouncementsAdminList() {
+    const box = document.querySelector('#mzAnnouncementsAdmin [data-ann-list]');
+    if (!box || !adminMode || !announcementsAdminOpen) return;
+    const items = App.announcements.getItems();
+    box.innerHTML = items.length
+      ? items
+          .map(
+            (a) => `<div class="mz-admin-row" style="justify-content:space-between;flex-wrap:nowrap;">
+              <span>${escapeHtml(a.title)}${a.details ? ` — <span class="small-muted">${escapeHtml(a.details.slice(0, 60))}</span>` : ''}</span>
+              <button type="button" class="mz-admin-del" data-ann-del="${escapeHtml(a.id)}">🗑️ حذف</button>
+            </div>`
+          )
+          .join('')
+      : '<span class="small-muted">لا توجد إشعارات منشورة.</span>';
+  }
+
+  function confirmDeleteAnnouncement(id) {
+    if (!adminMode || !getAdminToken()) {
+      App.showToast('احفظ مفتاح GitHub أولاً', 'warn');
+      return;
+    }
+    const item = App.announcements.getItems().find((a) => a.id === id);
+    if (!item) return;
+    openAdminModal({
+      title: '⚠️ حذف إشعار من الجميع',
+      bodyHtml: `<p>${escapeHtml(item.title)}</p>`,
+      okText: 'نعم، احذف',
+      onOk: async () => {
+        try {
+          const next = await updateRepoArray(ANNOUNCEMENTS_PATH, (list) => list.filter((a) => a && a.id !== id), 'حذف إشعار');
+          App.announcements.adopt(next, true);
+          renderAnnouncementsAdminList();
+          App.showToast('✓ حُذف الإشعار', 'success');
+          return true;
+        } catch (e) {
+          App.showToast(`تعذر الحذف: ${e.message}`, 'warn');
+          return false;
+        }
+      }
+    });
+  }
+
+  function appendAnnouncementsAdmin(card) {
+    const panel = document.createElement('details');
+    panel.id = 'mzAnnouncementsAdmin';
+    panel.open = announcementsAdminOpen;
+    panel.innerHTML = `
+      <summary><strong>🔔 إشعارات التحديثات (للجميع)</strong></summary>
+      <div class="mz-theme">
+        <input class="mz-admin-input" data-ann-title type="text" maxlength="120" placeholder="عنوان الإشعار" />
+        <textarea class="mz-admin-input" data-ann-details rows="3" maxlength="1500" placeholder="التفاصيل"></textarea>
+        <select class="mz-admin-input" data-ann-section style="background:#06281f;">
+          ${ANNOUNCEMENT_SECTION_OPTIONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}
+        </select>
+        <button type="button" class="btn-royal-gold btn-sm" data-ann-publish>📣 نشر الإشعار للجميع</button>
+        <div data-ann-list style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+    `;
+    card.appendChild(panel);
+    panel.addEventListener('toggle', () => {
+      announcementsAdminOpen = panel.open;
+      renderAnnouncementsAdminList();
+    });
+    panel.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.annDel !== undefined) {
+        confirmDeleteAnnouncement(btn.dataset.annDel);
+        return;
+      }
+      if (btn.dataset.annPublish === undefined) return;
+      if (!getAdminToken()) {
+        App.showToast('احفظ مفتاح GitHub أولاً', 'warn');
+        return;
+      }
+      const titleInput = panel.querySelector('[data-ann-title]');
+      const detailsInput = panel.querySelector('[data-ann-details]');
+      if (!titleInput.value.trim()) {
+        App.showToast('اكتب عنوان الإشعار', 'warn');
+        return;
+      }
+      btn.disabled = true;
+      const ok = await publishAnnouncement({
+        title: titleInput.value,
+        details: detailsInput.value,
+        section: panel.querySelector('[data-ann-section]').value
+      });
+      btn.disabled = false;
+      if (ok) {
+        titleInput.value = '';
+        detailsInput.value = '';
+        renderAnnouncementsAdminList();
+      }
+    });
+    renderAnnouncementsAdminList();
+  }
+
+  window.addEventListener('mihrab:announcements', renderAnnouncementsAdminList);
+
+  // ذكر جديد من هاتف المشرف (azkar.js): يُنشر نصه في إشعار بعد نجاح الحفظ فقط
+  document.addEventListener(
+    'click',
+    (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('#azkarAddModal .azkar-save') : null;
+      if (!btn || !getAdminToken()) return;
+      const modal = document.getElementById('azkarAddModal');
+      const text = modal.querySelector('textarea').value.trim();
+      const section = (document.getElementById('azkarReaderTitle') || {}).textContent || '';
+      setTimeout(() => {
+        // النافذة تبقى مفتوحة إن رُفض الحفظ
+        if (!text || !modal.classList.contains('hidden')) return;
+        publishAnnouncement({
+          title: `📿 ذكر جديد${section.trim() ? ` — ${section.trim()}` : ''}`,
+          details: text,
+          section: 'azkar'
+        });
+      }, 0);
+    },
+    true
+  );
+
+  // أدوات المشرف التي يستعملها quran.js
+  window.MihrabAdmin = {
+    isOn: () => adminMode,
+    hasToken: () => !!getAdminToken(),
+    updateRepoArray,
+    announce: publishAnnouncement,
+    openModal: openAdminModal
+  };
 
   // ----- مظهر عبارة الأذان: الموضع والخط واللون -----
   function appendAdhanStyleAdmin(card) {
@@ -1185,6 +1392,11 @@
           });
           if (result.failed.length) App.showToast(`نُشرت ${result.count} وتعذرت ${result.failed.length}: ${result.failed[0]}`, 'warn');
           else App.showToast(`✓ نُشرت ${result.count} صورة للجميع (قد تظهر عندهم خلال دقائق)`, 'success');
+          publishAnnouncement({
+            title: '🖼️ صور جديدة في شاشة الأذان',
+            details: `أُضيفت ${result.count} صورة إلى واجهة «${ADHAN_SCENES[sceneIndex].title}».`,
+            section: 'adhan'
+          });
           return true;
         } catch (e) {
           App.showToast(`تعذر النشر: ${e.message}`, 'warn');
@@ -1377,6 +1589,11 @@
         try {
           await publishMuezzin(name, file);
           App.showToast('✓ تم النشر لجميع المشتركين (قد يظهر عندهم خلال دقائق)', 'success');
+          publishAnnouncement({
+            title: '🕌 صوت أذان جديد',
+            details: `أُضيف المؤذن «${name}» إلى مكتبة المؤذنين.`,
+            section: 'adhan'
+          });
           return true;
         } catch (e) {
           App.showToast(`تعذر النشر: ${e.message}`, 'warn');

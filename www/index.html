@@ -228,6 +228,23 @@
     .azkar-toolbar .azkar-btn { min-width: 48px; }
     #azkarSummary { font-size: 0.76rem; font-weight: 800; color: var(--text-muted); text-align: center; }
   </style>
+  <style>
+    .ann-bell-btn { position: relative; }
+    .ann-badge {
+      position: absolute; top: -5px; left: -5px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
+      border-radius: 999px; background: #ef4444; color: #fff; font-size: 0.62rem; font-weight: 800; line-height: 16px;
+      text-align: center; box-shadow: 0 0 8px 2px rgba(239, 68, 68, 0.8); animation: annPulse 1.6s ease-in-out infinite;
+    }
+    .ann-badge.hidden { display: none; }
+    @keyframes annPulse { 50% { box-shadow: 0 0 3px 0 rgba(239, 68, 68, 0.5); } }
+    .ann-list { max-height: 65vh; overflow-y: auto; }
+    .ann-item { padding: 12px; border-radius: var(--radius-md); border: 1px solid var(--border-gold); background: var(--bg-elevated); display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+    .ann-item.is-new { border-color: var(--gold-primary); box-shadow: 0 0 10px rgba(212, 175, 55, 0.35); }
+    .ann-item strong { color: var(--gold-light); font-size: 0.95rem; }
+    .ann-item p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.8; font-size: 0.85rem; color: var(--text-main); }
+    .ann-item small { color: var(--text-muted); font-size: 0.72rem; }
+    .ann-item button { align-self: flex-start; }
+  </style>
 </head>
 <body>
   <!-- خلفية زخرفية خفيفة -->
@@ -258,8 +275,9 @@
           <span id="headerLocationText">تحديد الموقع...</span>
         </button>
 
-        <button id="btnShareAppHeader" class="icon-header-btn" type="button" title="مشاركة التطبيق 📲">
-          📲
+        <button id="btnAnnouncements" class="icon-header-btn ann-bell-btn" type="button" title="إشعارات التحديثات والإضافات" aria-label="إشعارات التحديثات والإضافات">
+          🔔
+          <span id="announcementsBadge" class="ann-badge hidden" aria-hidden="true"></span>
         </button>
 
         <button id="btnOpenThemeModal" class="icon-header-btn" type="button" title="الثيمات والإعدادات">
@@ -1174,6 +1192,17 @@
           </button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- نافذة إشعارات التحديثات والإضافات -->
+  <div id="announcementsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="announcementsTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="announcementsTitle" class="card-title-gold">🔔 التحديثات والإضافات</h3>
+        <button id="btnCloseAnnouncements" class="modal-close-btn" type="button" aria-label="إغلاق">✕</button>
+      </div>
+      <div id="announcementsList" class="modal-body ann-list"></div>
     </div>
   </div>
 

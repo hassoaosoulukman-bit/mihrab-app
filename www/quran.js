@@ -237,6 +237,37 @@
     App.storage.set(CUSTOM_RECITERS_KEY, list);
   }
 
+  // ==================== القراء المنشورون للجميع (www/custom-reciters.json) ====================
+  const CLOUD_RECITERS_PATH = 'www/custom-reciters.json';
+  const CLOUD_RECITERS_URL = `https://raw.githubusercontent.com/hassoaosoulukman-bit/mihrab-app/main/${CLOUD_RECITERS_PATH}`;
+  const CLOUD_RECITERS_KEY = 'mihrab_cloud_reciters_v1';
+  let cloudRecitersSyncedAt = 0;
+
+  function cleanCloudReciters(list) {
+    if (!Array.isArray(list)) return [];
+    const seen = new Set();
+    return list
+      .filter((r) => {
+        if (!r || typeof r.id !== 'string' || typeof r.name !== 'string' || !r.name.trim()) return false;
+        if (typeof r.server !== 'string' || !/^https:\/\/[^\s"'<>]+\/$/i.test(r.server) || seen.has(r.id)) return false;
+        seen.add(r.id);
+        return true;
+      })
+      .map((r) => ({ id: r.id, name: r.name, server: r.server, surahList: typeof r.surahList === 'string' ? r.surahList : '' }));
+  }
+
+  function readCloudRecitersCache() {
+    const saved = App.storage.get(CLOUD_RECITERS_KEY, null) || {};
+    return { items: cleanCloudReciters(saved.items), holdUntil: Number(saved.holdUntil) || 0 };
+  }
+
+  function mergeCloudRecitersIntoList() {
+    readCloudRecitersCache().items.forEach((r) => {
+      if (RECITERS_LIST.some((x) => x.id === r.id)) return;
+      RECITERS_LIST.push({ ...r, source: 'mp3quran', folder: '', customOnly: true, cloud: true });
+    });
+  }
+
   // ==================== القارئ المختار: يُحفظ معرّفه وبياناته حتى يبقى متاحاً فور فتح التطبيق ====================
   const RECITER_ID_KEY = 'mihrab_reciter';
   const RECITER_INFO_KEY = 'mihrab_reciter_info';
@@ -275,6 +306,7 @@
         customOnly: true
       });
     });
+    mergeCloudRecitersIntoList();
     mergeSelectedReciterIntoList();
   }
 
@@ -5883,10 +5915,150 @@
     return id;
   }
 
+  // published = القائمة كتبها هذا الهاتف للتو: نتجاهل نسخة GitHub المؤقتة القديمة لبضع دقائق
+  function adoptCloudReciters(list, published = false) {
+    const items = cleanCloudReciters(list);
+    const holdUntil = published ? Date.now() + 6 * 60 * 1000 : 0;
+    const changed = JSON.stringify(items) !== JSON.stringify(readCloudRecitersCache().items);
+    App.storage.set(CLOUD_RECITERS_KEY, { items, holdUntil });
+    if (!changed) return;
+    for (let i = RECITERS_LIST.length - 1; i >= 0; i--) {
+      if (RECITERS_LIST[i].cloud) RECITERS_LIST.splice(i, 1);
+    }
+    mergeCustomRecitersIntoList();
+    populateFullRecitersSelect();
+    renderDirectServerRecitersList();
+  }
+
+  async function syncCloudReciters() {
+    if (Date.now() - cloudRecitersSyncedAt < 60 * 1000) return;
+    cloudRecitersSyncedAt = Date.now();
+    try {
+      const res = await fetch(`${CLOUD_RECITERS_URL}?t=` + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data) && Date.now() >= readCloudRecitersCache().holdUntil) adoptCloudReciters(data);
+    } catch (e) {
+      // بلا إنترنت: تبقى النسخة المحفوظة
+    }
+  }
+
+  // المشرف: يحفظ القارئ في المستودع ليصل للجميع، ويعيد معرّفه عند النجاح
+  async function publishCloudReciter(nameRaw, serverRaw) {
+    const admin = window.MihrabAdmin;
+    if (!admin.hasToken()) {
+      App.showToast('احفظ مفتاح GitHub أولاً من لوحة المشرف في شاشة الأذان', 'warn');
+      return null;
+    }
+    const server = normalizeDirectServerUrl(serverRaw);
+    if (!server || !/^https:\/\/[^\s"'<>]+\/$/i.test(server)) {
+      App.showToast('رابط الخادم غير صالح: يجب أن يبدأ بـ https:// ويشير إلى مجلد الملفات', 'warn');
+      return null;
+    }
+    const name = String(nameRaw || '').replace(/[<>"`\\]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!name) {
+      App.showToast('اكتب اسم القارئ أولاً', 'warn');
+      return null;
+    }
+    const id = `srv.${hashServerForReciterId(server)}`;
+    let isNew = true;
+    try {
+      const next = await admin.updateRepoArray(
+        CLOUD_RECITERS_PATH,
+        (list) => {
+          const others = list.filter((r) => r && r.id !== id);
+          isNew = others.length === list.length;
+          return others.concat({ id, name, server, surahList: '' });
+        },
+        `قارئ للجميع: ${name}`
+      );
+      adoptCloudReciters(next, true);
+    } catch (e) {
+      App.showToast(`تعذر النشر: ${e.message}`, 'warn');
+      return null;
+    }
+    App.showToast(`✓ نُشر «${name}» لجميع المشتركين (قد يظهر عندهم خلال دقائق)`, 'success');
+    if (isNew) {
+      admin.announce({
+        title: '🎙️ قارئ جديد في القرآن',
+        details: `أُضيف القارئ «${name}». ابحث عن اسمه في قسم القرآن.`,
+        section: 'quran'
+      });
+    }
+    return id;
+  }
+
+  function confirmDeleteCloudReciter(reciter) {
+    const admin = window.MihrabAdmin;
+    if (!admin || !admin.isOn()) return;
+    if (!admin.hasToken()) {
+      App.showToast('احفظ مفتاح GitHub أولاً من لوحة المشرف في شاشة الأذان', 'warn');
+      return;
+    }
+    admin.openModal({
+      title: '⚠️ حذف قارئ من الجميع',
+      bodyHtml: `<p>سيُحذف «${escapeReciterHtml(reciter.name)}» من قائمة <b>جميع المشتركين</b>.</p>`,
+      okText: 'نعم، احذف',
+      onOk: async () => {
+        try {
+          const next = await admin.updateRepoArray(
+            CLOUD_RECITERS_PATH,
+            (list) => list.filter((r) => r && r.id !== reciter.id),
+            `حذف قارئ: ${reciter.name}`
+          );
+          adoptCloudReciters(next, true);
+          App.showToast('✓ تم الحذف من قائمة جميع المشتركين', 'success');
+          return true;
+        } catch (e) {
+          App.showToast(`تعذر الحذف: ${e.message}`, 'warn');
+          return false;
+        }
+      }
+    });
+  }
+
+  // القراء المنشورون للجميع: التشغيل لكل مستخدم، وزر الحذف في وضع المشرف فقط
+  function appendCloudRecitersList(box) {
+    const items = readCloudRecitersCache().items;
+    if (!items.length) return;
+    const title = document.createElement('div');
+    title.className = 'global-reciter-status';
+    title.textContent = 'قراء أضافهم المشرف للجميع:';
+    box.appendChild(title);
+
+    items.forEach((r) => {
+      const row = document.createElement('div');
+      row.className = 'global-reciter-row';
+      const nm = document.createElement('div');
+      nm.className = 'global-reciter-name';
+      nm.textContent = r.name;
+      row.appendChild(nm);
+
+      const actions = document.createElement('div');
+      actions.className = 'global-reciter-actions';
+      const playBtn = document.createElement('button');
+      playBtn.type = 'button';
+      playBtn.textContent = '▶ تشغيل بصوته';
+      playBtn.addEventListener('click', () => selectNewReciterAndPlayImmediately(r.id));
+      actions.appendChild(playBtn);
+
+      if (window.MihrabAdmin && window.MihrabAdmin.isOn()) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.textContent = '🗑️ حذف';
+        delBtn.addEventListener('click', () => confirmDeleteCloudReciter(r));
+        actions.appendChild(delBtn);
+      }
+      row.appendChild(actions);
+      box.appendChild(row);
+    });
+  }
+
   function renderDirectServerRecitersList() {
     const box = document.getElementById('directServerRecitersList');
     if (!box) return;
     box.innerHTML = '';
+    appendCloudRecitersList(box);
     const mine = readCustomReciters().filter((r) => String(r.id).startsWith('srv.'));
     if (mine.length === 0) return;
 
@@ -5993,7 +6165,19 @@
     const addBtn = document.createElement('button');
     addBtn.type = 'button';
     addBtn.textContent = '➕ إضافة وتشغيل فوراً';
-    addBtn.addEventListener('click', () => {
+    addBtn.addEventListener('click', async () => {
+      if (window.MihrabAdmin && window.MihrabAdmin.isOn()) {
+        addBtn.disabled = true;
+        const cloudId = await publishCloudReciter(nameInput.value, urlInput.value);
+        addBtn.disabled = false;
+        if (!cloudId) return;
+        nameInput.value = '';
+        urlInput.value = '';
+        nameInput.blur();
+        urlInput.blur();
+        selectNewReciterAndPlayImmediately(cloudId);
+        return;
+      }
       const id = addDirectServerReciter(nameInput.value, urlInput.value);
       if (!id) return;
       App.showToast(`تمت إضافة ${nameInput.value.trim()} إلى قائمتك الدائمة`, 'success');
@@ -6019,7 +6203,15 @@
     });
 
     panel.appendChild(wrap);
-    renderDirectServerRecitersList();
+
+    const applyAdminLabels = () => {
+      const on = !!(window.MihrabAdmin && window.MihrabAdmin.isOn());
+      openBtn.textContent = on ? '➕ إضافة قارئ جديد (Archive.org / رابط مباشر)' : '➕ إضافة قارئ برابط خادم مباشر';
+      addBtn.textContent = on ? '📤 حفظ ونشر للجميع' : '➕ إضافة وتشغيل فوراً';
+      renderDirectServerRecitersList();
+    };
+    window.addEventListener('mihrab:adminchange', applyAdminLabels);
+    applyAdminLabels();
   }
 
   function bindGlobalReciterPanel() {
@@ -6075,6 +6267,14 @@
 
     loadDailyAyahCard();
     loadAllUnlimitedReciters();
+
+    syncCloudReciters();
+    window.addEventListener('mihrab:tabchange', (e) => {
+      if (e.detail && e.detail.tab === 'quran') syncCloudReciters();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') syncCloudReciters();
+    });
   }
 
   window.MihrabQuran = {

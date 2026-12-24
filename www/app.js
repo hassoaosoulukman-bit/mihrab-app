@@ -848,7 +848,7 @@
       });
     }
 
-    ['btnShareAppHeader', 'btnShareAppHome', 'btnShareAppSettings'].forEach((id) => {
+    ['btnShareAppHome', 'btnShareAppSettings'].forEach((id) => {
       const btn = document.getElementById(id);
       if (btn) {
         btn.addEventListener('click', shareMihrabApp);
@@ -857,6 +857,150 @@
 
     bindResumeRefresh();
     refreshLocation(false);
+    try { initAnnouncements(); } catch (e) { /* تجاهل */ }
+  }
+
+  // ==================== إشعارات التحديثات والإضافات (www/announcements.json) ====================
+  const ANNOUNCEMENTS_URL =
+    'https://raw.githubusercontent.com/hassoaosoulukman-bit/mihrab-app/main/www/announcements.json';
+  const ANNOUNCEMENTS_CACHE_KEY = 'mihrab_announcements_v1';
+  const ANNOUNCEMENTS_SEEN_KEY = 'mihrab_announcements_seen_v1';
+  const ANNOUNCEMENT_SECTIONS = ['home', 'quran', 'adhan', 'mosques', 'qibla', 'tafsir', 'azkar'];
+  let announcementsSyncedAt = 0;
+
+  function cleanAnnouncements(list) {
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter((a) => a && typeof a.id === 'string' && typeof a.title === 'string' && a.title.trim())
+      .map((a) => ({
+        id: a.id,
+        title: a.title,
+        details: typeof a.details === 'string' ? a.details : '',
+        date: typeof a.date === 'string' ? a.date : '',
+        section: ANNOUNCEMENT_SECTIONS.includes(a.section) ? a.section : ''
+      }));
+  }
+
+  function readAnnouncementsCache() {
+    const saved = storage.get(ANNOUNCEMENTS_CACHE_KEY, null) || {};
+    return { items: cleanAnnouncements(saved.items), holdUntil: Number(saved.holdUntil) || 0 };
+  }
+
+  function getSeenAnnouncements() {
+    const seen = storage.get(ANNOUNCEMENTS_SEEN_KEY, []);
+    return new Set(Array.isArray(seen) ? seen : []);
+  }
+
+  function updateAnnouncementsBadge() {
+    const badge = document.getElementById('announcementsBadge');
+    if (!badge) return;
+    const seen = getSeenAnnouncements();
+    const count = readAnnouncementsCache().items.filter((a) => !seen.has(a.id)).length;
+    badge.textContent = count > 9 ? '+٩' : toArabicDigits(count);
+    badge.classList.toggle('hidden', count === 0);
+  }
+
+  function formatAnnouncementDate(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    try {
+      return new Intl.DateTimeFormat('ar-EG-u-ca-gregory', { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
+    } catch (e) {
+      return date.toLocaleDateString();
+    }
+  }
+
+  // يعرض القائمة ويعلّم كل ما ظهر فيها مقروءاً
+  function renderAnnouncements() {
+    const box = document.getElementById('announcementsList');
+    const modal = document.getElementById('announcementsModal');
+    if (!box || !modal) return;
+    const { items } = readAnnouncementsCache();
+    const seen = getSeenAnnouncements();
+    box.innerHTML = '';
+    if (!items.length) {
+      const empty = document.createElement('p');
+      empty.className = 'small-muted';
+      empty.textContent = 'لا توجد إشعارات حالياً.';
+      box.appendChild(empty);
+    }
+    items.forEach((item) => {
+      const card = document.createElement('article');
+      card.className = seen.has(item.id) ? 'ann-item' : 'ann-item is-new';
+      const add = (tag, text) => {
+        if (!text) return;
+        const el = document.createElement(tag);
+        el.textContent = text;
+        card.appendChild(el);
+      };
+      add('strong', item.title);
+      add('p', item.details);
+      add('small', formatAnnouncementDate(item.date));
+      if (item.section) {
+        const go = document.createElement('button');
+        go.type = 'button';
+        go.className = 'pill-action-btn';
+        go.textContent = 'انتقال للقسم';
+        go.addEventListener('click', () => {
+          modal.classList.add('hidden');
+          switchTab(item.section);
+        });
+        card.appendChild(go);
+      }
+      box.appendChild(card);
+    });
+    storage.set(ANNOUNCEMENTS_SEEN_KEY, items.map((a) => a.id));
+    updateAnnouncementsBadge();
+  }
+
+  // published = القائمة كتبها هذا الهاتف للتو: نتجاهل نسخة GitHub المؤقتة القديمة لبضع دقائق
+  function adoptAnnouncements(list, published = false) {
+    const items = cleanAnnouncements(list);
+    const holdUntil = published ? Date.now() + 6 * 60 * 1000 : 0;
+    const changed = JSON.stringify(items) !== JSON.stringify(readAnnouncementsCache().items);
+    storage.set(ANNOUNCEMENTS_CACHE_KEY, { items, holdUntil });
+    if (!changed) return;
+    const modal = document.getElementById('announcementsModal');
+    if (modal && !modal.classList.contains('hidden')) renderAnnouncements();
+    else updateAnnouncementsBadge();
+    window.dispatchEvent(new CustomEvent('mihrab:announcements'));
+  }
+
+  async function syncAnnouncements(force = false) {
+    if (!force && Date.now() - announcementsSyncedAt < 60 * 1000) return;
+    announcementsSyncedAt = Date.now();
+    try {
+      const res = await fetch(`${ANNOUNCEMENTS_URL}?t=` + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data) && Date.now() >= readAnnouncementsCache().holdUntil) adoptAnnouncements(data);
+    } catch (e) {
+      // بلا إنترنت: تبقى النسخة المحفوظة
+    }
+  }
+
+  function initAnnouncements() {
+    const bell = document.getElementById('btnAnnouncements');
+    const modal = document.getElementById('announcementsModal');
+    const closeBtn = document.getElementById('btnCloseAnnouncements');
+    if (!bell || !modal) return;
+    bell.addEventListener('click', () => {
+      modal.classList.remove('hidden');
+      renderAnnouncements();
+      syncAnnouncements(true);
+    });
+    if (closeBtn) closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.classList.add('hidden');
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') syncAnnouncements();
+    });
+    setInterval(() => {
+      if (document.visibilityState === 'visible') syncAnnouncements();
+    }, 10 * 60 * 1000);
+    updateAnnouncementsBadge();
+    syncAnnouncements(true);
   }
 
   window.MihrabApp = {
@@ -869,6 +1013,7 @@
     refreshLocation,
     applyAppTheme,
     shareMihrabApp,
+    announcements: { adopt: adoptAnnouncements, getItems: () => readAnnouncementsCache().items },
     showToast,
     refreshSelectedMosquesViews,
     toArabicDigits,
