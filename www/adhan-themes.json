@@ -1,9 +1,8 @@
 {
-  "updatedAt": 1798004577351,
+  "updatedAt": 1798121278877,
   "scenes": [
     {
       "id": "haram",
-      "title": "المسجد الحرام — مكة المكرمة",
       "images": [
         {
           "url": "https://commons.wikimedia.org/wiki/Special:FilePath/The%20Ka'ba%2C%20Great%20Mosque%20of%20Mecca%2C%20Saudi%20Arabia%20(4).jpg?width=1280"
@@ -33,7 +32,6 @@
     },
     {
       "id": "nabawi",
-      "title": "المسجد النبوي الشريف",
       "images": [
         {
           "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Masjid%20Nabawi%20The%20Prophet's%20Mosque%2C%20Madina.jpg?width=1280"
@@ -63,7 +61,6 @@
     },
     {
       "id": "aqsa",
-      "title": "المسجد الأقصى المبارك",
       "images": [
         {
           "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Jerusalem%20Al-Aqsa%20Mosque%20BW%202010-09-21%2006-38-12.JPG?width=1280"
@@ -93,7 +90,6 @@
     },
     {
       "id": "mushaf",
-      "title": "المصحف الشريف",
       "images": [
         {
           "url": "https://commons.wikimedia.org/wiki/Special:FilePath/The%20Holy%20Qur'an%20placed%20on%20a%20Rehal%20at%20the%20Abuja%20National%20Mosque.jpg?width=1280"
@@ -123,7 +119,6 @@
     },
     {
       "id": "mihrab",
-      "title": "المحراب وسجادة الصلاة",
       "images": [
         {
           "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Mezquita%20de%20C%C3%B3rdoba%20Mihrab.jpg?width=1280"
@@ -151,5 +146,10 @@
         }
       ]
     }
-  ]
+  ],
+  "style": {
+    "position": "middle",
+    "font": "aref",
+    "color": "#ffffff"
+  }
 }
