@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1798151832585,
+  "updatedAt": 1798152000040,
   "muezzins": [
     {
       "key": "makkah_mulla",
@@ -247,7 +247,25 @@
       "label": "صوت عذب محمد البشير",
       "url": "https://cdn.jsdelivr.net/gh/hassoaosoulukman-bit/mihrab-app@efefb678fadb224be71759ad91f76b3bf1a508b8/www/audio/muezzins/cloud_my256744.mp3",
       "fallbackUrl": "https://raw.githubusercontent.com/hassoaosoulukman-bit/mihrab-app/main/www/audio/muezzins/cloud_my256744.mp3",
-      "file": "www/audio/muezzins/cloud_my256744.mp3"
+      "file": "www/audio/muezzins/cloud_my256744.mp3",
+      "timing": {
+        "duration": 215.67,
+        "starts": [
+          0,
+          10.9,
+          30.9,
+          49.3,
+          69,
+          90.5,
+          111.1,
+          130.7,
+          149.5,
+          170.4,
+          183.7,
+          198.7
+        ]
+      },
+      "published": true
     }
   ]
 }
