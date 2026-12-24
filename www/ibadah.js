@@ -237,6 +237,17 @@
   const BUILTIN_MUEZZINS = Object.assign({}, MUEZZIN_LIBRARY);
   let cloudUpdatedAt = 0;
   let cloudSyncPromise = null;
+  const muezzinTimings = new Map(); // مفتاح المؤذن ← { duration, starts } التي ضبطها المشرف
+
+  // 12 عبارة، أو 14 إن تضمن التسجيل «الصلاة خير من النوم»
+  function cleanAdhanTiming(t) {
+    if (!t || !Array.isArray(t.starts) || (t.starts.length !== 12 && t.starts.length !== 14)) return null;
+    const duration = Number(t.duration);
+    if (!(duration > 0)) return null;
+    const starts = t.starts.map(Number);
+    const ok = starts.every((v, i) => Number.isFinite(v) && v >= 0 && v < duration && (i === 0 || v > starts[i - 1]));
+    return ok ? { duration, starts } : null;
+  }
 
   function cleanMuezzinName(value) {
     return String(value == null ? '' : value).replace(/[<>"'`\\]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
@@ -259,6 +270,8 @@
       seen.add(item.key);
       const entry = { key: item.key, label, url: item.url, fallbackUrl: isCleanAudioUrl(item.fallbackUrl) ? item.fallbackUrl : item.url };
       if (typeof item.file === 'string' && item.file.startsWith(CLOUD_AUDIO_PATH) && !item.file.includes('..')) entry.file = item.file;
+      const timing = cleanAdhanTiming(item.timing);
+      if (timing) entry.timing = timing;
       muezzins.push(entry);
     });
     if (!muezzins.length) return null;
@@ -269,7 +282,9 @@
   function applyCloudList(list) {
     const before = Object.keys(MUEZZIN_LIBRARY);
     const next = {};
+    muezzinTimings.clear();
     list.muezzins.forEach((item) => {
+      if (item.timing) muezzinTimings.set(item.key, item.timing);
       next[item.key] = isBundledMuezzin(item.key)
         ? BUILTIN_MUEZZINS[item.key]
         : { label: item.label, url: item.url, fallbackUrl: item.fallbackUrl };
@@ -375,6 +390,16 @@
       .mz-admin-del { border: 1px solid rgba(230,90,90,0.7); background: rgba(230,90,90,0.15); color: #ff8f8f; border-radius: 999px; padding: 3px 10px; font-family: inherit; font-weight: 800; font-size: 0.72rem; cursor: pointer; }
       .mz-modal { position: fixed; inset: 0; z-index: 99999; background: rgba(0,0,0,0.75); display: flex; align-items: center; justify-content: center; padding: 16px; }
       .mz-modal.hidden { display: none !important; }
+      .mz-style-preview { height: 260px; width: 160px; align-self: center; display: flex; justify-content: center; padding: 14px 6px; box-sizing: border-box; border-radius: 14px; background: #06281f center / cover; text-align: center; }
+      .mz-style-preview span { font-size: 1.15rem; font-weight: 700; line-height: 1.8; text-shadow: 0 0 2px #000, 0 2px 3px #000, 0 0 10px #000, 0 0 20px #000; }
+      .mz-sync-box .mz-sync-top { position: sticky; top: -16px; z-index: 1; background: #06281f; padding: 8px 0; display: flex; flex-direction: column; gap: 6px; }
+      .mz-sync-box > .mz-admin-row:last-child { position: sticky; bottom: -16px; background: #06281f; padding: 8px 0; }
+      .mz-sync-row { padding: 6px; border-radius: 10px; border: 1px solid transparent; border-bottom-color: rgba(212,175,55,0.2); }
+      .mz-sync-row.cursor { border-color: #d4af37; border-style: dashed; }
+      .mz-sync-row.now { background: rgba(212,175,55,0.22); }
+      .mz-sync-text { background: none; border: 0; color: inherit; font-family: inherit; font-size: 0.95rem; font-weight: 700; padding: 2px 0; width: 100%; text-align: right; cursor: pointer; }
+      .mz-sync-row .mz-admin-row { justify-content: center; flex-wrap: nowrap; }
+      .mz-sync-time { width: 78px !important; text-align: center; }
       .mz-theme { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
       .mz-theme-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
       .mz-theme-grid figure { margin: 0; display: flex; flex-direction: column; gap: 4px; align-items: center; }
@@ -522,6 +547,7 @@
     });
     on('[data-exit]', () => setAdminMode(false));
     on('[data-upload]', openUploadDialog);
+    appendAdhanStyleAdmin(card);
 
     const themes = document.createElement('details');
     themes.id = 'mzThemesAdmin';
@@ -541,6 +567,287 @@
       else if (btn.dataset.themeAdd !== undefined) openAdhanImagesDialog(Number(btn.dataset.themeAdd));
     });
     renderAdhanThemesAdmin();
+  }
+
+  // ----- مظهر عبارة الأذان: الموضع والخط واللون -----
+  function appendAdhanStyleAdmin(card) {
+    let draft = getAdhanStyle();
+    const panel = document.createElement('details');
+    panel.innerHTML = '<summary><strong>✍️ مظهر عبارة الأذان: الموضع والخط واللون (للجميع)</strong></summary><div class="mz-theme" data-style></div>';
+    card.appendChild(panel);
+    const box = panel.querySelector('[data-style]');
+    const button = (attr, value, label, active, extra = '') =>
+      `<button type="button" class="${active ? 'btn-royal-gold' : 'btn-outline-gold'} btn-sm" data-${attr}="${value}" aria-pressed="${active}" ${extra}>${label}</button>`;
+
+    const render = () => {
+      const image = getAdhanThemes().scenes[0].images[0];
+      const align = { top: 'flex-start', middle: 'center', bottom: 'flex-end' }[draft.position];
+      box.innerHTML = `
+        <span>موضع الكتابة</span>
+        <div class="mz-admin-row">${ADHAN_POSITIONS.map(([v, l]) => button('pos', v, l, draft.position === v)).join('')}</div>
+        <span>الخط</span>
+        <div class="mz-admin-row">${ADHAN_FONTS.map(([v, l]) => button('font', v, l, draft.font === v, `style="font-family:${adhanFontStack(v)}"`)).join('')}</div>
+        <span>اللون</span>
+        <div class="mz-admin-row">${ADHAN_COLORS.map(([v, l]) => button('color', v, `<span style="display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #000;background:${v}"></span> ${l}`, draft.color === v)).join('')}</div>
+        <div class="mz-style-preview" style="align-items:${align};${image ? `background-image:url('${escapeHtml(image.url.replace('?width=1280', '?width=330'))}')` : ''}">
+          <span style="color:${draft.color};font-family:${adhanFontStack(draft.font)}">${getAdhanPhrases('Dhuhr')[4][0]}</span>
+        </div>
+        <button type="button" class="btn-royal-gold btn-sm" data-save-style>💾 حفظ المظهر للجميع</button>
+      `;
+    };
+
+    panel.addEventListener('toggle', async () => {
+      if (!panel.open) return;
+      draft = getAdhanStyle();
+      render();
+      await syncAdhanThemes();
+      draft = getAdhanStyle();
+      render();
+      ADHAN_FONTS.forEach(([id]) => loadAdhanFont(id));
+    });
+    box.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button');
+      if (!btn || adminBusy) return;
+      if (btn.dataset.pos) draft.position = btn.dataset.pos;
+      else if (btn.dataset.font) draft.font = btn.dataset.font;
+      else if (btn.dataset.color) draft.color = btn.dataset.color;
+      else if (btn.hasAttribute('data-save-style')) {
+        if (!getAdminToken()) {
+          App.showToast('احفظ مفتاح GitHub أولاً', 'warn');
+          return;
+        }
+        adminBusy = true;
+        btn.disabled = true;
+        try {
+          const style = { ...draft };
+          await updateAdhanThemes((scenes, data) => {
+            data.style = style;
+          }, 'تحديث مظهر عبارة الأذان');
+          App.showToast('✓ حُفظ المظهر لجميع المشتركين (قد يظهر عندهم خلال دقائق)', 'success');
+        } catch (err) {
+          App.showToast(`تعذر الحفظ: ${err.message}`, 'warn');
+        } finally {
+          adminBusy = false;
+          btn.disabled = false;
+        }
+        return;
+      }
+      render();
+    });
+  }
+
+  // ----- محرر تزامن العبارات مع صوت المؤذن -----
+  async function openAdhanSyncEditor(key) {
+    const item = MUEZZIN_LIBRARY[key];
+    if (!adminMode || adminBusy || !item || document.querySelector('.mz-sync-box')) return;
+    stopAdhanPreview();
+    if (window.MihrabQuran && typeof window.MihrabQuran.stopAllQuranAudio === 'function') window.MihrabQuran.stopAllQuranAudio();
+
+    await localAudioReady;
+    const sources = [];
+    const downloaded = await getDownloadedMuezzinUrl(key);
+    if (downloaded) sources.push(downloaded);
+    sources.push(...getAdhanUrlCandidates(key));
+    await syncCloudMuezzins(); // نبدأ من أحدث توقيت منشور
+
+    const saved = muezzinTimings.get(key);
+    let starts = saved ? saved.starts.slice() : null;
+    let cursor = 1; // العبارة التي يسجَّل وقتها بالضغطة التالية
+    let touched = false;
+    let ready = false;
+
+    const done = openAdminModal({
+      title: `⏱️ تزامن: ${item.label}`,
+      bodyHtml: `
+        <div class="mz-sync-top">
+          <audio data-player controls preload="auto" style="width:100%"></audio>
+          <button type="button" class="btn-royal-gold btn-sm" data-next>⏺ انتقل للجملة التالية أثناء التشغيل</button>
+        </div>
+        <span class="small-muted">شغّل الصوت واضغط الزر لحظة بدء كل جملة. للإعادة من جملة معينة اضغط على نصها.</span>
+        <label class="mz-admin-row"><input type="checkbox" data-fajr ${saved && saved.starts.length === 14 ? 'checked' : ''} /> التسجيل يتضمن «الصلاة خير من النوم»</label>
+        <div data-rows><span class="small-muted">جاري تحميل الصوت...</span></div>
+      `,
+      okText: '💾 حفظ التعديل للجميع',
+      onOk: async () => {
+        if (!ready) {
+          App.showToast('انتظر تحميل الصوت', 'warn');
+          return false;
+        }
+        const timing = cleanAdhanTiming({ duration: Math.round(player.duration * 100) / 100, starts });
+        if (!timing) {
+          App.showToast('الأوقات يجب أن تتصاعد من جملة إلى التي بعدها وألا تتجاوز نهاية الصوت', 'warn');
+          return false;
+        }
+        if (!getAdminToken()) {
+          App.showToast('احفظ مفتاح GitHub أولاً', 'warn');
+          return false;
+        }
+        adminBusy = true;
+        try {
+          await updateCloudList((list) => {
+            const full = list.some((m) => m.key === key)
+              ? list
+              : list.concat({ key, label: item.label, url: item.url, fallbackUrl: item.fallbackUrl });
+            return full.map((m) => (m.key === key ? { ...m, timing } : m));
+          }, `ضبط تزامن الأذان: ${item.label} [skip ci]`);
+          refreshMuezzinDownloadUI();
+          App.showToast('✓ حُفظ التزامن لجميع المشتركين (قد يصلهم خلال دقائق)', 'success');
+          return true;
+        } catch (e) {
+          App.showToast(`تعذر الحفظ: ${e.message}`, 'warn');
+          return false;
+        } finally {
+          adminBusy = false;
+        }
+      }
+    });
+
+    const box = Array.from(document.querySelectorAll('.mz-modal-box')).pop();
+    const wrap = box.parentNode;
+    box.classList.add('mz-sync-box');
+    const player = box.querySelector('[data-player]');
+    const rows = box.querySelector('[data-rows]');
+    const fajr = box.querySelector('[data-fajr]');
+    const phrases = () => getAdhanPhrases(fajr.checked ? 'Fajr' : 'Dhuhr');
+    const tenth = (v) => Math.round(v * 10) / 10;
+    const limit = (v) => tenth(Math.max(0, Math.min(Math.floor((player.duration - 0.1) * 10) / 10, Number(v) || 0)));
+
+    const mark = () => {
+      let now = -1;
+      if (!player.paused) starts.forEach((v, i) => { if (player.currentTime + 0.15 >= v) now = i; });
+      rows.querySelectorAll('.mz-sync-row').forEach((row, i) => {
+        row.classList.toggle('now', i === now);
+        row.classList.toggle('cursor', i === cursor);
+      });
+    };
+    const render = () => {
+      rows.innerHTML = phrases()
+        .map(
+          (p, i) => `
+            <div class="mz-sync-row" data-i="${i}">
+              <button type="button" class="mz-sync-text" data-pick>${App.toArabicDigits(i + 1)}. ${p[0]}</button>
+              <div class="mz-admin-row" dir="ltr">
+                <button type="button" class="btn-outline-gold btn-sm" data-step="-1">-1s</button>
+                <input class="mz-admin-input mz-sync-time" type="number" min="0" step="0.1" inputmode="decimal" value="${starts[i]}" aria-label="ثانية بدء العبارة ${i + 1}" />
+                <span>s</span>
+                <button type="button" class="btn-outline-gold btn-sm" data-step="1">+1s</button>
+              </div>
+            </div>`
+        )
+        .join('');
+      mark();
+    };
+    const estimate = () => {
+      const list = phrases();
+      const total = list.reduce((sum, p) => sum + p[1], 0);
+      let passed = 0;
+      return list.map((p) => {
+        const at = tenth((passed / total) * player.duration);
+        passed += p[1];
+        return at;
+      });
+    };
+
+    player.addEventListener('loadedmetadata', () => {
+      if (ready || !Number.isFinite(player.duration) || player.duration <= 0) return;
+      ready = true;
+      const known = findKnownAdhanTiming(player.duration);
+      if (!starts && known) starts = known.starts.slice();
+      if (starts) {
+        fajr.checked = starts.length === 14;
+        render();
+        return;
+      }
+      starts = estimate();
+      render();
+      // اقتراح أولي من وقفات الملف، ما لم يكن المشرف قد بدأ التعديل
+      const count = starts.length;
+      analyzeAdhanAudio(player.currentSrc, phrases().map((p) => p[1]))
+        .then((found) => {
+          if (!found || touched || starts.length !== count) return;
+          starts = found.starts.map(tenth);
+          render();
+        })
+        .catch(() => {});
+    });
+    let sourceIndex = 0;
+    player.addEventListener('error', () => {
+      sourceIndex += 1;
+      if (sourceIndex < sources.length) player.src = sources[sourceIndex];
+      else rows.innerHTML = '<span class="small-muted">تعذر تحميل صوت هذا المؤذن، تحقق من الإنترنت أو حمّله أولاً.</span>';
+    });
+    player.src = sources[0];
+    player.addEventListener('timeupdate', () => ready && mark());
+
+    fajr.addEventListener('change', () => {
+      if (!ready) return;
+      touched = true;
+      if (fajr.checked && starts.length === 12) {
+        const from = starts[9];
+        const gap = (starts[10] - from) / 3;
+        starts.splice(10, 0, tenth(from + gap), tenth(from + gap * 2));
+      } else if (!fajr.checked && starts.length === 14) {
+        starts.splice(10, 2);
+      }
+      cursor = Math.min(cursor, starts.length);
+      render();
+    });
+    box.querySelector('[data-next]').addEventListener('click', () => {
+      if (!ready || player.paused) {
+        App.showToast('شغّل الصوت أولاً', 'warn');
+        return;
+      }
+      if (cursor >= starts.length) {
+        App.showToast('سُجلت كل العبارات، اضغط على أي عبارة لإعادتها', 'info');
+        return;
+      }
+      touched = true;
+      starts[cursor] = limit(player.currentTime);
+      rows.querySelectorAll('.mz-sync-time')[cursor].value = starts[cursor];
+      cursor++;
+      mark();
+      const next = rows.querySelectorAll('.mz-sync-row')[cursor];
+      if (next) next.scrollIntoView({ block: 'nearest' });
+    });
+    rows.addEventListener('click', (e) => {
+      const row = e.target.closest('.mz-sync-row');
+      const btn = e.target.closest('button');
+      if (!row || !btn) return;
+      const i = Number(row.dataset.i);
+      if (btn.hasAttribute('data-pick')) {
+        cursor = i;
+        player.currentTime = Math.max(0, starts[i] - 2);
+      } else {
+        touched = true;
+        starts[i] = limit(starts[i] + Number(btn.dataset.step));
+        row.querySelector('.mz-sync-time').value = starts[i];
+      }
+      mark();
+    });
+    rows.addEventListener('change', (e) => {
+      const row = e.target.closest('.mz-sync-row');
+      if (!row) return;
+      const i = Number(row.dataset.i);
+      touched = true;
+      starts[i] = limit(e.target.value);
+      e.target.value = starts[i];
+      mark();
+    });
+
+    // الإغلاق أو زر الرجوع في أندرويد (يضيف hidden): نوقف الصوت ونزيل النافذة
+    const release = () => {
+      observer.disconnect();
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+    };
+    const observer = new MutationObserver(() => {
+      if (!wrap.classList.contains('hidden')) return;
+      release();
+      wrap.remove();
+    });
+    observer.observe(wrap, { attributes: true, attributeFilter: ['class'] });
+    done.then(release);
   }
 
   // ----- إدارة صور شاشة الأذان -----
@@ -586,8 +893,8 @@
         if (e.status !== 404) throw e;
       }
       if (!current) current = JSON.parse(JSON.stringify(getAdhanThemes()));
-      mutate(current.scenes);
-      const next = { updatedAt: Math.max(Date.now(), current.updatedAt + 1, getAdhanThemes().updatedAt + 1), scenes: current.scenes };
+      mutate(current.scenes, current);
+      const next = { updatedAt: Math.max(Date.now(), current.updatedAt + 1, getAdhanThemes().updatedAt + 1), scenes: current.scenes, style: current.style };
       try {
         await githubRequest('PUT', ADHAN_THEMES_PATH, {
           message: `${message} [skip ci]`,
@@ -807,7 +1114,7 @@
       if (!current) {
         current = {
           updatedAt: 0,
-          muezzins: Object.entries(MUEZZIN_LIBRARY).map(([key, item]) => ({ key, label: item.label, url: item.url, fallbackUrl: item.fallbackUrl }))
+          muezzins: Object.entries(MUEZZIN_LIBRARY).map(([key, item]) => ({ key, label: item.label, url: item.url, fallbackUrl: item.fallbackUrl, timing: muezzinTimings.get(key) }))
         };
       }
       const next = {
@@ -950,8 +1257,10 @@
   // أزرار صف مؤذن في لوحة المكتبة: التحميل كالمعتاد، ومعه زر الحذف من الجميع في وضع المشرف فقط
   function muezzinLibraryActionsHtml(key) {
     const controls = muezzinDownloadControlsHtml(key);
-    if (!adminMode || isBundledMuezzin(key)) return controls;
-    return `${controls} <button type="button" class="mz-admin-del" data-mz-admin-del="${key}">🗑️ حذف من الجميع</button>`;
+    if (!adminMode) return controls;
+    const sync = `<button type="button" class="btn-outline-gold btn-sm" data-mz-admin-sync="${key}">⏱️ ضبط / تعديل التزامن${muezzinTimings.has(key) ? ' ✓' : ''}</button>`;
+    if (isBundledMuezzin(key)) return `${controls} ${sync}`;
+    return `${controls} ${sync} <button type="button" class="mz-admin-del" data-mz-admin-del="${key}">🗑️ حذف من الجميع</button>`;
   }
 
   // ==================== الصوت المحلي داخل التطبيق (www/audio/) ====================
@@ -2024,14 +2333,16 @@
   // [العبارة، وزنها من مدة الأذان]
   // التكبيرتان الأوليان 25%، الشهادتان 28%، الحيعلتان 29%، التكبيرتان الأخيرتان والتهليل 18%
   function getAdhanPhrases(prayerKey) {
-    const takbir = 'اللهُ أَكْبَرُ، اللهُ أَكْبَرُ';
+    const takbir = 'اللَّهُ أَكْبَرُ، اللَّهُ أَكْبَرُ';
+    const shahada1 = 'أَشْهَدُ أَنْ لَا إِلَهَ إِلَّا اللَّهُ';
+    const shahada2 = 'أَشْهَدُ أَنَّ مُحَمَّدًا رَسُولُ اللَّهِ';
     const list = [
       [takbir, 12.5],
       [takbir, 12.5],
-      ['أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا اللهُ', 7],
-      ['أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا اللهُ', 7],
-      ['أَشْهَدُ أَنَّ مُحَمَّدًا رَسُولُ اللهِ', 7],
-      ['أَشْهَدُ أَنَّ مُحَمَّدًا رَسُولُ اللهِ', 7],
+      [shahada1, 7],
+      [shahada1, 7],
+      [shahada2, 7],
+      [shahada2, 7],
       ['حَيَّ عَلَى الصَّلَاةِ', 7.25],
       ['حَيَّ عَلَى الصَّلَاةِ', 7.25],
       ['حَيَّ عَلَى الْفَلَاحِ', 7.25],
@@ -2040,7 +2351,7 @@
     if (prayerKey === 'Fajr') {
       list.push(['الصَّلَاةُ خَيْرٌ مِنَ النَّوْمِ', 7], ['الصَّلَاةُ خَيْرٌ مِنَ النَّوْمِ', 7]);
     }
-    list.push([takbir, 10], ['لَا إِلَٰهَ إِلَّا اللهُ', 8]);
+    list.push([takbir, 10], ['لَا إِلَهَ إِلَّا اللَّهُ', 8]);
     return list;
   }
 
@@ -2232,24 +2543,19 @@
       #mzAdhanScreen.hidden, #mzAdhanPill.hidden, .mz-modal.hidden { display: none !important; }
       .mzs-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 0s linear 1.8s; }
       .mzs-layer.on { opacity: 1; z-index: 1; transition: opacity 1.8s ease-in-out; }
-      .mzs-img { position: absolute; inset: 0; background-size: cover; background-position: center; animation: mzsKen 36s ease-in-out infinite alternate; filter: brightness(0.85); }
+      .mzs-img { position: absolute; inset: 0; background-size: cover; background-position: center; animation: mzsKen 36s ease-in-out infinite alternate; }
       @keyframes mzsKen { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.18) translate(2.5%, -2%); } }
       .mzs-layer + .mzs-layer .mzs-img { animation-name: mzsKenBack; }
       @keyframes mzsKenBack { from { transform: scale(1.04) translate(0, 0); } to { transform: scale(1.2) translate(-2.5%, 1.5%); } }
-      .mzs-shade { position: absolute; inset: 0; z-index: 2; background: radial-gradient(ellipse 85% 24% at 50% 50%, rgba(0,0,0,0.38), rgba(0,0,0,0) 100%), linear-gradient(180deg, rgba(0,0,0,0.3), rgba(0,0,0,0) 18%, rgba(0,0,0,0) 72%, rgba(0,0,0,0.4)); }
-      .mzs-shade.warm { background: radial-gradient(ellipse 85% 24% at 50% 50%, rgba(20,8,0,0.45), rgba(20,8,0,0) 100%), linear-gradient(180deg, rgba(20,8,0,0.3), rgba(255,170,60,0.05) 30%, rgba(255,170,60,0.05) 70%, rgba(20,8,0,0.4)); }
+      .mzs-shade { position: absolute; inset: 0; z-index: 2; background: linear-gradient(180deg, rgba(0,0,0,0.3), rgba(0,0,0,0) 14%, rgba(0,0,0,0) 80%, rgba(0,0,0,0.35)); }
+      .mzs-shade.warm { background: linear-gradient(180deg, rgba(20,8,0,0.3), rgba(255,170,60,0.04) 30%, rgba(255,170,60,0.04) 70%, rgba(20,8,0,0.35)); }
       .mzs-content { position: relative; z-index: 3; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 10px; padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); box-sizing: border-box; text-align: center; }
       .mzs-title { font-size: 1.25rem; font-weight: 800; color: #f3d98b; text-shadow: 0 1px 3px #000, 0 0 14px rgba(0,0,0,0.9); }
       .mzs-sub { font-size: 0.8rem; margin-top: 4px; text-shadow: 0 1px 3px #000, 0 0 10px rgba(0,0,0,0.9); }
-      .mzs-phrase { font-family: 'Aref Ruqaa', 'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', serif; font-size: clamp(2rem, 9vw, 3.6rem); line-height: 1.9; font-weight: 700; text-shadow: 0 1px 2px #000, 0 2px 8px rgba(0,0,0,0.95), 0 0 28px rgba(0,0,0,0.85); transition: opacity 0.2s ease; }
+      .mzs-phrase { width: 100%; color: var(--mzs-color, #fff); font-family: var(--mzs-font, 'Aref Ruqaa', 'Amiri', serif); font-size: clamp(2rem, 9vw, 3.6rem); line-height: 1.9; font-weight: 700; text-shadow: 0 0 2px #000, 0 2px 3px #000, 0 0 10px #000, 0 0 22px rgba(0,0,0,0.95), 0 0 40px rgba(0,0,0,0.8); transition: opacity 0.2s ease; }
+      #mzAdhanScreen[data-pos="top"] .mzs-phrase { margin-bottom: auto; }
+      #mzAdhanScreen[data-pos="bottom"] .mzs-phrase { margin-top: auto; }
       .mzs-phrase.fade { opacity: 0; }
-      .mzs-phrase[hidden], .mzs-full[hidden] { display: none; }
-      .mzs-full { list-style: none; margin: 0; padding: 10px 14px; width: min(460px, 100%); box-sizing: border-box; flex: 0 1 auto; min-height: 0; overflow-y: auto; border-radius: 22px; border: 1px solid rgba(212,175,55,0.55); background: rgba(0,0,0,0.5); font-family: 'Aref Ruqaa', 'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', serif; font-weight: 700; font-size: clamp(1rem, min(5.6vw, 3vh), 1.75rem); line-height: 1.75; animation: mzsGlow 7s ease-in-out infinite; }
-      .mzs-full li { padding: 1px 0; text-shadow: 0 1px 3px #000, 0 0 12px rgba(243,217,139,0.35); }
-      .mzs-full li + li { border-top: 1px solid rgba(212,175,55,0.18); }
-      .mzs-full small { display: inline-block; margin-inline-start: 8px; font-family: inherit; font-size: 0.62em; color: #f3d98b; white-space: nowrap; }
-      @keyframes mzsGlow { 0%, 100% { box-shadow: 0 0 14px rgba(212,175,55,0.18), inset 0 0 18px rgba(212,175,55,0.06); } 50% { box-shadow: 0 0 30px rgba(212,175,55,0.38), inset 0 0 26px rgba(212,175,55,0.12); } }
-      @media (max-height: 520px) { .mzs-full { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; width: min(680px, 100%); font-size: 1rem; line-height: 1.6; } }
       .mzs-bar { width: min(320px, 80%); height: 4px; border-radius: 4px; background: rgba(255,255,255,0.22); overflow: hidden; margin: 0 auto 12px; }
       .mzs-bar i { display: block; height: 100%; width: 0; background: #d4af37; }
       .mzs-row { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; }
@@ -2280,7 +2586,6 @@
       <div class="mzs-content">
         <div><div class="mzs-title"></div><div class="mzs-sub"></div></div>
         <div class="mzs-phrase" aria-live="polite"></div>
-        <ol class="mzs-full" aria-label="عبارات الأذان كاملة" hidden></ol>
         <div>
           <div class="mzs-bar"><i></i></div>
           <div class="mzs-row" style="margin-bottom:14px;">
@@ -2296,6 +2601,7 @@
       </div>
     `;
     document.body.appendChild(root);
+    applyAdhanStyle();
 
     const pill = document.createElement('div');
     pill.id = 'mzAdhanPill';
@@ -2375,7 +2681,106 @@
       return { id, images };
     });
     if (scenes.some((s) => !s)) return null;
-    return { updatedAt: Number(data.updatedAt) || 0, scenes };
+    const parsed = { updatedAt: Number(data.updatedAt) || 0, scenes };
+    if (data.style) parsed.style = parseAdhanStyle(data.style);
+    return parsed;
+  }
+
+  // ===== مظهر عبارة الأذان (يضبطه المشرف للجميع) =====
+  const ADHAN_POSITIONS = [['top', 'أعلى'], ['middle', 'وسط'], ['bottom', 'أسفل']];
+  const ADHAN_FONTS = [
+    ['amiri', 'Amiri'],
+    ['scheherazade', 'Scheherazade New'],
+    ['aref', 'Aref Ruqaa'],
+    ['reem', 'Reem Kufi'],
+    ['lateef', 'Lateef']
+  ];
+  const ADHAN_COLORS = [
+    ['#ffd700', 'الذهبي الملكي'],
+    ['#ffffff', 'الأبيض اللؤلؤي'],
+    ['#6ee7b7', 'الأخضر الزمردي'],
+    ['#7dd3fc', 'السماوي الهادئ'],
+    ['#fdba74', 'العنبر الدافئ']
+  ];
+  const ADHAN_FONT_CACHE = 'mihrab-adhan-fonts';
+  const adhanFontPromises = new Map();
+
+  function parseAdhanStyle(style) {
+    const pick = (list, value, fallback) => (list.some((item) => item[0] === value) ? value : fallback);
+    const s = style || {};
+    return {
+      position: pick(ADHAN_POSITIONS, s.position, 'middle'),
+      font: pick(ADHAN_FONTS, s.font, 'aref'),
+      color: pick(ADHAN_COLORS, s.color, '#ffffff')
+    };
+  }
+
+  function getAdhanStyle() {
+    return parseAdhanStyle(getAdhanThemes().style);
+  }
+
+  function adhanFontStack(id) {
+    const family = (ADHAN_FONTS.find((f) => f[0] === id) || ADHAN_FONTS[2])[1];
+    return `'Mz ${family}', '${family}', 'Amiri', 'Noto Naskh Arabic', serif`;
+  }
+
+  async function fetchAdhanFontResource(url) {
+    let cache = null;
+    try {
+      if (window.caches) cache = await window.caches.open(ADHAN_FONT_CACHE);
+      const hit = cache && (await cache.match(url));
+      if (hit) return hit;
+    } catch (e) {
+      cache = null;
+    }
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('font');
+    if (cache) {
+      try {
+        await cache.put(url, res.clone());
+      } catch (e) {
+        // امتلاء التخزين: نستعمل الخط دون حفظه
+      }
+    }
+    return res;
+  }
+
+  // ينزّل الخط من Google Fonts مرة واحدة ويحفظه على الهاتف ليعمل بعدها بلا إنترنت
+  function loadAdhanFont(id) {
+    const font = ADHAN_FONTS.find((f) => f[0] === id);
+    if (!font || !window.FontFace || !document.fonts) return Promise.resolve();
+    if (adhanFontPromises.has(id)) return adhanFontPromises.get(id);
+    const task = (async () => {
+      const cssUrl = `https://fonts.googleapis.com/css2?family=${font[1].replace(/ /g, '+')}:wght@700&display=swap`;
+      const css = await (await fetchAdhanFontResource(cssUrl)).text();
+      const blocks = css.match(/@font-face\s*\{[^}]*\}/g) || [];
+      let added = 0;
+      for (const block of blocks) {
+        const src = block.match(/url\((https:\/\/[^)'"]+)\)/);
+        const range = block.match(/unicode-range:\s*([^;}]+)/);
+        if (!src || (range && !/U\+06/i.test(range[1]))) continue;
+        const data = await (await fetchAdhanFontResource(src[1])).arrayBuffer();
+        const face = new FontFace(`Mz ${font[1]}`, data, range ? { weight: '700', unicodeRange: range[1].trim() } : { weight: '700' });
+        await face.load();
+        document.fonts.add(face);
+        added++;
+      }
+      if (!added) throw new Error('font');
+    })().catch(() => {
+      adhanFontPromises.delete(id); // بلا إنترنت: محاولة لاحقة
+    });
+    adhanFontPromises.set(id, task);
+    return task;
+  }
+
+  function applyAdhanStyle() {
+    const style = getAdhanStyle();
+    loadAdhanFont(style.font);
+    const root = document.getElementById('mzAdhanScreen');
+    if (!root) return;
+    root.setAttribute('data-pos', style.position);
+    root.style.setProperty('--mzs-color', style.color);
+    root.style.setProperty('--mzs-font', adhanFontStack(style.font));
   }
 
   function getAdhanThemes() {
@@ -2394,6 +2799,7 @@
     const changed = JSON.stringify(current.scenes) !== JSON.stringify(next.scenes);
     adhanThemes = next;
     App.storage.set(ADHAN_THEMES_CACHE_KEY, next);
+    applyAdhanStyle();
     if (!changed) return;
     adhanPhotoCache.clear();
     pruneAdhanImageCache(next);
@@ -2409,6 +2815,7 @@
         if (!res.ok) return;
         const next = parseAdhanThemes(await res.json());
         if (next) adoptAdhanThemes(next);
+        loadAdhanFont(getAdhanStyle().font);
       } catch (e) {
         // بلا إنترنت: تبقى النسخة المحفوظة
       } finally {
@@ -2536,23 +2943,6 @@
     root.querySelectorAll('.mzs-dot').forEach((d, n) => d.classList.toggle('on', n === i));
   }
 
-  // مؤذن بلا توقيت مضبوط: عبارات الأذان كاملة مرتبة، بلا أي تنقل زمني
-  function showAdhanFullText(session, root) {
-    if (session.fullShown) return;
-    session.fullShown = true;
-    const groups = [];
-    getAdhanPhrases(session.prayerKey).forEach(([text]) => {
-      const last = groups[groups.length - 1];
-      if (last && last.text === text) last.count++;
-      else groups.push({ text, count: 1 });
-    });
-    const card = root.querySelector('.mzs-full');
-    card.innerHTML = groups.map((g) => `<li>${g.text}${g.count === 2 ? '<small>مرتان</small>' : ''}</li>`).join('');
-    card.hidden = false;
-    card.scrollTop = 0;
-    root.querySelector('.mzs-phrase').hidden = true;
-  }
-
   function updateAdhanScreenProgress() {
     const session = adhanScreenSession;
     const root = document.getElementById('mzAdhanScreen');
@@ -2579,30 +2969,34 @@
     session.progress = progress;
     showAdhanPhoto(progress);
 
-    const known = findKnownAdhanTiming(duration);
-    if (!known) {
-      // ننتظر معرفة مدة الملف حتى لا تومض البطاقة قبل التعرف على المؤذن المضبوط
-      const durationReady = session.mode === 'web' ? Boolean(url) : session.duration > 0;
-      if (durationReady || position > 2) showAdhanFullText(session, root);
-      return;
+    const ready = session.mode === 'web' ? Boolean(url) : session.duration > 0;
+    // ننتظر معرفة مدة الملف حتى لا تظهر عبارة ثم تتبدل
+    if (!ready && position <= 2) return;
+
+    // الأولوية: توقيت المشرف لهذا المؤذن، ثم التوقيت المقيس المدمج، ثم تقدير من وقفات الملف
+    const muezzinKey = session.mode === 'web' ? session.muezzinKey : resolveNativeSoundKey(session.prayerKey);
+    let timing = muezzinTimings.get(muezzinKey) || null;
+    if (timing && ready && Math.abs(timing.duration - duration) > 3) timing = null; // تغير ملف الصوت
+    if (!timing) timing = findKnownAdhanTiming(duration);
+    const phrases = getAdhanPhrases(timing ? (timing.starts.length === 14 ? 'Fajr' : 'Dhuhr') : session.prayerKey);
+    if (!timing) {
+      timing = getAdhanTiming(url, phrases);
+      if (timing && session.duration > 0 && Math.abs(timing.duration - session.duration) > 3) timing = null;
     }
-    if (session.fullShown) {
-      session.fullShown = false;
-      session.line = -1;
-      root.querySelector('.mzs-full').hidden = true;
-      root.querySelector('.mzs-phrase').hidden = false;
-    }
-    // التسجيل المعروف لا يحوي عبارة الفجر الإضافية، فتُعرض عباراته الـ12 في أي صلاة
-    const phrases = getAdhanPhrases('Dhuhr');
     let line = 0;
-    while (line + 1 < known.starts.length && position + 0.15 >= known.starts[line + 1]) line++;
+    if (timing) {
+      if (position + 0.15 < timing.starts[0]) line = -1;
+      else while (line + 1 < timing.starts.length && position + 0.15 >= timing.starts[line + 1]) line++;
+    } else {
+      line = getAdhanPhraseIndex(phrases, progress);
+    }
     if (line === session.line) return;
     session.line = line;
     const el = root.querySelector('.mzs-phrase');
     el.classList.add('fade');
     setTimeout(() => {
       if (adhanScreenSession !== session || session.line !== line) return;
-      el.textContent = phrases[line][0];
+      el.textContent = line < 0 ? '' : phrases[line][0];
       el.classList.remove('fade');
     }, 200);
   }
@@ -2617,8 +3011,7 @@
     adhanScreenSession = { prayerKey, mode, position: 0, duration: 0, readAt: 0, scene, line: -1, timer: null, progress: 0, background: '' };
     root.querySelector('.mzs-title').textContent = `أذان ${getPrayerDisplayName(prayerKey)}`;
     root.querySelector('.mzs-phrase').textContent = '';
-    root.querySelector('.mzs-phrase').hidden = false;
-    root.querySelector('.mzs-full').hidden = true;
+    applyAdhanStyle();
     showAdhanScene(scene);
     updateAdhanScreenProgress();
     syncAdhanThemes();
@@ -2852,7 +3245,12 @@
       activeBtn.textContent = '⏹ إيقاف';
     }
 
-    if (isAdhanScreenEnabled()) openAdhanScreen(prayerKey, 'web');
+    if (isAdhanScreenEnabled()) {
+      openAdhanScreen(prayerKey, 'web');
+      // المؤذن الذي يُشغَّل فعلاً، لنأخذ توقيته (الملف المخصص بلا توقيت)
+      const source = cfg?.source;
+      adhanScreenSession.muezzinKey = source === 'custom' ? '' : MUEZZIN_LIBRARY[source] ? source : 'makkah_mulla';
+    }
 
     const ok = await tryFastPlayAdhanUrls(candidateUrls);
     if (!ok) {
@@ -3007,6 +3405,11 @@
         if (del) {
           e.preventDefault();
           deleteDownloadedMuezzin(del.getAttribute('data-mz-del'));
+          return;
+        }
+        const adminSync = e.target && e.target.closest ? e.target.closest('[data-mz-admin-sync]') : null;
+        if (adminSync) {
+          openAdhanSyncEditor(adminSync.getAttribute('data-mz-admin-sync'));
           return;
         }
         const adminDel = e.target && e.target.closest ? e.target.closest('[data-mz-admin-del]') : null;
