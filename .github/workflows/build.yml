@@ -3,6 +3,15 @@ name: Build Mihrab Android APK
 on:
   push:
     branches: [ main ]
+    # ملفات يجلبها التطبيق من السحابة مباشرة: نشرها وحدها لا يبني نسخة جديدة (حتى لا يظهر تنبيه تحديث بلا داعٍ)
+    paths-ignore:
+      - 'www/version.json'
+      - 'www/announcements.json'
+      - 'www/custom-reciters.json'
+      - 'www/muezzins.json'
+      - 'www/adhan-themes.json'
+      - 'www/audio/muezzins/**'
+      - 'www/images/adhan/**'
   workflow_dispatch:
     inputs:
       allow_missing_audio:
@@ -12,6 +21,11 @@ on:
 
 permissions:
   contents: write
+
+# بناء واحد في كل مرة، حتى لا يستبدل بناءٌ أقدم ملفَّ APK أحدث منه
+concurrency:
+  group: mihrab-apk-release
+  cancel-in-progress: false
 
 env:
   # بيانات توقيع ثابتة. الأفضل لاحقاً وضعها في GitHub Secrets (MIHRAB_KS_PASS / MIHRAB_KEYSTORE_B64) وسيُفضَّل ما فيها تلقائياً
@@ -65,6 +79,11 @@ jobs:
           name: Mihrab-Audio-Report
           path: audio-report.json
           if-no-files-found: ignore
+
+      - name: Inject build number into www/app.js
+        run: |
+          sed -i "1i window.APP_BUILD_NUMBER = ${{ github.run_number }};" www/app.js
+          head -n 1 www/app.js | grep -q "window.APP_BUILD_NUMBER = ${{ github.run_number }};" || { echo "::error::فشل حقن رقم البناء"; exit 1; }
 
       - name: Add Android and Sync
         run: |
@@ -208,3 +227,36 @@ jobs:
           name: تطبيق مِحْرَاب - الإصدار النهائي V3.0
           files: Mihrab.apk
           make_latest: true
+
+      # بعد نشر الـ APK فقط: لا يُعلَن عن تحديث قبل أن يصبح ملفه متاحاً للتنزيل
+      - name: Publish www/version.json
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ github.run_number }}
+        run: |
+          API="repos/$GITHUB_REPOSITORY/contents/www/version.json"
+          printf '{\n  "versionCode": %s,\n  "versionName": "3.0.%s",\n  "url": "%s"\n}\n' \
+            "$BUILD" "$BUILD" "https://github.com/hassoaosoulukman-bit/mihrab-app/releases/latest/download/Mihrab.apk" > "$RUNNER_TEMP/version.json"
+          for TRY in 1 2 3; do
+            SHA=""
+            if OLD=$(gh api "$API?ref=main" 2>/dev/null); then
+              SHA=$(echo "$OLD" | jq -r .sha)
+              OLD_CODE=$(echo "$OLD" | jq -r .content | base64 -d | jq -r '.versionCode // 0' || echo 0)
+              if [ "${OLD_CODE:-0}" -gt "$BUILD" ]; then
+                echo "النسخة المنشورة ($OLD_CODE) أحدث من هذا البناء ($BUILD)، لا تغيير"
+                exit 0
+              fi
+            fi
+            if gh api -X PUT "$API" \
+                 -f message="version.json: 3.0.$BUILD [skip ci]" \
+                 -f branch=main \
+                 -f content="$(base64 -w0 "$RUNNER_TEMP/version.json")" \
+                 ${SHA:+-f sha="$SHA"} > /dev/null; then
+              echo "تم نشر version.json للإصدار 3.0.$BUILD"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::تعذر تحديث www/version.json"
+          exit 1
