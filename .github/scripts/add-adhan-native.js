@@ -1,6 +1,7 @@
 /*
  * يضيف مشغّل الأذان الأصلي إلى مشروع أندرويد المولَّد أثناء البناء (يُشغَّل بعد: npx cap add android && npx cap sync android)
  * - منبه دقيق لكل أذان، ثم خدمة أمامية تشغّل الملف من res/raw على قناة «المنبه»
+ * - يوقظ الشاشة ويفتح التطبيق على شاشة الأذان فوق القفل (إشعار ملء الشاشة) وفوق التطبيقات (إذن الظهور فوق التطبيقات)
  * - أزرار الصوت تغيّر الدرجة فقط؛ الإيقاف بزر «إيقاف الأذان» في الإشعار أو داخل التطبيق
  */
 'use strict';
@@ -20,22 +21,96 @@ const files = {};
 
 files['MainActivity.java'] = `package com.mihrab.islamic;
 
+import android.app.KeyguardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.WindowManager;
 import com.getcapacitor.BridgeActivity;
+import java.lang.ref.WeakReference;
 
 public class MainActivity extends BridgeActivity {
+    static final String EXTRA_ADHAN_NOW = "adhanNow";
+    static final String EXTRA_PRAYER = "prayer";
+
+    private static WeakReference<MainActivity> current;
+    private static String pendingPrayer = null;
+    private boolean openedByAdhan = false;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(MihrabAdhanPlugin.class);
+        current = new WeakReference<MainActivity>(this);
+        handleAdhanIntent(getIntent());
         super.onCreate(savedInstanceState);
+    }
+
+    @Override
+    public void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleAdhanIntent(intent);
+    }
+
+    // لا نظهر فوق القفل إلا والأذان يعمل فعلاً، وليس عند العودة من قائمة التطبيقات الأخيرة
+    private void handleAdhanIntent(Intent intent) {
+        if (intent == null || !intent.getBooleanExtra(EXTRA_ADHAN_NOW, false)) return;
+        intent.removeExtra(EXTRA_ADHAN_NOW);
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 || !AdhanService.playing) return;
+        pendingPrayer = intent.getStringExtra(EXTRA_PRAYER);
+        openedByAdhan = true;
+        setOverLockScreen(true);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void setOverLockScreen(boolean on) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(on);
+            setTurnScreenOn(on);
+        } else {
+            int legacy = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON;
+            if (on) getWindow().addFlags(legacy);
+            else getWindow().clearFlags(legacy);
+        }
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    static String consumeAdhanLaunch() {
+        String prayer = pendingPrayer;
+        pendingPrayer = null;
+        return prayer;
+    }
+
+    // بعد الإغلاق أو التصغير أو انتهاء الأذان: يُلغى الظهور فوق القفل حتى لا يبقى التطبيق مكشوفاً
+    static void releaseAdhanScreen(final boolean minimize) {
+        final MainActivity activity = current == null ? null : current.get();
+        if (activity == null) return;
+        activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (!activity.openedByAdhan) return;
+                activity.openedByAdhan = false;
+                KeyguardManager keyguard = (KeyguardManager) activity.getSystemService(Context.KEYGUARD_SERVICE);
+                boolean locked = keyguard.isKeyguardLocked();
+                activity.setOverLockScreen(false);
+                if (minimize || locked) activity.moveTaskToBack(true);
+            }
+        });
     }
 }
 `;
 
 files['MihrabAdhanPlugin.java'] = `package com.mihrab.islamic;
 
+import android.app.NotificationManager;
+import android.content.Context;
 import android.content.Intent;
 import android.media.AudioManager;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -105,6 +180,76 @@ public class MihrabAdhanPlugin extends Plugin {
         applyVolumeStream();
         call.resolve();
     }
+
+    @PluginMethod
+    public void consumeLaunch(PluginCall call) {
+        String prayer = MainActivity.consumeAdhanLaunch();
+        JSObject out = new JSObject();
+        out.put("adhanNow", prayer != null);
+        out.put("prayer", prayer);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void releaseScreen(PluginCall call) {
+        MainActivity.releaseAdhanScreen(Boolean.TRUE.equals(call.getBoolean("minimize", false)));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setScreenEnabled(PluginCall call) {
+        AdhanScheduler.setScreenEnabled(getContext(), !Boolean.FALSE.equals(call.getBoolean("enabled", true)));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void permissions(PluginCall call) {
+        JSObject out = new JSObject();
+        out.put("overlay", canDrawOverlays(getContext()));
+        out.put("fullScreen", canUseFullScreen(getContext()));
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void openPermissionSettings(PluginCall call) {
+        boolean overlay = "overlay".equals(call.getString("type"));
+        Uri app = Uri.parse("package:" + getContext().getPackageName());
+        String action = null;
+        if (overlay && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) action = Settings.ACTION_MANAGE_OVERLAY_PERMISSION;
+        else if (!overlay && Build.VERSION.SDK_INT >= 34) action = "android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT";
+        try {
+            open(action == null ? Settings.ACTION_APPLICATION_DETAILS_SETTINGS : action, app);
+            call.resolve();
+        } catch (RuntimeException e) {
+            try {
+                open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app);
+                call.resolve();
+            } catch (RuntimeException e2) {
+                call.reject("cannot open settings");
+            }
+        }
+    }
+
+    private void open(String action, Uri data) {
+        Intent intent = new Intent(action, data);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(intent);
+    }
+
+    static boolean canDrawOverlays(Context context) {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context);
+    }
+
+    // canUseFullScreenIntent أُضيفت في أندرويد 14؛ نستدعيها بالانعكاس ليُبنى المشروع مع أي compileSdk
+    static boolean canUseFullScreen(Context context) {
+        if (Build.VERSION.SDK_INT < 34) return true;
+        try {
+            NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            return (Boolean) NotificationManager.class.getMethod("canUseFullScreenIntent").invoke(manager);
+        } catch (ReflectiveOperationException e) {
+            return true;
+        }
+    }
 }
 `;
 
@@ -140,6 +285,14 @@ final class AdhanScheduler {
         intent.putExtra("at", alarm.optLong("at"));
         return PendingIntent.getBroadcast(context, alarm.optInt("id"), intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static void setScreenEnabled(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("open_screen", enabled).apply();
+    }
+
+    static boolean screenEnabled(Context context) {
+        return prefs(context).getBoolean("open_screen", true);
     }
 
     static boolean replace(Context context, String json) {
@@ -279,7 +432,12 @@ public class AdhanService extends Service {
         String body = intent.getStringExtra("body");
         createChannel();
 
-        Notification notification = build(title, body, true);
+        // لا نفتح الشاشة أثناء مكالمة، ولا إن عطّل المستخدم شاشة الأذان من التطبيق
+        AudioManager audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        boolean openScreen = AdhanScheduler.screenEnabled(this) && audio.getMode() == AudioManager.MODE_NORMAL;
+        String prayerKey = intent.getStringExtra("prayer");
+
+        Notification notification = build(title, body, true, openScreen ? prayerKey : null);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         } else {
@@ -291,8 +449,33 @@ public class AdhanService extends Service {
         startedAt = System.currentTimeMillis();
         if (!play(intent.getStringExtra("sound"), intent.getIntExtra("volume", 80), title, body)) {
             finish(title, body);
+        } else if (openScreen) {
+            wakeAndOpen(prayerKey);
         }
         return START_NOT_STICKY;
+    }
+
+    private Intent adhanScreenIntent(String prayerKey) {
+        Intent open = new Intent(this, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        open.putExtra(MainActivity.EXTRA_ADHAN_NOW, true);
+        open.putExtra(MainActivity.EXTRA_PRAYER, prayerKey);
+        return open;
+    }
+
+    // الشاشة مطفأة أو مقفلة: إشعار ملء الشاشة يفتح التطبيق. فوق تطبيق آخر: نفتحه مباشرة (يتطلب إذن الظهور فوق التطبيقات)
+    @SuppressWarnings("deprecation")
+    private void wakeAndOpen(String prayerKey) {
+        PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "mihrab:adhan")
+                .acquire(10000L);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || MihrabAdhanPlugin.canDrawOverlays(this)) {
+            try {
+                startActivity(adhanScreenIntent(prayerKey));
+            } catch (RuntimeException e) {
+                // منعه النظام: يبقى إشعار ملء الشاشة
+            }
+        }
     }
 
     private boolean play(String sound, int volume, final String title, final String body) {
@@ -341,11 +524,11 @@ public class AdhanService extends Service {
     private void finish(String title, String body) {
         stopForeground(true);
         NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        manager.notify(DONE_ID, build(title, body, false));
+        manager.notify(DONE_ID, build(title, body, false, null));
         stopSelf();
     }
 
-    private Notification build(String title, String body, boolean ongoing) {
+    private Notification build(String title, String body, boolean ongoing, String fullScreenPrayer) {
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL)
                 .setSmallIcon(getApplicationInfo().icon)
                 .setContentTitle(title)
@@ -360,6 +543,11 @@ public class AdhanService extends Service {
         open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         builder.setContentIntent(PendingIntent.getActivity(this, 1, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+
+        if (fullScreenPrayer != null) {
+            builder.setFullScreenIntent(PendingIntent.getActivity(this, 3, adhanScreenIntent(fullScreenPrayer),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE), true);
+        }
 
         if (ongoing) {
             Intent stop = new Intent(this, AdhanService.class).setAction(ACTION_STOP);
@@ -389,6 +577,7 @@ public class AdhanService extends Service {
         release();
         AudioManager audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         audio.abandonAudioFocus(null);
+        MainActivity.releaseAdhanScreen(false);
         super.onDestroy();
     }
 }
@@ -406,7 +595,7 @@ if (!activity.includes('MihrabAdhanPlugin') && !/class MainActivity extends Brid
 Object.entries(files).forEach(([name, code]) => fs.writeFileSync(path.join(JAVA, name), code));
 
 let manifest = fs.readFileSync(MANIFEST, 'utf8');
-['FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_MEDIA_PLAYBACK', 'RECEIVE_BOOT_COMPLETED', 'WAKE_LOCK', 'POST_NOTIFICATIONS'].forEach((perm) => {
+['FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_MEDIA_PLAYBACK', 'RECEIVE_BOOT_COMPLETED', 'WAKE_LOCK', 'POST_NOTIFICATIONS', 'USE_FULL_SCREEN_INTENT', 'SYSTEM_ALERT_WINDOW', 'TURN_SCREEN_ON'].forEach((perm) => {
   if (!manifest.includes(`android.permission.${perm}"`)) {
     manifest = manifest.replace('</manifest>', `    <uses-permission android:name="android.permission.${perm}" />\n</manifest>`);
   }
