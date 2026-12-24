@@ -1,11 +1,29 @@
 {
-  "updatedAt": 1798124559726,
+  "updatedAt": 1798137850347,
   "muezzins": [
     {
       "key": "makkah_mulla",
       "label": "الحرم المكي — المؤذن الملا (Athan - Al Mulla - Mecca)",
       "url": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Makkah.mp3",
-      "fallbackUrl": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Makkah.mp3"
+      "fallbackUrl": "https://cdn.jsdelivr.net/gh/abodehq/Athan-MP3@master/Sounds/Athan%20Makkah.mp3",
+      "timing": {
+        "duration": 202.53,
+        "starts": [
+          0,
+          15.4,
+          30.7,
+          47.1,
+          68.5,
+          85.6,
+          106.1,
+          122.9,
+          143.9,
+          160.2,
+          180.4,
+          190.4
+        ]
+      },
+      "published": false
     },
     {
       "key": "madinah_haram_1",
