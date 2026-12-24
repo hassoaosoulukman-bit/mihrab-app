@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1797984000001,
+  "updatedAt": 1798124559726,
   "muezzins": [
     {
       "key": "makkah_mulla",
@@ -83,7 +83,26 @@
       "key": "imadi_qatar",
       "label": "أحمد العمادي — قطر (Ahmed Al Imadi - Qatar)",
       "url": "https://cdn.aladhan.com/audio/adhans/a6.mp3",
-      "fallbackUrl": "https://cdn.aladhan.com/audio/adhans/a6.mp3"
+      "fallbackUrl": "https://cdn.aladhan.com/audio/adhans/a6.mp3",
+      "timing": {
+        "duration": 195.76,
+        "starts": [
+          0,
+          13.2,
+          25.4,
+          37,
+          50.8,
+          64.1,
+          75.5,
+          89.1,
+          104.1,
+          117.2,
+          133.4,
+          147.6,
+          159.8,
+          180.1
+        ]
+      }
     },
     {
       "key": "metwalli_lebanon",
