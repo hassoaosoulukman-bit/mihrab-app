@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مِحْرَاب — تطبيق القرآن والأذان والقبلة للأندرويد</title>
+  <meta name="description" content="مِحْرَاب: القرآن الكريم، الأذان ومواقيت الصلاة، القبلة والأذكار. تطبيق أندرويد مجاني وبدون إعلانات." />
+  <meta name="theme-color" content="#060f22" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="تطبيق مِحْرَاب الإسلامي" />
+  <meta property="og:description" content="القرآن والأذان والقبلة والأذكار — مجاني وبدون إعلانات." />
+  <meta property="og:image" content="https://hassoaosoulukman-bit.github.io/mihrab-app/icon.png" />
+  <link rel="icon" href="icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Cairo:wght@400;600;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #060f22; --card: #0b1a38; --raised: #122a57;
+      --gold: #e0be58; --gold-light: #f6e19b; --text: #f3f6fc; --muted: #b4c4de;
+      --line: rgba(224, 190, 88, 0.3);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Cairo', Tahoma, Arial, sans-serif; line-height: 1.8; color: var(--text);
+      background: radial-gradient(ellipse at top, #0f2550 0%, var(--bg) 55%) var(--bg) no-repeat;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 0 18px; }
+    header { text-align: center; padding: 48px 0 24px; }
+    .app-icon {
+      width: 132px; height: 132px; border-radius: 30px; object-fit: cover; object-position: center 62%;
+      border: 2px solid var(--gold); box-shadow: 0 0 40px rgba(224, 190, 88, 0.35);
+    }
+    h1 { font-family: 'Amiri', serif; font-size: 3.6rem; line-height: 1.5; color: var(--gold-light); margin-top: 8px; }
+    .lead { max-width: 560px; margin: 0 auto 26px; color: var(--muted); font-size: 1.08rem; }
+    .download {
+      display: inline-block; max-width: 100%; padding: 16px 30px; border-radius: 999px; text-decoration: none;
+      font-weight: 800; font-size: 1.1rem; color: #060f22;
+      background: linear-gradient(135deg, var(--gold-light), var(--gold));
+      box-shadow: 0 8px 28px rgba(224, 190, 88, 0.35);
+    }
+    .download:hover { filter: brightness(1.08); }
+    a:focus-visible, .gallery:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+    .note { margin-top: 10px; font-size: 0.85rem; color: var(--muted); }
+    section { padding: 34px 0; }
+    h2 { text-align: center; color: var(--gold-light); font-size: 1.6rem; margin-bottom: 20px; }
+    .gallery { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 4px 14px; }
+    .gallery figure {
+      flex: 0 0 min(72vw, 250px); aspect-ratio: 9 / 19.5; scroll-snap-align: center; overflow: hidden;
+      border-radius: 24px; border: 2px solid var(--line); background: var(--card);
+      display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 0.9rem;
+    }
+    .gallery figure:first-child { margin-inline-start: auto; }
+    .gallery figure:last-child { margin-inline-end: auto; }
+    .gallery img { width: 100%; height: 100%; object-fit: contain; }
+    .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px; }
+    .card .icon { font-size: 2rem; line-height: 1.4; }
+    .card h3 { color: var(--gold-light); font-size: 1.05rem; margin: 6px 0; }
+    .card p { color: var(--muted); font-size: 0.93rem; }
+    ol { list-style: none; counter-reset: step; }
+    ol li.card { counter-increment: step; position: relative; padding-inline-start: 74px; margin-bottom: 14px; }
+    ol li::before {
+      content: counter(step, arabic-indic); position: absolute; inset-inline-start: 18px; top: 22px;
+      width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      background: var(--raised); border: 1px solid var(--gold); color: var(--gold-light); font-weight: 800;
+    }
+    .center { text-align: center; }
+    footer { text-align: center; padding: 26px 18px 36px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.9rem; }
+    footer a { color: var(--gold-light); }
+    @media (max-width: 400px) {
+      h1 { font-size: 3rem; }
+      .download { display: block; padding: 14px 16px; font-size: 1rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="wrap">
+    <img class="app-icon" src="icon.png" alt="أيقونة تطبيق مِحْرَاب" width="132" height="132" />
+    <h1>مِحْرَاب</h1>
+    <p class="lead">رفيقك اليومي للقرآن والصلاة: تلاوة وتفسير، وأذان في وقته، وقبلة وأذكار — في تطبيق واحد هادئ وجميل.</p>
+    <a class="download" href="https://github.com/hassoaosoulukman-bit/mihrab-app/releases/latest/download/Mihrab.apk">تحميل تطبيق مِحْرَاب للأندرويد (APK)</a>
+    <p class="note">مجاني • بدون إعلانات • للأندرويد فقط</p>
+  </header>
+
+  <main class="wrap">
+    <section aria-labelledby="shots">
+      <h2 id="shots">لقطات من التطبيق</h2>
+      <div class="gallery" tabindex="0" aria-label="اسحب لمشاهدة اللقطات">
+        <figure><img src="screenshots/1.png" alt="لقطة من تطبيق مِحْرَاب ١" loading="lazy" /></figure>
+        <figure><img src="screenshots/2.png" alt="لقطة من تطبيق مِحْرَاب ٢" loading="lazy" /></figure>
+        <figure><img src="screenshots/3.png" alt="لقطة من تطبيق مِحْرَاب ٣" loading="lazy" /></figure>
+        <figure><img src="screenshots/4.png" alt="لقطة من تطبيق مِحْرَاب ٤" loading="lazy" /></figure>
+      </div>
+    </section>
+
+    <section aria-labelledby="features">
+      <h2 id="features">مميزات مِحْرَاب</h2>
+      <div class="grid">
+        <article class="card">
+          <div class="icon" aria-hidden="true">🕌</div>
+          <h3>أذان تفاعلي بخلفيات سينمائية</h3>
+          <p>تظهر شاشة الأذان تلقائياً فوق شاشة القفل في وقت الصلاة، بخلفيات سينمائية وأصوات مؤذنين متعددة.</p>
+        </article>
+        <article class="card">
+          <div class="icon" aria-hidden="true">📖</div>
+          <h3>مصحف بأكثر من ٣٠٠ قارئ</h3>
+          <p>اقرأ واستمع بصوت قارئك المفضل، مع التفسير الصوتي المختصر.</p>
+        </article>
+        <article class="card">
+          <div class="icon" aria-hidden="true">🧭</div>
+          <h3>القبلة ٣٦٠° والأذكار</h3>
+          <p>بوصلة قبلة بانورامية، وأذكار الصباح والمساء وغيرها مع عدّاد للتكرار.</p>
+        </article>
+        <article class="card">
+          <div class="icon" aria-hidden="true">✨</div>
+          <h3>مجاني وبدون إعلانات</h3>
+          <p>ينبهك التطبيق تلقائياً عند صدور تحديث جديد لتثبّته فوق النسخة الحالية.</p>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="install">
+      <h2 id="install">التثبيت في ٣ خطوات</h2>
+      <ol>
+        <li class="card"><h3>حمّل الملف</h3><p>من هاتف الأندرويد اضغط زر التحميل، وانتظر حتى يكتمل تنزيل الملف Mihrab.apk.</p></li>
+        <li class="card"><h3>اسمح بالتثبيت</h3><p>افتح الملف. إن طلب الهاتف الإذن، اضغط «الإعدادات» وفعّل «السماح من هذا المصدر» ثم ارجع.</p></li>
+        <li class="card"><h3>ثبّت وافتح</h3><p>اضغط «تثبيت»، ثم افتح التطبيق ووافق على أذونات الموقع والإشعارات ليعمل الأذان في وقته.</p></li>
+      </ol>
+      <p class="center"><a class="download" href="https://github.com/hassoaosoulukman-bit/mihrab-app/releases/latest/download/Mihrab.apk">تحميل تطبيق مِحْرَاب للأندرويد (APK)</a></p>
+    </section>
+  </main>
+
+  <footer>
+    <a href="privacy.html">سياسة الخصوصية</a>
+    <p>تطبيق مِحْرَاب</p>
+  </footer>
+
+  <script>
+    // لقطة غير مرفوعة بعد: نعرض مكانها بدل أيقونة صورة مكسورة
+    document.querySelectorAll('.gallery img').forEach(function (img) {
+      function missing() { img.parentNode.textContent = 'اللقطة قريباً'; }
+      if (img.complete && !img.naturalWidth && img.loading !== 'lazy') missing();
+      else img.addEventListener('error', missing);
+    });
+  </script>
+</body>
+</html>
