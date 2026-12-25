@@ -3596,11 +3596,24 @@
     `;
   }
 
+  // شريط الرئيسية: يظهر فقط إذا كان إذن «تنبيهات ملء الشاشة» غير مفعّل
+  async function refreshFullScreenBanner() {
+    const banner = document.getElementById('fullScreenPermBanner');
+    if (!banner || !getNativeAdhanPlugin()) return;
+    const granted = await callNativeAdhan('permissions');
+    if (!granted) return;
+    banner.classList.toggle('hidden', granted.fullScreen !== false);
+  }
+
   function initAdhanScreen() {
+    document.getElementById('fullScreenPermBanner')?.addEventListener('click', () => {
+      callNativeAdhan('openPermissionSettings', { type: 'fullScreen' });
+    });
     ensureAdhanScreenToggle();
     syncNativeAdhanScreenPref();
     const check = async () => {
       if (document.visibilityState !== 'visible') return;
+      refreshFullScreenBanner();
       checkAdhanScreenPermissions({ onlyUpdate: true });
       const launch = await consumeAdhanLaunch();
       if (launch) openAdhanFromLaunch(launch.prayer);

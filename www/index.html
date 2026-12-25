@@ -257,6 +257,27 @@
       border-radius: 6px;
     }
   </style>
+  <style id="fsiBannerStyles">
+    .fsi-banner {
+      display: block;
+      width: 100%;
+      margin-bottom: 12px;
+      padding: 12px 14px;
+      border: 1px solid #ffd978;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #f7c948 0%, #e8940c 100%);
+      color: #2b1700;
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 800;
+      line-height: 1.7;
+      text-align: center;
+      direction: rtl;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(232, 148, 12, 0.35);
+    }
+    .fsi-banner.hidden { display: none; }
+  </style>
   <style id="headerFitStyles">
     /* الشريط العلوي: كلمة «محراب» لا تنضغط أبداً، وكبسولة الموقع هي التي تتقلص */
     .header-top-row .brand-area { flex-shrink: 0; }
@@ -333,6 +354,11 @@
 
     <!-- ==================== 1. الشاشة الرئيسية ==================== -->
     <section id="view-home" class="tab-view active" aria-label="الرئيسية">
+      <!-- يظهر فقط عندما يكون إذن «تنبيهات ملء الشاشة» غير مفعّل (أندرويد 14+) -->
+      <button id="fullScreenPermBanner" class="fsi-banner hidden" type="button">
+        ⚠️ لتشغيل شاشة الأذان تلقائياً وقت الصلاة، يرجى تفعيل إذن تنبيهات ملء الشاشة — اضغط هنا للتفعيل
+      </button>
+
       <!-- المسجدان المثبتان (#١ و #٢) + العد التنازلي للصلاة القادمة -->
       <div id="homeSelectedMosquesCard" class="card home-mq-card">
         <div class="home-mq-next">
