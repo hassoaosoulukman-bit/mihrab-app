@@ -43,7 +43,8 @@
   async function shareMihrabApp() {
     const shareTitle = 'تطبيق مِحْرَاب الإسلامي المتكامل';
     const shareText =
-      'أهديكم تطبيق (مِحْرَاب) للقرآن الكريم برواية حفص والتفسير المختصر ومواقيت الصلاة وأقرب مسجدين وبوصلة القبلة البانورامية 360°.\nحمّل التطبيق مباشرة للأندرويد من الرابط التالي:';
+      '🕌 السلام عليكم ورحمة الله\nأهديكم تطبيق (مِحْرَاب): القرآن الكريم بأصوات مئات القرّاء مع التفسير الصوتي، ومواقيت الصلاة والأذان، وأقرب المساجد، والقبلة 360°، والأذكار. مجاني وبدون إعلانات 🌙\nتعرّفوا عليه وحمّلوه من هنا:';
+    const shareUrl = 'https://hassoaosoulukman-bit.github.io/mihrab-app/';
 
     try {
       const capShare = window.Capacitor?.Plugins?.Share;
@@ -51,7 +52,7 @@
         await capShare.share({
           title: shareTitle,
           text: shareText,
-          url: DIRECT_APK_URL,
+          url: shareUrl,
           dialogTitle: 'مشاركة تطبيق مِحْرَاب'
         });
         return;
@@ -61,7 +62,7 @@
         await navigator.share({
           title: shareTitle,
           text: shareText,
-          url: DIRECT_APK_URL
+          url: shareUrl
         });
         return;
       }
@@ -69,11 +70,11 @@
       if (err && err.name === 'AbortError') return;
     }
 
-    const fullCopyText = `${shareTitle}\n${shareText}\n${DIRECT_APK_URL}`;
+    const fullCopyText = `${shareTitle}\n${shareText}\n${shareUrl}`;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(fullCopyText);
-        showToast('تم نسخ رسالة المشاركة ورابط تحميل APK المباشر بنجاح', 'success');
+        showToast('تم نسخ رسالة المشاركة ورابط صفحة التطبيق بنجاح', 'success');
         return;
       }
     } catch (e) {
@@ -88,9 +89,9 @@
     ta.select();
     try {
       document.execCommand('copy');
-      showToast('تم نسخ رابط تحميل تطبيق مِحْرَاب بنجاح', 'success');
+      showToast('تم نسخ رابط صفحة تطبيق مِحْرَاب بنجاح', 'success');
     } catch (e) {
-      showToast(`رابط التحميل: ${DIRECT_APK_URL}`, 'info');
+      showToast(`رابط التطبيق: ${shareUrl}`, 'info');
     }
     ta.remove();
   }
