@@ -245,6 +245,18 @@
     .ann-item small { color: var(--text-muted); font-size: 0.72rem; }
     .ann-item button { align-self: flex-start; }
   </style>
+  <style id="ayahJumpStyles">
+    .ayah-jump-row { display: flex; gap: 8px; align-items: center; direction: rtl; }
+    .ayah-jump-row .luxury-input { flex: 1; min-width: 0; }
+    .ayah-jump-row .btn-royal-gold { flex-shrink: 0; }
+    .ayah-jump-row.in-reader { max-width: 340px; margin: 0 auto 12px; font-family: 'Cairo', sans-serif; }
+    body.quran-landscape-active #readerAyahJump { display: none; }
+    .mushaf-ayah.jump-ayah {
+      background: rgba(212, 175, 55, 0.38);
+      outline: 2px solid var(--gold-primary);
+      border-radius: 6px;
+    }
+  </style>
   <style id="headerFitStyles">
     /* الشريط العلوي: كلمة «محراب» لا تنضغط أبداً، وكبسولة الموقع هي التي تتقلص */
     .header-top-row .brand-area { flex-shrink: 0; }
@@ -465,7 +477,7 @@
             <div id="globalReciterResults" class="global-reciter-results"></div>
           </div>
 
-          <div class="quran-selectors-row">
+          <div class="quran-selectors-row" style="grid-template-columns: minmax(0, 1fr);">
             <div class="select-group">
               <label for="surahSelect">فتح سورة مباشرة</label>
               <select id="surahSelect" class="luxury-select"></select>
@@ -473,6 +485,14 @@
             <div class="select-group">
               <label for="reciterSelect">القائمة الكاملة للقراء (40 قارئاً)</label>
               <select id="reciterSelect" class="luxury-select"></select>
+            </div>
+          </div>
+
+          <div class="select-group">
+            <label for="ayahJumpInput">الانتقال إلى آية في السورة المختارة</label>
+            <div class="ayah-jump-row">
+              <input id="ayahJumpInput" class="luxury-input" type="text" inputmode="numeric" enterkeyhint="go" maxlength="3" placeholder="رقم الآية (مثلاً: 100)" autocomplete="off" />
+              <button id="btnAyahJump" class="btn-royal-gold btn-sm" type="button">انتقال</button>
             </div>
           </div>
 
@@ -567,6 +587,11 @@
 
           <!-- صفحة المصحف الورقي المتصل -->
           <div id="mushafPaper" class="mushaf-paper" data-paper="cream">
+            <div id="readerAyahJump" class="ayah-jump-row in-reader">
+              <input id="readerAyahJumpInput" class="luxury-input" type="text" inputmode="numeric" enterkeyhint="go" maxlength="3" placeholder="رقم الآية (مثلاً: 100)" aria-label="رقم الآية" autocomplete="off" />
+              <button id="btnReaderAyahJump" class="btn-royal-gold btn-sm" type="button">انتقال</button>
+            </div>
+
             <div id="surahHeaderCard" class="mushaf-surah-frame">
               <div class="mushaf-surah-ornament">
                 <h2 id="activeSurahName" class="mushaf-surah-title">سُورَةُ ٱلْفَاتِحَةِ</h2>

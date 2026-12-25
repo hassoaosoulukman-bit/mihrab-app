@@ -3651,6 +3651,120 @@
     }
   }
 
+  // ==================== الانتقال المباشر برقم الآية ====================
+  let ayahJumpSeq = 0;
+  let ayahJumpMarkTimer = null;
+
+  function markJumpAyah(index) {
+    document.querySelectorAll('#ayahsContainer .jump-ayah').forEach((el) => el.classList.remove('jump-ayah'));
+    const el = document.getElementById(`ayah-card-${index}`);
+    if (!el) return;
+    el.classList.add('jump-ayah');
+    if (ayahJumpMarkTimer) clearTimeout(ayahJumpMarkTimer);
+    ayahJumpMarkTimer = setTimeout(() => el.classList.remove('jump-ayah'), 8000);
+  }
+
+  async function jumpToAyah(surahNum, input) {
+    const meta = SURAHS_META[surahNum - 1];
+    if (!meta) {
+      App.showToast('اختر السورة أولاً', 'warn');
+      return;
+    }
+    const digits = input.value
+      .trim()
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+    const ayahNum = /^\d+$/.test(digits) ? Number(digits) : 0;
+    if (ayahNum < 1 || ayahNum > meta[1]) {
+      App.showToast(`أدخل رقم آية من ١ إلى ${App.toArabicDigits(meta[1])} (سورة ${meta[0]})`, 'warn');
+      return;
+    }
+    input.blur();
+    input.value = '';
+
+    const jumpSeq = ++ayahJumpSeq;
+    const index = ayahNum - 1;
+    const reciterId = currentReciterId;
+    // ملف السورة الكاملة: نكتم الصوت لحظياً حتى نقفز للتوقيت الدقيق للآية
+    const isFullSurahReciter = getReciterObj(reciterId).source === 'mp3quran';
+    const unmute = () => {
+      if (jumpSeq === ayahJumpSeq) quranAudio.muted = false;
+    };
+    quranAudio.pause();
+    quranAudio.muted = isFullSurahReciter && index > 0;
+    const unmuteTimer = setTimeout(unmute, 4000);
+
+    try {
+      await loadSurah(surahNum, {
+        targetAyahIndex: index,
+        targetSecond: 0,
+        autoPlay: true,
+        scrollToTarget: true,
+        openReader: true
+      });
+
+      const isStale = () =>
+        jumpSeq !== ayahJumpSeq ||
+        !isReadingSurahMode ||
+        currentSurahNum !== surahNum ||
+        currentReciterId !== reciterId;
+      if (isStale() || !document.getElementById(`ayah-card-${index}`)) return;
+
+      markJumpAyah(index);
+      // إعادة التوسيط بعد اختفاء لوحة المفاتيح
+      setTimeout(() => {
+        if (!isStale()) scrollToAyahCentered(index);
+      }, 450);
+
+      if (!currentAyahs[index] || !currentAyahs[index].isFullSurahAudio || index === 0) return;
+
+      const playSeq = quranPlaySeq;
+      const key = `${reciterId}|${surahNum}`;
+      for (let i = 0; i < 100 && timingCheckedKey !== key; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        if (isStale() || playSeq !== quranPlaySeq) return;
+      }
+      if (isStale() || playSeq !== quranPlaySeq || timingCheckedKey !== key) return;
+
+      if (isUntimedFullSurah()) {
+        App.showToast('هذا القارئ بلا توقيتات آيات: موضع بدء التلاوة تقريبي', 'warn');
+        return;
+      }
+      const duration = quranAudio.duration;
+      if (!Number.isFinite(duration) || duration <= 0) return;
+      quranAudio.currentTime = Math.min(getFullSurahAyahStartSecond(index, duration) + 0.05, Math.max(0, duration - 0.3));
+      activeAyahIndex = index;
+      const pageIdx = findPageIndexForAyah(index);
+      if (pageIdx !== currentPageIndex) renderMushafPage(pageIdx, false);
+      highlightActiveAyahOnPage(index, false);
+      scrollToAyahCentered(index);
+      markJumpAyah(index);
+    } finally {
+      clearTimeout(unmuteTimer);
+      unmute();
+    }
+  }
+
+  function bindAyahJump() {
+    const bind = (inputId, btnId, getSurah) => {
+      const input = document.getElementById(inputId);
+      const btn = document.getElementById(btnId);
+      if (!input || !btn) return;
+      const go = () => jumpToAyah(getSurah(), input);
+      btn.addEventListener('click', go);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          go();
+        }
+      });
+    };
+    bind('ayahJumpInput', 'btnAyahJump', () => Number(document.getElementById('surahSelect')?.value));
+    bind('readerAyahJumpInput', 'btnReaderAyahJump', () => currentSurahNum);
+    // لمس خانة الانتقال داخل المصحف لا يُظهر/يخفي أشرطة القراءة
+    document.getElementById('readerAyahJump')?.addEventListener('click', (e) => e.stopPropagation());
+  }
+
   // ==================== محرك الصوت المتزامن والتمرير الحقيقي ====================
   // لافتة واحدة فقط عند منع التشغيل التلقائي، وتختفي فور بدء الصوت
   let playHintTimer = null;
@@ -4708,7 +4822,7 @@
     mainSelect.innerHTML = matches
       .map(
         (m) =>
-          `<option value="${m.num}">${App.toArabicDigits(m.num)}. سورة ${m.name} (${App.toArabicDigits(m.count)})</option>`
+          `<option value="${m.num}">${App.toArabicDigits(m.num)}. سورة ${m.name} (${App.toArabicDigits(m.count)} ${m.count <= 10 ? 'آيات' : 'آية'})</option>`
       )
       .join('');
 
@@ -5053,6 +5167,8 @@
         renderSurahIndexGrid('');
       });
     }
+
+    bindAyahJump();
 
     const surahSelect = document.getElementById('surahSelect');
     if (surahSelect) {

@@ -763,16 +763,41 @@
     }
   }
 
+  // آخر مدينة وإحداثيات ناجحة: تُعرض فوراً عند الفتح ولا تُستبدل عند تعذر GPS
+  function readSavedLocation() {
+    const isValid = (c) => c && Number.isFinite(c.lat) && Number.isFinite(c.lon);
+    const last = storage.get('mihrab_last_coords');
+    if (isValid(last)) return last;
+    const coords = storage.get('mihrab_saved_coords');
+    if (!isValid(coords)) return null;
+    return { lat: coords.lat, lon: coords.lon, city: storage.get('mihrab_saved_city') };
+  }
+
   async function refreshLocation(showFeedback = false) {
     const headerLoc = document.getElementById('headerLocationText');
-    if (headerLoc) headerLoc.textContent = 'جاري التحديد...';
+    // «جاري التحديد...» فقط عند الضغط اليدوي أو عند عدم وجود مدينة محفوظة
+    if (headerLoc && (showFeedback || !readSavedLocation()?.city)) {
+      headerLoc.textContent = 'جاري التحديد...';
+    }
 
     try {
       const coords = await getCoordinatesNativeOrWeb();
       locationState.lat = coords.lat;
       locationState.lon = coords.lon;
       locationState.isAccurate = true;
-      locationState.city = await reverseGeocode(coords.lat, coords.lon);
+      let city = await reverseGeocode(coords.lat, coords.lon);
+      // reverseGeocode يعيد أرقام الإحداثيات عند تعذر جلب الاسم (بلا إنترنت)
+      if (city === `${coords.lat.toFixed(3)}, ${coords.lon.toFixed(3)}`) {
+        const savedCity = storage.get('mihrab_saved_city');
+        const savedCoords = storage.get('mihrab_saved_coords');
+        if (savedCity && savedCoords && haversineDistanceKm(coords.lat, coords.lon, savedCoords.lat, savedCoords.lon) < 25) {
+          city = savedCity;
+        }
+      } else {
+        storage.set('mihrab_saved_city', city);
+        storage.set('mihrab_saved_coords', { lat: coords.lat, lon: coords.lon });
+      }
+      locationState.city = city;
 
       storage.set('mihrab_last_coords', {
         lat: locationState.lat,
@@ -788,8 +813,8 @@
         showToast(`تم تحديث الموقع: ${locationState.city}`, 'success');
       }
     } catch (err) {
-      const cached = storage.get('mihrab_last_coords');
-      if (cached && Number.isFinite(cached.lat) && Number.isFinite(cached.lon)) {
+      const cached = readSavedLocation();
+      if (cached) {
         locationState.lat = cached.lat;
         locationState.lon = cached.lon;
         locationState.city = cached.city || 'آخر موقع محفوظ';
@@ -813,8 +838,8 @@
     try { initThemeModal(); } catch (e) { /* تجاهل */ }
     try { updateHeaderDates(); } catch (e) { /* تجاهل */ }
 
-    const cached = storage.get('mihrab_last_coords');
-    if (cached && Number.isFinite(cached.lat) && Number.isFinite(cached.lon)) {
+    const cached = readSavedLocation();
+    if (cached) {
       locationState.lat = cached.lat;
       locationState.lon = cached.lon;
       locationState.city = cached.city || 'موقع محفوظ';
